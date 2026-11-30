@@ -18,7 +18,8 @@ import { useTextEditorBridge } from './useTextEditorBridge'
 import { clone, cloneNode, createBlock, createSection, findBlock, findColumn, findSection, normalizeColumnWidths, resizeSection, safeJson, SHARED_CATEGORIES, shiftNode } from '../lib/builder'
 import { EMPTY_COMPONENTS, EMPTY_MERGE_FIELDS, EMPTY_REVISIONS } from '../lib/builderConstants'
 import { getErrorMessage, isConcurrencyError } from '../lib/errors'
-import { analyzeReferenceDoctypeUsage, removeReferenceDependentContent, type PendingReferenceDoctypeChange } from '../lib/referenceDoctype'
+import { documentLabel, documentNoun } from '../lib/naming'
+import { analyzeReferenceDoctypeUsage, defaultReferenceDoctype, removeReferenceDependentContent, type PendingReferenceDoctypeChange } from '../lib/referenceDoctype'
 import { collectBuilderSuggestions } from '../lib/suggestions'
 import type { BlockType, BuilderBlock, BuilderDocument, BuilderSection, BuilderTemplateDoctype, LayoutType, Selection } from '../types'
 import type { RecoveryDraft } from '../components/BuilderDialogs'
@@ -201,7 +202,7 @@ export function useEmailBuilderController() {
       metadata: {
         subject: loaded.subject || '',
         preheader: loaded.preheader || '',
-        reference_doctype: loaded.reference_doctype || '',
+        reference_doctype: defaultReferenceDoctype(loaded.reference_doctype, window.location.search),
         preview_document: loaded.preview_document || '',
         validate_dynamic_fields: Boolean(loaded.validate_dynamic_fields ?? loaded.reference_doctype),
       },
@@ -477,7 +478,7 @@ export function useEmailBuilderController() {
 
   const handleConcurrentEdit = useCallback((error: unknown) => {
     if (!isConcurrencyError(error)) return false
-    const message = 'A newer saved version is available. Your local edits are still protected in this browser, but cannot overwrite the newer template.'
+    const message = 'A newer saved version is available. Your local edits are still protected in this browser, but cannot overwrite the newer saved version.'
     setSaveConflict(message)
     setModal('conflict')
     notify({ title: 'Save blocked to protect newer work', message }, 'warning', { duration: 10000 })
@@ -498,8 +499,8 @@ export function useEmailBuilderController() {
       await sdk.load.mutate()
     } catch (error) {
       initialized.current = true
-      setSaveConflict('The latest saved template could not be loaded. Retry before saving local work.')
-      notify(getErrorMessage(error, 'The latest saved template could not be loaded.'), 'error')
+      setSaveConflict('The latest saved version could not be loaded. Retry before saving local work.')
+      notify(getErrorMessage(error, 'The latest saved version could not be loaded.'), 'error')
     }
   }, [documentRef, draftKey, notify, sdk.load, setDocument, setModal, setRecoveryDraft, setSaveConflict, setSelection])
 
@@ -507,14 +508,14 @@ export function useEmailBuilderController() {
     if (!event.modified || event.modified === modified) return
     const actor = event.actor ? ` by ${event.actor}` : ''
     if (dirty || saving) {
-      const message = `This template was saved${actor}. Reload latest before saving local changes.`
+      const message = `This ${documentNoun(templateDoctype)} was saved${actor}. Reload latest before saving local changes.`
       setSaveConflict(message)
       notify({ title: 'Newer saved version available', message }, 'warning', { duration: 12000 })
       return
     }
-    notify(`Template updated${actor}. Reloading latest version…`, 'info')
+    notify(`${documentLabel(templateDoctype)} updated${actor}. Reloading latest version…`, 'info')
     void reloadLatestTemplate()
-  }, [dirty, modified, notify, reloadLatestTemplate, saving, setSaveConflict])
+  }, [dirty, modified, notify, reloadLatestTemplate, saving, setSaveConflict, templateDoctype])
 
   const handleRemoteRevision = useCallback((_event: BuilderRealtimeEvent) => {
     if (modal === 'history') void mutateRevisions()
@@ -571,7 +572,7 @@ export function useEmailBuilderController() {
       }
       setDirty(hasNoNewerChanges ? false : currentSnapshot !== serverSnapshot)
       if (hasNoNewerChanges) sessionStorage.removeItem(draftKey)
-      if (!silent) notify(hasNoNewerChanges ? `${templateDoctype === 'Email Template Master' ? 'Master template' : 'Email template'} saved` : 'Saved. Newer local changes are still pending.', 'success')
+      if (!silent) notify(hasNoNewerChanges ? `${documentLabel(templateDoctype)} saved` : 'Saved. Newer local changes are still pending.', 'success')
       const issues = response.message.issues || []
       const messages = issues.length ? issues.map((issue) => issue.message) : response.message.warnings || []
       if (!silent) messages.slice(0, 3).forEach((message) => notify(message, 'info'))
@@ -582,7 +583,7 @@ export function useEmailBuilderController() {
       if (silent) {
         if (!handledConflict) {
           autosaveFailureCount.current += 1
-          const errorMessage = getErrorMessage(error, 'The template could not be autosaved. Your browser draft is safe.')
+          const errorMessage = getErrorMessage(error, `The ${documentNoun(templateDoctype)} could not be autosaved. Your browser draft is safe.`)
           if (autosaveFailureCount.current >= 3) {
             autosaveFailureCount.current = 0
             setAutosaveEnabled(false)
@@ -598,7 +599,7 @@ export function useEmailBuilderController() {
           }
         }
       } else if (!handledConflict) {
-        notify(getErrorMessage(error, 'The template could not be saved. Your browser draft is safe.'), 'error')
+        notify(getErrorMessage(error, `The ${documentNoun(templateDoctype)} could not be saved. Your browser draft is safe.`), 'error')
       }
       return false
     } finally {

@@ -256,7 +256,7 @@ export function useBuilderAi({ document, sdk, templateName, templateDoctype, not
     dispatch({ type: 'accept-proposal', proposalId: proposal.proposal_id || undefined })
     dispatch({ type: 'clear-proposal' })
     setModal(null)
-    notify('Version restored and applied to template.', 'success')
+    notify('Version restored and applied.', 'success')
   }, [commit, isReadOnly, notify, sdk.aiAccept, setModal, templateDoctype, templateName])
 
   const loadProposalPreview = useCallback(async (proposalId: string) => {
