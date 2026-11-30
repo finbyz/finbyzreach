@@ -622,19 +622,42 @@ def _frozen_preview_response(
 	}
 
 
+def _studio_email_setup(values):
+	from finbyzreach.email_template_builder.languages import LANGUAGES
+
+	language = str(values.get("email_language") or "").strip()
+	source = values.get("template_source")
+	return {
+		"email_language": language if language in LANGUAGES else "",
+		"email_folder": str(values.get("email_folder") or "").strip()[:140],
+		"template_source": source if source in ("Suggested template", "Other template…", "Start from scratch", "Existing email") else "",
+		"master_template": str(values.get("master_template") or "").strip()[:140],
+		"send_now": int(bool(cint(values.get("send_now")))),
+	}
+
+
 def _campaign_for_studio(campaign_name):
 	if not campaign_name:
 		return None
 	campaign = frappe.get_doc("Campaign", campaign_name)
 	campaign.check_permission("read")
 	start_on = _system_to_studio_datetime(campaign.custom_start_on) if campaign.custom_start_on else None
+	from finbyzreach.marketing_actions import actions_for_status
+
+	can_write = campaign.has_permission("write")
+	can_manage = can_write and campaign.has_permission("email")
+	saved_setup = frappe.parse_json(campaign.get("custom_studio_email_setup") or "{}")
+	setup = _studio_email_setup(saved_setup)
+	if campaign.custom_email_template and not saved_setup:
+		language, folder = frappe.db.get_value("Email Template", campaign.custom_email_template, ["custom_language", "custom_folder"]) or ("", "")
+		setup.update(email_language=language, email_folder=folder, template_source="Existing email")
 	return {
+		**setup,
+		"delivery_actions": actions_for_status(campaign.custom_broadcast_status) if can_manage and not campaign.custom_queued else [],
 		"name": campaign.name,
 		"campaign_title": campaign.campaign_name or campaign.name,
-		"email_language": frappe.db.get_value("Email Template", campaign.custom_email_template, "custom_language") if campaign.custom_email_template else "",
-		"email_folder": frappe.db.get_value("Email Template", campaign.custom_email_template, "custom_folder") if campaign.custom_email_template else "",
 		"broadcast_status": "Queued for scheduling" if campaign.custom_queued else (campaign.custom_broadcast_status or "Draft"),
-		"editable": (campaign.custom_broadcast_status or "Draft") == "Draft" and not campaign.custom_queued,
+		"editable": can_write and (campaign.custom_broadcast_status or "Draft") == "Draft" and not campaign.custom_queued,
 		"email_template": campaign.custom_email_template,
 		"audience_doctype": campaign.get("custom_audience_doctype") or "Lead",
 		"contact_mode": campaign.get("custom_contact_mode") or "Primary Contact",
@@ -710,6 +733,8 @@ def _sample_document(payload, sample_name):
 @frappe.whitelist(methods=["GET"])
 def get_bootstrap(campaign_name=None):
 	campaign_name = str(campaign_name or "").strip()
+	from finbyzreach.marketing_actions import can_duplicate_campaign
+
 	workflow_only = False
 	if campaign_name:
 		audience_doctype = frappe.db.get_value("Campaign", campaign_name, "custom_audience_doctype") or "Lead"
@@ -738,6 +763,7 @@ def get_bootstrap(campaign_name=None):
 	start = _system_to_studio_datetime(now_datetime() + timedelta(minutes=5))
 	return {
 		"workflow_only": workflow_only,
+		"can_duplicate": can_duplicate_campaign(),
 		"consent_policy_enabled": policy_ready(),
 		"start_date": start.strftime("%Y-%m-%d"),
 		"start_time": start.strftime("%H:%M:%S"),
@@ -979,6 +1005,7 @@ def _campaign_values(payload, context, require_ready=True, preview=None):
 		"custom_exclude_email_groups_json": frappe.as_json(context.email_groups),
 		"custom_manual_exclusions_json": frappe.as_json(context.get("manual_exclusions") or []),
 		"custom_studio_step": payload.get("studio_step") if payload.get("studio_step") in STUDIO_STEPS else "what",
+		"custom_studio_email_setup": frappe.as_json(_studio_email_setup(payload)) if not require_ready else None,
 		"custom_start_on": _studio_to_system_datetime(f"{start_date} {start_time}") if start_date and start_time else None,
 		"custom_schedule_timezone": _studio_timezone().key,
 		"custom_batch_size": batch_size,
@@ -1047,7 +1074,7 @@ def create_campaign(payload=None, launch="schedule"):
 	# the UTM Campaign up front makes the lookup succeed so nothing is ever thrown.
 	_ensure_utm_campaign(values["campaign_name"])
 	if source_campaign:
-		campaign = frappe.get_doc("Campaign", source_campaign)
+		campaign = frappe.get_doc("Campaign", source_campaign, for_update=True)
 		campaign.check_permission("write")
 		if campaign.custom_queued:
 			frappe.throw(_("Cannot edit campaign while it is being queued for scheduling."))
@@ -1350,6 +1377,10 @@ def create_studio_email(language, email_type=None, campaign_title=None, folder=N
 	if master_name:
 		from finbyzreach.email_template_builder.library import create_email_from_master
 
+		master = frappe.get_doc("Email Template Master", master_name)
+		master.check_permission("read")
+		if not master.enabled or master.custom_language != language or master.custom_email_type != email_type:
+			frappe.throw(_("Choose an enabled template that matches the email type and language."))
 		result = create_email_from_master(master_name, name)
 	else:
 		from finbyzreach.email_template_builder.api import create_visual_template
@@ -1384,6 +1415,7 @@ def launch_checklist(payload=None):
 			subject = payload.get(f"ab_subject_{letter.lower()}")
 			if template or str(subject or "").strip():
 				versions.append((letter, template or payload.get("email_template"), subject or payload.get("subject_override")))
+		add("versions", _("A/B versions"), len(versions) > 1, _("Add another version in Design."))
 	templates = [row for row in versions if row[1]]
 	for _letter, template, _subject in templates:
 		frappe.get_doc("Email Template", template).check_permission("read")
@@ -1479,6 +1511,16 @@ def duplicate_campaign(campaign):
 	doc.campaign_name = _copy_title(source.campaign_name or source.name)
 	doc.custom_broadcast_status = "Draft"
 	doc.custom_studio_step = "what"
+	from finbyzreach.email_template_builder.languages import duplicate_email
+
+	copies = {}
+	for fieldname, version in (("custom_email_template", "A"), ("custom_ab_template_b", "B"),
+		("custom_ab_template_c", "C"), ("custom_ab_template_d", "D")):
+		template = doc.get(fieldname)
+		if template:
+			if template not in copies:
+				copies[template] = duplicate_email(template, f"{doc.campaign_name[:135]} {version}")["name"]
+			doc.set(fieldname, copies[template])
 	for fieldname in email_marketing.CAMPAIGN_COPY_COUNT_FIELDS:
 		doc.set(fieldname, 0)
 	for fieldname in (*email_marketing.CAMPAIGN_COPY_FROZEN_FIELDS, *DUPLICATE_RESET_FIELDS):

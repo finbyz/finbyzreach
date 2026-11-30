@@ -169,14 +169,14 @@ class EmailCampaignStudio {
 			"<div class='ecs-state-banner' id='ecs-state-banner'></div>",
 			"<div class='ecs-grid'><main class='ecs-main'>",
 			this.card("1", __("Build your audience"), __("Choose who should receive this email, then remove anyone who should not."), "<section class='ecs-target-panel' style='margin-bottom: 20px;'><div id='ecs-audience-form'></div></section><section class='ecs-target-panel' style='margin-bottom: 20px; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(248,250,252,.52);'><div class='ecs-target-head' style='margin-bottom: 8px;'><div class='ecs-target-title'><span class='ecs-target-icon' style='background: #e0e7ff; color: #4338ca;'>★</span><div><h4>" + __("Audience Segment") + "</h4><p>" + __("Load an existing saved segment") + "</p></div></div></div><div id='ecs-segment-form'></div></section><div class='ecs-audience-intro'><div class='ecs-presets'><span class='ecs-presets-label'>" + __("Quick start") + "</span><button class='btn btn-sm ecs-preset-card' data-audience-preset='active-email'><span class='ecs-preset-mark'>✓</span><span>" + __("Active leads with email") + "</span></button><button class='btn btn-sm ecs-preset-card' data-audience-preset='all-email'><span class='ecs-preset-mark'>@</span><span>" + __("All leads with email") + "</span></button><button class='btn btn-sm ecs-preset-clear' data-audience-preset='clear'>" + __("Reset") + "</button></div><div class='ecs-safety-note'><span class='ecs-safety-icon'>i</span><span>" + __("Rules inside a group use AND. Add another group to include Leads matching either group.") + "</span></div></div><div class='ecs-audience-columns'><section class='ecs-target-panel ecs-include-panel'><div class='ecs-target-head'><div class='ecs-target-title'><span class='ecs-target-icon'>+</span><div><h4>" + __("Include Leads") + "</h4><p>" + __("Who should receive this campaign?") + "</p></div></div><div style='display: flex; gap: 8px; align-items: center;'><span class='ecs-count-pill' id='ecs-filter-count'>0 " + __("filters") + "</span><button class='btn btn-default btn-sm' id='ecs-save-segment-btn'>" + __("Save as Segment") + "</button></div></div><div id='ecs-filter-builder'><div id='ecs-filter-groups'></div><button type='button' class='btn btn-default btn-sm' id='ecs-add-or-group'>" + __("Add OR group") + "</button></div></section><section class='ecs-target-panel ecs-exclude-panel'><div class='ecs-target-head'><div class='ecs-target-title'><span class='ecs-target-icon'>-</span><div><h4>" + __("Exclude and suppress") + "</h4><p>" + __("Remove matching Leads.") + "</p></div></div><div class='ecs-target-badges'><span class='ecs-count-pill' id='ecs-exclude-filter-count'>0 " + __("rules") + "</span><span class='ecs-optional-pill'>" + __("Optional") + "</span></div></div><div id='ecs-exclude-filter-builder'><div id='ecs-exclude-filter-groups'></div><button type='button' class='btn btn-default btn-sm' id='ecs-add-exclude-or-group'>" + __("Add OR group") + "</button></div></section></div><div class='ecs-audience-footer'><div class='ecs-audience-state'><span class='ecs-audience-state-dot' id='ecs-audience-state-dot'></span><span id='ecs-audience-state-text'>" + __("Choose a preset or add at least one include filter.") + "</span></div><div class='ecs-audience-actions'><button class='btn btn-primary btn-sm' id='ecs-preview-btn' disabled>" + __("Preview Audience") + "</button></div></div>"),
-			this.card("2", __("Campaign and email"), __("Name the campaign and select a standard or visual-builder Email Template."), "<div id='ecs-content-form'></div>"),
+			this.card("2", __("Campaign and email"), __("Choose the email type, language and starting design."), "<div id='ecs-content-form'></div>"),
 			this.card("3", __("Sender identity"), __("Choose the outgoing account recipients should see."), "<div id='ecs-sender-form'></div>"),
 			this.card("4", __("Delivery plan"), __("Set the send time, batch size, cadence, weekdays and optional sending hours."), "<div id='ecs-schedule-form'></div>"),
 			this.card("5", __("Tracking"), __("UTM tags are added automatically; opens and signed clicks feed campaign metrics."), "<div id='ecs-tracking-form'></div>"),
 			"</main><aside class='ecs-side'>",
 			"<section class='ecs-card ecs-report-card' id='ecs-report-card' hidden><div class='ecs-report-head'><div><h3>" + __("Campaign results") + "</h3><p>" + __("Completed sends in selected period") + "</p></div><div class='ecs-report-controls'><select class='form-control' id='ecs-report-period' aria-label='" + __("Campaign results period in days") + "'><option value='7'>7</option><option value='30' selected>30</option><option value='90'>90</option></select><button type='button' class='btn btn-default btn-xs' id='ecs-report-refresh'>" + __("Refresh") + "</button></div></div><div class='ecs-report-grid' id='ecs-report-grid'></div><div class='ecs-report-actions'><span class='ecs-report-state' id='ecs-report-state' role='status'></span><a id='ecs-report-link' href='/desk/email-campaign-report'>" + __("Open full report") + "</a></div></section>",
 			"<section class='ecs-card ecs-preview-card'><div class='ecs-card-head'><div class='ecs-step'>✓</div><div><h3>" + __("Audience health") + "</h3><p><span class='ecs-status-dot' id='ecs-preview-dot'></span><span id='ecs-preview-status'>" + __("Waiting for filters") + "</span></p></div></div><div class='ecs-card-body' id='ecs-preview-panel'><div class='ecs-preview-empty'>" + __("Add Lead filters or select a segment, then preview the campaign audience.") + "</div></div><div class='ecs-health-action'><button class='btn btn-default btn-sm' id='ecs-health-btn' disabled>" + __("View Full Audience Health") + "</button></div></section>",
-			"<section class='ecs-card ecs-summary-card'><div class='ecs-summary'><div class='ecs-summary-title'><span>" + __("Ready check") + "</span><h3>" + __("Launch summary") + "</h3></div><div id='ecs-summary-rows'></div><div class='ecs-launch-note'>" + __("Scheduling freezes recipients, recipient email addresses, Email Template content and the batch plan. Personalization uses the record data current when each email is queued.") + "</div><div class='ecs-side-actions'><button class='btn btn-primary btn-sm' id='ecs-launch-btn'>" + __("Review & Schedule") + "</button><button class='btn btn-default btn-sm' id='ecs-email-preview-btn'>" + __("Preview Email") + "</button><button class='btn btn-default btn-sm' id='ecs-test-btn'>" + __("Send Test") + "</button><button class='btn btn-default btn-sm' id='ecs-draft-btn'>" + __("Save Draft") + "</button></div></div></section>",
+			"<section class='ecs-card ecs-summary-card'><div class='ecs-summary'><div class='ecs-summary-title'><span>" + __("Ready check") + "</span><h3>" + __("Launch summary") + "</h3></div><div id='ecs-summary-rows'></div><div class='ecs-launch-note'>" + __("Scheduling freezes recipients, recipient email addresses, email content and the batch plan. Personalization uses the record data current when each email is queued.") + "</div><div class='ecs-side-actions'><button class='btn btn-primary btn-sm' id='ecs-launch-btn'>" + __("Review & Schedule") + "</button><button class='btn btn-default btn-sm' id='ecs-email-preview-btn'>" + __("Preview Email") + "</button><button class='btn btn-default btn-sm' id='ecs-test-btn'>" + __("Send Test") + "</button><button class='btn btn-default btn-sm' id='ecs-draft-btn'>" + __("Save Draft") + "</button></div></div></section>",
 			"</aside></div></div>",
 		].join(""));
 	}
@@ -200,12 +200,12 @@ class EmailCampaignStudio {
 			this.showTemplateState();
 		};
 		this.audienceForm = this.makeForm("#ecs-audience-form", [
-			{ fieldname: "audience_doctype", label: __("Audience Type"), fieldtype: "Select", options: "Lead\nContact\nCustomer", default: "Lead", reqd: 1,
+			{ fieldname: "audience_doctype", label: __("Audience type"), fieldtype: "Select", options: "Lead\nContact\nCustomer", default: "Lead", reqd: 1,
 				change: () => { if (!this.applyingBootstrap) this.changeAudienceType(); } },
 			{ fieldname: "contact_mode", label: __("Send Customer Emails To"), fieldtype: "Select", options: "Primary Contact\nAll Linked Contacts", default: "Primary Contact",
-				change: () => { if (!this.applyingBootstrap) this.queuePreview(); } },
+				change: () => { if (!this.applyingBootstrap) { this.markDirty(); this.queuePreview(); } } },
 			{ fieldname: "personalization_doctype", label: __("Personalize Using"), fieldtype: "Select", options: "Customer\nContact", default: "Customer",
-				change: () => { if (!this.applyingBootstrap) { this.contentForm.set_value("email_template", ""); this.showTemplateState(); this.syncAudienceControls(); this.updateSummary(); } } },
+				change: () => { if (!this.applyingBootstrap) { this.markDirty(); this.syncAudienceControls(); this.updateSummary(); } } },
 		]);
 		this.segmentForm = this.makeForm("#ecs-segment-form", [
 			{
@@ -235,7 +235,8 @@ class EmailCampaignStudio {
 		// itself is created in step Design; those sections are moved there by placeWizardSections().
 		const templateChange = () => {
 			if (this.applyingBootstrap || this.applyingTemplateChoice) return;
-			this.refreshTemplateSuggestion();
+			if (this.contentForm?.get_value("template_source") === "Other template…") void this.contentForm.set_value("master_template", "");
+			void this.refreshTemplateSuggestion().catch(() => {});
 			change();
 		};
 		this.contentForm = this.makeForm("#ecs-content-form", [
@@ -255,18 +256,17 @@ class EmailCampaignStudio {
 			{ fieldtype: "Section Break", label: __("Language and template") },
 			{ fieldname: "email_language", label: __("Email language"), fieldtype: "Select", options: "de\nfr\nit\nen", default: "de", reqd: 1, description: __("Language of this email version. Also picks the suggested template."), change: templateChange },
 			{ fieldtype: "Column Break" },
-			{ fieldname: "template_source", label: __("Start from"), fieldtype: "Select", default: "Start from scratch",
+			{ fieldname: "template_source", label: __("Start from"), fieldtype: "Select", default: "Suggested template",
 				options: ["Suggested template", "Other template…", "Start from scratch", "Existing email"].join("\n"),
 				description: __("The email is created from this in step Design."),
-				change: () => { if (!this.applyingBootstrap && !this.applyingTemplateChoice) { this.refreshTemplateSuggestion(); change(); } } },
+				change: () => { if (!this.applyingBootstrap && !this.applyingTemplateChoice) { void this.refreshTemplateSuggestion().catch(() => {}); change(); } } },
 			{ fieldname: "master_template", label: __("Template"), fieldtype: "Link", options: "Email Template Master",
 				depends_on: "eval:['Suggested template','Other template…'].includes(doc.template_source)",
-				get_query: () => ({ filters: { enabled: 1, custom_language: this.contentForm.get_value("email_language") || "de" } }),
+				get_query: () => ({ filters: { enabled: 1, custom_language: this.contentForm.get_value("email_language") || "de", custom_email_type: this.contentForm.get_value("subscription_topic") } }),
 				change },
 			{
 				fieldname: "email_template",
-				// Not "Email Template": the site translation renames that to "Emails".
-				label: __("Email to send"),
+				label: __("Existing email"),
 				fieldtype: "Link",
 				options: "Email Template",
 				depends_on: "eval:doc.template_source=='Existing email'",
@@ -275,7 +275,7 @@ class EmailCampaignStudio {
 					change();
 					// Bootstrap sets this field programmatically; the final bootstrap step
 					// renders its state once after every dependent value is available.
-					if (!this.applyingBootstrap) { this.showTemplateState(); if (!this.applyingTemplateChoice) this.loadEmailSetup(); this.renderVersionTabs(); }
+					if (!this.applyingBootstrap) { this.showTemplateState(); if (!this.applyingTemplateChoice) void this.loadEmailSetup().catch(() => {}); this.renderVersionTabs(); }
 				},
 			},
 			{ fieldtype: "Section Break", label: __("Name and folder") },
@@ -285,7 +285,7 @@ class EmailCampaignStudio {
 			{ fieldname: "folder_actions", fieldtype: "HTML", options: "<button type='button' class='btn btn-xs btn-default' data-new-folder>" + __("+ New folder") + "</button>" },
 			// Step Design: subject, preview text and attachments.
 			{ fieldtype: "Section Break", label: __("Subject and preview text") },
-			{ fieldname: "subject_override", label: __("Subject Override"), fieldtype: "Data", description: __("Optional-leave blank to use the template subject."), change },
+			{ fieldname: "subject_override", label: __("Subject Override"), fieldtype: "Data", description: __("Leave blank to use the email subject."), change },
 			{ fieldtype: "Column Break" },
 			{ fieldname: "preheader_override", label: __("Preview Text"), fieldtype: "Data", description: __("Optional: the short text shown after the subject in the inbox. Leave blank to use the template's preview text."), change },
 			{ fieldtype: "Section Break" },
@@ -398,11 +398,13 @@ class EmailCampaignStudio {
 		this.preview = null;
 		this.clearSelectedSegment();
 		this.$root.find("[data-audience-preset]").removeClass("active");
-		await this.contentForm.set_value("email_template", "");
 		await new Promise((resolve) => frappe.model.with_doctype(audience, resolve));
+		if (audience !== this.audienceDoctype()) return;
 		await this.applyIncludeFilterGroups([]);
 		await this.applyExcludeFilterGroups([]);
 		this.syncAudienceControls();
+		this.renderManualExclusions();
+		this.markDirty();
 		this.queuePreview();
 	}
 
@@ -534,9 +536,11 @@ class EmailCampaignStudio {
 		// thenable return value ("response.finally is not a function" otherwise).
 		this.page.set_primary_action(__("Review & Schedule"), () => Promise.resolve(this.reviewAndSchedule()), "send");
 		this.page.set_secondary_action(__("Save Draft"), () => this.saveWizardDraft());
-		this.goToCampaignButton = this.page.add_inner_button(__("Go to Campaign"), () => this.openCampaign({ campaign: this.sourceCampaign }));
+		this.duplicateButton = this.page.add_inner_button(__("Duplicate sending"), () => this.duplicateCampaign()).hide();
+		this.deliveryButtons = Object.fromEntries(Object.entries({pause: __("Pause"), resume: __("Resume"), cancel: __("Cancel sending")}).map(([action, label]) =>
+			[action, this.page.add_inner_button(label, () => this.runDeliveryAction(action)).hide()]));
 		this.page.add_inner_button(__("Create New Campaign"), () => this.openNewCampaign());
-		this.page.add_inner_button(__("Campaign List"), () => frappe.set_route("List", "Campaign"));
+		this.page.add_inner_button(__("Emails"), () => frappe.megasol_marketing.go(this.marketingUrl("email-template")));
 		this.updateCampaignNavigation();
 		this.$root.on("click", "#ecs-preview-btn", () => this.previewAudience());
 		this.$root.on("click", "#ecs-add-or-group", () => this.addIncludeFilterGroup());
@@ -568,6 +572,7 @@ class EmailCampaignStudio {
 			}
 		);
 		this.$root.on("input", "#ecs-content-form [data-fieldname='campaign_title'] input", () => {
+			this.markDirty();
 			clearTimeout(this.titleCheckTimer);
 			this.titleCheckRequest = (this.titleCheckRequest || 0) + 1;
 			this.showCampaignTitleState("checking");
@@ -635,6 +640,7 @@ class EmailCampaignStudio {
 		this.$root.find("#ecs-step-1 .ecs-step").text("3");
 		this.$root.find("#ecs-step-3 .ecs-step").text("2");
 		this.$root.find("#ecs-step-5 .ecs-step").text("4");
+		this.$root.find("[data-new-folder]").toggle(frappe.model.can_create("Email Folder"));
 		const escape = frappe.utils.escape_html;
 		this.$wizardNav = $("<nav class='ecs-wizard-nav' aria-label='" + escape(__("Email steps")) + "'></nav>")
 			.insertBefore(this.$root.find(".ecs-state-banner"));
@@ -642,7 +648,8 @@ class EmailCampaignStudio {
 			.insertAfter(this.$root.find(".ecs-grid"));
 		this.$root.find(".ecs-main").append(this.card("design", __("Design"), __("Edit the email in the visual builder. Changes are saved before continuing."), "<div class='ecs-design-unsubscribe-warning'></div><div id='ecs-design-top'></div><div id='ecs-version-tabs' class='ecs-version-tabs'></div><div id='ecs-wizard-design'></div><div id='ecs-design-bottom'></div>"));
 		this.$root.find(".ecs-main").append(this.card("check", __("Check"), __("Everything below must be in place before you can schedule."), "<div id='ecs-checklist'></div>"));
-		this.$root.find("#ecs-step-2 .ecs-card-body").prepend("<h4 class='ecs-what-title'>" + __("How will this email be sent?") + "</h4><div id='ecs-wizard-usage'></div>");
+		this.$root.find("#ecs-step-2 .ecs-card-body").prepend("<h4 class='ecs-what-title'>" + __("How will this email be sent?") + "</h4><div id='ecs-wizard-usage'></div><div id='ecs-design-audience'></div>");
+		this.$audiencePosition = $("<div>").insertBefore(this.$root.find("#ecs-audience-form"));
 		this.wizardUsageForm = this.makeForm("#ecs-wizard-usage", [
 			{fieldname: "usage", label: "", fieldtype: "Select", options: "Segment campaign\nAutomation workflow", default: "Segment campaign",
 				description: __("A segment campaign goes once to an audience. A workflow email is sent by an automation."), change: () => {
@@ -664,8 +671,6 @@ class EmailCampaignStudio {
 		this.$root.on("click", "[data-version-tab]", (event) => this.switchVersion($(event.currentTarget).attr("data-version-tab")));
 		this.$root.on("click", "[data-add-version]", () => this.addVersion());
 		this.$root.on("click", "[data-remove-version]", () => this.removeVersion());
-		this.$root.on("click", "[data-delivery-action]", (event) => this.runDeliveryAction($(event.currentTarget).attr("data-delivery-action")));
-		this.$root.on("click", "[data-duplicate-campaign]", () => this.duplicateCampaign());
 		this.$root.on("click", "[data-recheck]", () => this.refreshChecklist());
 		this.renderWizard();
 	}
@@ -697,6 +702,7 @@ class EmailCampaignStudio {
 			// Frozen campaigns show subject and attachments, never the editable builder.
 			this.$root.find("#ecs-wizard-usage,.ecs-what-title,#ecs-step-check,#ecs-wizard-design,#ecs-version-tabs").hide();
 			this.$root.find("#ecs-step-design").show();
+			this.$root.find("#ecs-audience-form").appendTo(this.$audiencePosition);
 			this.$root.find("#ecs-content-form .frappe-control").show();
 			this.$root.find(".ecs-preview-card,.ecs-summary-card").show();
 			this.$root.find("#ecs-test-btn,#ecs-email-preview-btn").show();
@@ -708,6 +714,9 @@ class EmailCampaignStudio {
 		this.$root.find("#ecs-wizard-usage,.ecs-what-title,#ecs-wizard-design,#ecs-version-tabs").show();
 		const steps = this.wizardSteps();
 		if (!steps.includes(this.wizardStep)) this.wizardStep = "what";
+		const $audience = this.$root.find("#ecs-audience-form");
+		const $audienceHost = this.wizardStep === "what" ? this.$root.find("#ecs-design-audience") : this.$audiencePosition;
+		if ($audience.parent()[0] !== $audienceHost[0]) $audience.appendTo($audienceHost);
 		const index = steps.indexOf(this.wizardStep);
 		this.wizardProgress ||= {segment: 0, workflow: 0};
 		const reached = this.wizardProgress[this.wizardUsage] = Math.max(this.wizardProgress[this.wizardUsage] || 0, index);
@@ -726,6 +735,7 @@ class EmailCampaignStudio {
 		this.$wizardFooter.find(".ecs-wizard-position").text(__("Step {0} of {1}: {2}", [index + 1, steps.length, labels[this.wizardStep]]));
 		this.$root.find("[data-wizard-back]").prop("disabled", index === 0 || navigating);
 		const checkBlocked = this.wizardStep === "check" && this.wizardUsage !== "workflow" && this.checklistBlocked;
+		this.$root.find("#ecs-launch-btn").prop("disabled", checkBlocked || navigating);
 		this.$root.find("[data-wizard-next]").toggle(this.editable).prop("disabled", this.wizardMoving || this.wizardAdvancing || this.routeLoading || this.busy || checkBlocked)
 			.text(this.wizardStep === "check" ? (this.wizardUsage === "workflow" ? __("Save email") : __("Review & Schedule")) : __("Next"));
 		// The page header must not offer scheduling before the final review step.
@@ -770,9 +780,8 @@ class EmailCampaignStudio {
 			return false;
 		}
 		if (this.wizardTemplate === name && this.wizardFrame) return true;
-		if (!(await this.flushWizardDesign())) return false;
 		const response = await frappe.db.get_value("Email Template", name, "custom_builder_mode");
-		if (routeKey !== this.routeKey || name !== this.versionTemplate(version) || version !== this.activeVersion || this.routeLoading) return false;
+		if (routeKey !== this.routeKey || name !== this.versionTemplate(version) || version !== (this.activeVersion || "A") || this.routeLoading) return false;
 		const $host = this.$root.find("#ecs-wizard-design").empty();
 		this.wizardTemplate = name;
 		this.wizardFrame = null;
@@ -782,7 +791,7 @@ class EmailCampaignStudio {
 			return true;
 		}
 		this.wizardFrame = $("<iframe class='ecs-wizard-frame' title='Email designer'>")
-			.attr("src", "/builder?template=" + encodeURIComponent(name) + "&template_doctype=Email%20Template&embedded=1").appendTo($host)[0];
+			.attr("src", "/builder?template=" + encodeURIComponent(name) + "&template_doctype=Email%20Template&embedded=1&audience=" + encodeURIComponent(this.personalizationDoctype())).appendTo($host)[0];
 		this.wizardFrame.addEventListener("load", () => {
 			this.wizardFrame?.contentDocument?.addEventListener("click", (event) => {
 				if (event.target.closest?.(".builder-back-button")) {
@@ -796,13 +805,15 @@ class EmailCampaignStudio {
 	}
 
 	async moveWizard(delta, advancing = false) {
-		if (this.wizardMoving || (this.wizardAdvancing && !advancing) || this.routeLoading || this.busy) return;
+		if (this.versionChanging || this.wizardMoving || (this.wizardAdvancing && !advancing) || this.routeLoading || this.busy) return;
 		this.wizardMoving = true;
+		const bootstrap = this.bootstrapRequest;
 		this.renderWizard();
 		let moved = false;
 		try {
 			// A draft autosave that creates the campaign changes the route key; let it land first.
 			await this.waitForAutosave();
+			if (bootstrap !== this.bootstrapRequest || this.routeLoading) return;
 			const routeKey = this.routeKey;
 			if (this.wizardStep === "design" && !(await this.flushWizardDesign())) return;
 			const steps = this.wizardSteps();
@@ -834,20 +845,27 @@ class EmailCampaignStudio {
 	}
 
 	async advanceWizard(target = null) {
-		if (this.wizardMoving || this.wizardAdvancing || this.routeLoading || this.busy) return;
+		if (this.versionChanging || this.wizardMoving || this.wizardAdvancing || this.routeLoading || this.busy) return;
 		this.wizardAdvancing = true;
+		const bootstrap = this.bootstrapRequest;
 		this.renderWizard();
-		try { await this.waitForAutosave(); return await this.advanceWizardStep(target); }
-		finally { this.wizardAdvancing = false; this.renderWizard(); }
+		try {
+			await this.waitForAutosave();
+			if (bootstrap === this.bootstrapRequest && !this.routeLoading) return await this.advanceWizardStep(target);
+		} finally {
+			this.wizardAdvancing = false;
+			this.renderWizard();
+		}
 	}
 
 	async saveWizardDraft() {
 		if (this.busy || this.routeLoading) return;
+		const bootstrap = this.bootstrapRequest;
 		clearTimeout(this.autosaveTimer);
 		await this.waitForAutosave();
-		if (!(await this.flushWizardDesign())) return;
+		if (bootstrap !== this.bootstrapRequest || this.routeLoading || !(await this.flushWizardDesign())) return;
 		if (this.contentForm.get_value("email_template") && this.contentForm.get_value("subscription_topic")) await this.configureEmailSetup();
-		return this.createCampaign("draft");
+		if (bootstrap === this.bootstrapRequest) return this.createCampaign("draft");
 	}
 
 	async advanceWizardStep(target = null) {
@@ -856,7 +874,7 @@ class EmailCampaignStudio {
 			if (this.wizardUsage !== "workflow") return this.reviewAndSchedule();
 			if (!(await this.flushWizardDesign())) return;
 			frappe.show_alert({message: __("Email saved. Select it in your automation workflow."), indicator: "green"});
-			return frappe.set_route("List", "Email Template");
+			return frappe.megasol_marketing ? frappe.megasol_marketing.go(this.marketingUrl("email-template")) : frappe.set_route("List", "Email Template");
 		}
 		if (this.wizardStep === "what") {
 			// EM-16: the email is no longer chosen here; it is created on the way to Design.
@@ -899,9 +917,10 @@ class EmailCampaignStudio {
 
 	async loadEmailSetup() {
 		const name = this.contentForm.get_value("email_template");
+		const routeKey = this.routeKey;
 		if (!name) return;
 		const {message} = await frappe.call({method: "finbyzreach.email_template_builder.languages.email_setup", type: "GET", args: {template_name: name}});
-		if (name !== this.contentForm.get_value("email_template")) return;
+		if (routeKey !== this.routeKey || name !== this.contentForm.get_value("email_template")) return;
 		await this.contentForm.set_value("email_language", message.language || "de");
 		await this.contentForm.set_value("email_folder", message.folder || "");
 		if (message.email_type) await this.contentForm.set_value("subscription_topic", message.email_type);
@@ -913,30 +932,229 @@ class EmailCampaignStudio {
 			language: this.contentForm.get_value("email_language"), folder: this.contentForm.get_value("email_folder") || ""}});
 	}
 
-	async createWizardEmail() {
-		const emailType = this.contentForm.get_value("subscription_topic");
-		const language = this.contentForm.get_value("email_language") || "de";
-		const suggestion = emailType ? (await frappe.call({method: "finbyzreach.email_template_builder.languages.suggested_master", type: "GET", args: {email_type: emailType, language}})).message : null;
+	markDirty() {
+		if (!this.bootstrapLoaded || this.applyingBootstrap || this.routeLoading || !this.editable || this.wizardUsage === "workflow") return;
+		this.dirty = true;
+		clearTimeout(this.autosaveTimer);
+		this.autosaveTimer = setTimeout(() => this.saveDraftInBackground(), 800);
+	}
+
+	async saveDraftInBackground() {
+		if (this.autosaveInFlight || this.wizardMoving || this.wizardAdvancing || this.busy || this.routeLoading) {
+			if (this.dirty) this.markDirty();
+			return;
+		}
+		if (!this.dirty || !this.editable || this.wizardUsage === "workflow" || this.reviewPending) return;
+		const payload = this.collectPayload(false, false);
+		if (!payload || !String(payload.campaign_title || "").trim()) return;
+		const routeKey = this.routeKey;
+		this.dirty = false;
+		const pending = Promise.resolve(frappe.call({
+			method: this.method + "autosave_campaign", type: "POST", args: {payload: JSON.stringify(payload)},
+		})).then(({message}) => {
+			if (routeKey !== this.routeKey || !message?.saved || !message.campaign) return;
+			const isNew = !this.sourceCampaign;
+			this.sourceCampaign = message.campaign;
+			if (isNew) this.rememberCampaignInStudio(message.campaign);
+			this.updateCampaignNavigation();
+		}).catch(() => {
+			if (routeKey === this.routeKey) this.dirty = true;
+		}).finally(() => {
+			if (this.autosaveInFlight === pending) this.autosaveInFlight = null;
+		});
+		this.autosaveInFlight = pending;
+		return pending;
+	}
+
+	waitForAutosave() {
+		return this.autosaveInFlight;
+	}
+
+	async refreshTemplateSuggestion() {
+		const form = this.contentForm;
+		if (!form) return;
+		const request = this.templateSuggestionRequest = (this.templateSuggestionRequest || 0) + 1;
+		const emailType = form.get_value("subscription_topic");
+		const language = form.get_value("email_language");
+		const source = form.get_value("template_source");
+		if (this.versionTemplate("A") || !emailType || !language || source !== "Suggested template" || !frappe.model.can_read("Email Template Master")) return;
+		const routeKey = this.routeKey;
+		await form.set_value("master_template", "");
+		const {message} = await frappe.call({
+			method: "finbyzreach.email_template_builder.languages.suggested_master", type: "GET", args: {email_type: emailType, language},
+		});
+		if (request !== this.templateSuggestionRequest || routeKey !== this.routeKey || this.versionTemplate("A")) return;
+		await form.set_value("master_template", message?.name || "");
+	}
+
+	async ensureWizardEmail() {
+		const form = this.contentForm;
+		if (this.versionTemplate("A")) return true;
+		const source = form.get_value("template_source");
+		let master = form.get_value("master_template");
+		if (source === "Suggested template" && !master) {
+			await this.refreshTemplateSuggestion();
+			master = form.get_value("master_template");
+		}
+		if (source === "Existing email" || (source === "Other template…" && !master)) {
+			frappe.msgprint(__("Choose an email or template, or start from scratch."));
+			return false;
+		}
+		const routeKey = this.routeKey;
+		const {message} = await frappe.call({
+			method: this.method + "create_studio_email", type: "POST", args: {
+				language: form.get_value("email_language") || "de",
+				email_type: form.get_value("subscription_topic"),
+				campaign_title: form.get_value("campaign_title"),
+				folder: form.get_value("email_folder"),
+				master_name: ["Suggested template", "Other template…"].includes(source) ? master : "",
+			},
+		});
+		if (routeKey !== this.routeKey || !message?.name) return false;
+		this.applyingTemplateChoice = true;
+		try { await form.set_value("email_template", message.name); }
+		finally { this.applyingTemplateChoice = false; }
+		return true;
+	}
+
+	versionTemplate(letter) {
+		return this.contentForm.get_value(letter === "A" ? "email_template" : "ab_template_" + letter.toLowerCase());
+	}
+
+	renderVersionTabs() {
+		const versions = ["A", "B", "C", "D"].filter(letter => letter === "A" || this.versionTemplate(letter));
+		const active = this.activeVersion || "A";
+		if (!this.$root) return;
+		const $tabs = this.$root.find("#ecs-version-tabs").empty();
+		if (this.wizardUsage === "workflow" || !this.versionTemplate("A")) return;
+		for (const letter of versions) {
+			$("<button type='button' class='btn btn-default'>").attr({
+				"data-version-tab": letter, "aria-pressed": String(letter === active),
+			}).text(__("Version {0}", [letter])).appendTo($tabs);
+		}
+		const next = ["B", "C", "D"].find(letter => !versions.includes(letter));
+		if (next) $("<button type='button' class='btn btn-default' data-add-version>").text(__("Add version {0}", [next])).appendTo($tabs);
+		if (active !== "A") $("<button type='button' class='btn btn-default' data-remove-version>").text(__("Remove version {0}", [active])).appendTo($tabs);
+		for (const letter of ["B", "C", "D"]) {
+			this.contentForm.get_field("ab_subject_" + letter.toLowerCase()).$wrapper.toggle(letter === active && versions.includes(letter));
+		}
+	}
+
+	async switchVersion(letter) {
+		if (!this.editable || this.versionChanging || this.wizardMoving || this.wizardAdvancing || !this.versionTemplate(letter)) return;
+		this.versionChanging = true;
+		const previous = this.activeVersion;
+		const routeKey = this.routeKey;
+		try {
+			if (!(await this.flushWizardDesign()) || routeKey !== this.routeKey) return;
+			this.activeVersion = letter;
+			if (!(await this.loadWizardDesign()) && routeKey === this.routeKey) this.activeVersion = previous;
+		} catch (error) {
+			if (routeKey === this.routeKey) this.activeVersion = previous;
+			frappe.msgprint(__("This version could not load. Try opening it again."));
+		} finally {
+			this.versionChanging = false;
+			this.renderVersionTabs();
+		}
+	}
+
+	async addVersion() {
+		if (!this.editable || this.versionChanging || !this.versionTemplate("A")) return;
+		const letter = ["B", "C", "D"].find(version => !this.versionTemplate(version));
+		if (!letter) return;
+		const routeKey = this.routeKey;
+		this.versionChanging = true;
+		try {
+			if (!(await this.flushWizardDesign()) || routeKey !== this.routeKey) return;
+			const {message} = await frappe.call({
+				method: "finbyzreach.email_template_builder.languages.duplicate_email", type: "POST", args: {
+					template_name: this.versionTemplate("A"),
+					new_name: String(this.contentForm.get_value("campaign_title") || this.versionTemplate("A")).slice(0, 135) + " " + letter,
+				},
+			});
+			if (routeKey !== this.routeKey || !message?.name) return;
+			await this.contentForm.set_value("ab_template_" + letter.toLowerCase(), message.name);
+			await this.contentForm.set_value("ab_enabled", 1);
+		} finally { this.versionChanging = false; }
+		if (routeKey === this.routeKey && this.versionTemplate(letter)) await this.switchVersion(letter);
+	}
+
+	async removeVersion() {
+		const letter = this.activeVersion;
+		if (!this.editable || !letter || letter === "A" || this.versionChanging) return;
+		const routeKey = this.routeKey;
+		await this.switchVersion("A");
+		if (routeKey !== this.routeKey || this.activeVersion !== "A") return;
+		await this.contentForm.set_value("ab_template_" + letter.toLowerCase(), "");
+		await this.contentForm.set_value("ab_subject_" + letter.toLowerCase(), "");
+		await this.contentForm.set_value("ab_enabled", Number(["B", "C", "D"].some(version => this.versionTemplate(version))));
+		this.renderVersionTabs();
+	}
+
+	async refreshChecklist() {
+		if (this.wizardUsage === "workflow" || this.wizardStep !== "check") return;
+		const request = this.checklistRequest = (this.checklistRequest || 0) + 1;
+		const routeKey = this.routeKey;
+		const $panel = this.$root.find("#ecs-checklist").text(__("Checking email and audience…"));
+		this.checklistBlocked = true;
+		this.renderWizard();
+		const current = () => request === this.checklistRequest && routeKey === this.routeKey && this.wizardStep === "check";
+		try {
+			const payload = this.collectPayload(false, false);
+			const [{message}, preview] = await Promise.all([
+				frappe.call({method: this.method + "launch_checklist", type: "POST", args: {payload: JSON.stringify(payload)}}),
+				this.previewAudience(true),
+			]);
+			if (!current()) return;
+			const count = Number(preview?.eligible_count) || 0;
+			const items = [...(message || []), {label: __("Eligible recipients"), ok: count > 0, reason: count ? "" : __("Choose an audience with eligible recipients.")}];
+			$panel.empty();
+			const $items = $("<ul>").appendTo($panel);
+			items.forEach(item => $("<li>").text(item.ok ? __("{0} ready", [item.label]) : item.reason || item.label).appendTo($items));
+			this.checklistBlocked = items.some(item => !item.ok);
+		} catch (error) {
+			if (current()) $panel.text(__("The email checks could not load."));
+		} finally {
+			if (current()) {
+				$("<button type='button' class='btn btn-default' data-recheck>").text(__("Check again")).appendTo($panel);
+				this.renderWizard();
+			}
+		}
+	}
+
+	setupCreateEntries() {
+		const entries = [
+			["subscription_topic", "Mailing Type", __("New mailing type")],
+			["content_topic", "Topic", __("New topic")],
+		];
+		for (const [fieldname, category, label] of entries) {
+			const field = this.contentForm.get_field(fieldname);
+			field.df.only_select = true;
+			if (!frappe.model.can_create("Subscription Topic")) continue;
+			$("<button type='button' class='btn btn-default'>").text("+ " + label).appendTo(field.$wrapper).on("click", () => {
+				if (!this.editable) return;
+				this.insertWizardRecord("Subscription Topic", "topic_name", label, {category}, fieldname);
+			});
+		}
+	}
+
+	showNewFolderDialog() {
+		if (this.editable && frappe.model.can_create("Email Folder")) {
+			this.insertWizardRecord("Email Folder", "folder_name", __("New folder"), {}, "email_folder");
+		}
+	}
+
+	insertWizardRecord(doctype, nameField, title, defaults, fieldname) {
+		const routeKey = this.routeKey;
 		const dialog = new frappe.ui.Dialog({
-			title: __("Create email"),
-			fields: [
-				{fieldname: "template_name", label: __("Email name"), fieldtype: "Data", reqd: 1, default: this.contentForm.get_value("campaign_title") || ""},
-				{fieldname: "subject", label: __("Subject"), fieldtype: "Data", reqd: 1},
-				{fieldname: "master_name", label: __("Template (choose another or leave blank)"), default: suggestion?.name || "", fieldtype: "Link", options: "Email Template Master", description: __("Leave empty to start with a blank visual email."), get_query: () => ({filters: {enabled: 1, custom_language: language, custom_email_type: emailType}})},
-			],
-			primary_action_label: __("Create email"),
+			title,
+			fields: [{fieldname: nameField, label: __("Name"), fieldtype: "Data", reqd: 1}],
+			primary_action_label: __("Create"),
 			primary_action: async (values) => {
 				const $button = dialog.get_primary_btn().prop("disabled", true);
 				try {
-					const response = await frappe.call({
-						method: values.master_name ? "finbyzreach.email_template_builder.library.create_email_from_master" : "finbyzreach.email_template_builder.api.create_visual_template",
-						type: "POST", args: values,
-					});
-					if (!response.message?.name) return;
-					await this.contentForm.set_value("email_template", response.message.name);
-					await this.contentForm.set_value("email_language", language);
-					await this.contentForm.set_value("subscription_topic", emailType);
-					await this.configureEmailSetup();
+					const doc = await frappe.db.insert({doctype, ...defaults, ...values});
+					if (routeKey === this.routeKey) await this.contentForm.set_value(fieldname, doc.name);
 					dialog.hide();
 				} finally { $button.prop("disabled", false); }
 			},
@@ -944,9 +1162,70 @@ class EmailCampaignStudio {
 		dialog.show();
 	}
 
+	renderManualExclusions() {
+		const $card = this.$root.find("#ecs-step-1 .ecs-card-body").first();
+		let $panel = $card.children(".ecs-manual-exclusions");
+		if (!$panel.length) $panel = $("<section class='ecs-manual-exclusions'>").appendTo($card);
+		$panel.empty().append($("<h4>").text(__("Exclude individual recipients")));
+		const list = $("<ul>").appendTo($panel);
+		this.manualExclusions.forEach((person, index) => {
+			const $item = $("<li>").text([person.label || person.name, person.email].filter(Boolean).join(" · ")).appendTo(list);
+			if (this.editable) $("<button type='button' class='btn btn-default'>").text(__("Remove")).appendTo($item).on("click", () => {
+				this.manualExclusions.splice(index, 1);
+				this.renderManualExclusions();
+				this.markDirty();
+				this.queuePreview();
+			});
+		});
+		if (!this.editable) return;
+		const routeKey = this.routeKey;
+		const $search = $("<input type='search' class='form-control'>").attr("aria-label", __("Search by name or email")).attr("placeholder", __("Search by name or email")).appendTo($panel);
+		const $results = $("<div aria-live='polite'>").appendTo($panel);
+		const search = frappe.utils.debounce(async () => {
+			const txt = String($search.val() || "").trim();
+			const audience = this.audienceDoctype();
+			if (txt.length < 2) return;
+			try {
+				const {message} = await frappe.call({method: this.method + "search_people", type: "GET", args: {audience_doctype: audience, txt}});
+				if (routeKey !== this.routeKey || audience !== this.audienceDoctype() || txt !== String($search.val() || "").trim()) return;
+				$results.empty();
+				for (const person of message || []) {
+					const chosen = this.manualExclusions.some(row => row.doctype === person.doctype && row.name === person.name);
+					$("<button type='button' class='btn btn-default'>").text([person.label, person.description].filter(Boolean).join(" · ")).prop("disabled", chosen).appendTo($results).on("click", () => {
+						this.manualExclusions.push(person);
+						this.renderManualExclusions();
+						this.markDirty();
+						this.queuePreview();
+					});
+				}
+				if (!message?.length) $results.text(__("No matching recipients."));
+			} catch (error) {
+				if (routeKey === this.routeKey) $results.text(__("Recipient search could not load."));
+			}
+		}, 250);
+		$search.on("input", () => { $results.empty(); search(); });
+	}
+
+	runDeliveryAction(action) {
+		const campaign = this.sourceCampaign;
+		if (!campaign || !this.deliveryActions?.includes(action)) return;
+		frappe.megasol_marketing.campaign_action(campaign, action, () => {
+			if (campaign === this.sourceCampaign) this.loadBootstrap(this.getRouteState());
+		});
+	}
+
+	duplicateCampaign() {
+		if (this.sourceCampaign && this.canDuplicate) return frappe.megasol_marketing.duplicate_campaign(this.sourceCampaign);
+	}
+
+	marketingUrl(path) {
+		return frappe.megasol_marketing?.url(path) || "/desk/" + path;
+	}
+
 	updateCampaignNavigation() {
-		if (this.goToCampaignButton) {
-			this.goToCampaignButton.toggle(Boolean(this.sourceCampaign));
+		this.duplicateButton?.toggle(Boolean(this.sourceCampaign && this.canDuplicate));
+		for (const [action, button] of Object.entries(this.deliveryButtons || {})) {
+			button.toggle(Boolean(this.sourceCampaign && this.deliveryActions?.includes(action)));
 		}
 	}
 
@@ -958,7 +1237,7 @@ class EmailCampaignStudio {
 		$card.prop("hidden", false);
 		this.$root.find("#ecs-report-state").text(__("Loading results…"));
 		this.$root.find("#ecs-report-refresh").prop("disabled", true);
-		this.$root.find("#ecs-report-link").attr("href", "/desk/email-campaign-report?campaign=" + encodeURIComponent(campaignName));
+		this.$root.find("#ecs-report-link").attr("href", this.marketingUrl("email-campaign-report?campaign=" + encodeURIComponent(campaignName)));
 		try {
 			const response = await frappe.call({
 				method: "finbyzreach.finbyzreach.page.email_campaign_report.email_campaign_report.get_campaign_summary",
@@ -991,7 +1270,7 @@ class EmailCampaignStudio {
 	openNewCampaign() {
 		const session = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 		frappe.route_options = {};
-		window.history.pushState(null, null, "/desk/email-campaign-studio?new=" + session);
+		window.history.pushState(null, null, this.marketingUrl("email-campaign-studio?new=" + session));
 		frappe.router.route();
 	}
 
@@ -1100,6 +1379,7 @@ class EmailCampaignStudio {
 	}
 
 	handleAudienceRuleChange(preservePreset = false) {
+		this.markDirty();
 		if (this.applyingBootstrap || this.applyingAudiencePreset) return;
 		if (!preservePreset) this.clearSelectedSegment();
 		// FilterGroup emits its own callback and embedded controls bubble DOM events.
@@ -1197,6 +1477,16 @@ class EmailCampaignStudio {
 		const requestId = ++this.bootstrapRequest;
 		this.metricsRequest += 1;
 		this.$root.find("#ecs-report-card").prop("hidden", true);
+		clearTimeout(this.autosaveTimer);
+		this.dirty = false;
+		this.activeVersion = "A";
+		this.$root.find("#ecs-wizard-design").empty();
+		this.wizardFrame = null;
+		this.wizardTemplate = null;
+		this.checklistBlocked = false;
+		this.canDuplicate = false;
+		this.deliveryActions = [];
+		this.reviewPending = false;
 		this.routeKey = route.key;
 		this.sourceCampaign = campaignName;
 		clearTimeout(this.titleCheckTimer);
@@ -1241,10 +1531,13 @@ class EmailCampaignStudio {
 			}).then(async () => {
 				if (requestId !== this.bootstrapRequest || route.key !== this.routeKey) return null;
 				this.bootstrapLoaded = true;
-				this.wizardStep = "what";
+				this.wizardStep = data.campaign?.studio_step || "what";
 				this.wizardProgress = {segment: 0, workflow: 0};
 				this.consentPolicyEnabled = Boolean(data.consent_policy_enabled);
 				this.workflowOnly = Boolean(data.workflow_only);
+				this.canDuplicate = Boolean(data.can_duplicate);
+				this.deliveryActions = data.campaign?.delivery_actions || [];
+				this.updateCampaignNavigation();
 				this.wizardUsage = this.workflowOnly ? "workflow" : "segment";
 				if (this.wizardUsageForm) await this.wizardUsageForm.set_value("usage", this.workflowOnly ? "Automation workflow" : "Segment campaign");
 				if (data.campaign?.name && data.campaign.email_template) this.loadCampaignMetrics(data.campaign.name);
@@ -1275,6 +1568,9 @@ class EmailCampaignStudio {
 				this.routeLoading = false;
 				this.$root.removeClass("ecs-route-loading").removeAttr("data-loading-label");
 				this.updateDeliveryCapacity();
+				this.renderWizard();
+				if (this.editable && this.wizardStep === "design") return this.loadWizardDesign();
+				if (this.editable && this.wizardStep === "check") return this.refreshChecklist();
 			});
 			this.bootstrapApplyQueue = apply;
 			return apply;
@@ -1313,7 +1609,8 @@ class EmailCampaignStudio {
 			}));
 			await this.runBootstrapStep(__("Loading campaign content"), () => this.setBootstrapFormValues(this.contentForm, {
 				campaign_title: "",
-				email_language: "de", email_folder: "",
+				email_language: "de", email_folder: "", template_source: "Suggested template", master_template: "",
+				ab_enabled: 0, ab_template_b: "", ab_template_c: "", ab_template_d: "", ab_subject_b: "", ab_subject_c: "", ab_subject_d: "", ab_share: 20, ab_hours: 24, ab_metric: "Clicks",
 				subscription_topic: "",
 				content_topic: "",
 				email_template: "",
@@ -1328,6 +1625,7 @@ class EmailCampaignStudio {
 			await this.runBootstrapStep(__("Loading delivery plan"), () => this.setBootstrapFormValues(this.scheduleForm, {
 				start_date: data.start_date,
 				start_time: data.start_time,
+				send_now: 0,
 				batch_size: 100,
 				repeat_every: 1,
 				repeat_unit: "Hours",
@@ -1345,6 +1643,10 @@ class EmailCampaignStudio {
 		} finally {
 			this.applyingBootstrap = false;
 		}
+		this.manualExclusions = [];
+		this.attachments = [];
+		this.renderManualExclusions();
+		this.renderAttachments();
 		this.preview = null;
 		this.renderPreview(null);
 		this.syncCustomControls();
@@ -1387,7 +1689,7 @@ class EmailCampaignStudio {
 				email_language: campaign.email_language || "de", email_folder: campaign.email_folder || "",
 				subscription_topic: campaign.subscription_topic || "",
 				content_topic: campaign.content_topic || "",
-				email_template: campaign.email_template || "",
+				email_template: campaign.email_template || "", template_source: campaign.template_source || "Suggested template", master_template: campaign.master_template || "",
 				subject_override: campaign.subject_override || "",
 				preheader_override: campaign.preheader_override || "",
 			}));
@@ -1401,12 +1703,13 @@ class EmailCampaignStudio {
 				ab_subject_d: campaign.ab_subject_d || "",
 				ab_share: campaign.ab_share || 20,
 				ab_hours: campaign.ab_hours || 24,
-				ab_metric: campaign.ab_metric || "Opens",
+				ab_metric: campaign.ab_metric || "Clicks",
 			}));
 			this.abStatus = { status: campaign.ab_status || "", winner: campaign.ab_winner || "" };
 			this.renderAbState();
 			if (campaign.ab_status) this.loadAbResults(campaign.name);
 			this.attachments = campaign.attachments || [];
+			this.manualExclusions = campaign.manual_exclusions || [];
 			this.campaignEditable = campaign.editable !== false;
 			this.renderAttachments();
 			await this.runBootstrapStep(__("Loading sender identity"), () => this.setBootstrapFormValues(this.senderForm, {
@@ -1417,6 +1720,7 @@ class EmailCampaignStudio {
 			await this.runBootstrapStep(__("Loading delivery plan"), () => this.setBootstrapFormValues(this.scheduleForm, {
 				start_date: campaign.start_date || frappe.datetime.get_today(),
 				start_time: campaign.start_time || "09:00:00",
+				send_now: campaign.send_now || 0,
 				batch_size: campaign.batch_size || 100,
 				repeat_every: campaign.repeat_every || 1,
 				repeat_unit: campaign.repeat_unit || "Hours",
@@ -1455,6 +1759,7 @@ class EmailCampaignStudio {
 	setEditableState(editable, status) {
 		this.editable = editable;
 		this.$root.toggleClass("ecs-readonly", !editable);
+		this.renderManualExclusions();
 		const $banner = this.$root.find("#ecs-state-banner");
 		if (editable) {
 			$banner.removeClass("visible").empty();
@@ -1463,7 +1768,8 @@ class EmailCampaignStudio {
 				"<strong>" + frappe.utils.escape_html(status) + "</strong><span>" +
 				(status === "Queued for scheduling"
 					? __("The campaign passed validation and is waiting for background scheduling. Refresh to see its current status.")
-					: __("Audience, content and delivery settings were frozen when this campaign was scheduled. Use Campaign actions to pause, resume, cancel or retry without changing its audit history.")) +
+					: status === "Draft" ? __("You have read-only access to this draft.")
+						: __("Audience, content and delivery settings were frozen at scheduling.")) +
 				"</span>"
 			);
 		}
@@ -1724,6 +2030,7 @@ class EmailCampaignStudio {
 			...this.segmentPayload(),
 			exclude_filters: JSON.stringify(blacklist.exclude_filters),
 			exclude_email_groups: JSON.stringify(blacklist.exclude_email_groups),
+			manual_exclusions: JSON.stringify(this.manualExclusions || []),
 			subscription_topic: this.contentForm.get_value("subscription_topic"),
 			content_topic: this.contentForm.get_value("content_topic"),
 			eligible_page: Math.max(1, Number(pageState.page || pageState.eligible_page || 1) || 1),
@@ -2117,6 +2424,7 @@ class EmailCampaignStudio {
 			(editable ? "<button type='button' class='btn btn-default btn-sm' style='margin-top:8px' data-add-attachment='1'>" + __("Attach file") + "</button>" : "") + "</div>");
 		field.$wrapper.find("[data-remove-attachment]").on("click", (event) => {
 			this.attachments.splice(Number(event.currentTarget.dataset.removeAttachment), 1);
+			this.markDirty();
 			this.renderAttachments();
 			this.updateSummary();
 		});
@@ -2135,6 +2443,7 @@ class EmailCampaignStudio {
 					return;
 				}
 				this.attachments = next;
+				this.markDirty();
 				this.renderAttachments();
 			},
 		});
@@ -2148,7 +2457,7 @@ class EmailCampaignStudio {
 		let text = "";
 		if (status.status === "Testing") text = __("The test is running. The winner is chosen when the test time is over.");
 		else if (status.status === "Decided") text = __("Email {0} won and was sent to the rest of the audience.", [status.winner || "A"]);
-		else if (this.contentForm.get_value("ab_enabled")) text = __("A tie goes to the earlier email, so A. The winner is sent to the rest of the audience automatically.");
+		else if (this.contentForm.get_value("ab_enabled")) text = __("If the results are tied, the tie goes to email A. The winner is sent to the rest of the audience automatically.");
 		const rows = ["A", "B", "C", "D"].map((key) => {
 			const stats = (status.variants || {})[key];
 			return stats && (stats.sent || key < "C") ? "<div class='text-muted'>" + __("Email {0}: {1} sent, {2} opened, {3} clicked", [key, stats.sent, stats.opened, stats.clicked]) + "</div>" : "";
@@ -2172,13 +2481,12 @@ class EmailCampaignStudio {
 		const schedule = this.formValues(this.scheduleForm, requireReady);
 		const tracking = this.formValues(this.trackingForm, requireReady);
 		if (!content || !sender || !schedule || !tracking) return null;
-		if (Number(schedule.send_now)) {
+		if (requireReady && Number(schedule.send_now)) {
 			// "Send now" means now at launch, not the moment the box was ticked.
 			const [date, time] = this.sendNowStamp().split(" ");
 			schedule.start_date = date;
 			schedule.start_time = time;
 		}
-		delete schedule.send_now;
 		if (requireTitle && !String(content.campaign_title || "").trim()) {
 			frappe.msgprint(__("Give the draft a Campaign Title before saving."));
 			return null;
@@ -2197,6 +2505,8 @@ class EmailCampaignStudio {
 			segment_names: this.segmentList("segment_names"),
 			exclude_segment_names: this.segmentList("exclude_segment_names"),
 			source_campaign: this.sourceCampaign || "",
+			studio_step: this.wizardStep,
+			manual_exclusions: this.manualExclusions || [],
 			attachments: (this.attachments || []).map((file) => file.name),
 		});
 	}
@@ -2327,7 +2637,7 @@ class EmailCampaignStudio {
 			if (requestId !== this.templateStateRequest || template !== this.contentForm.get_value("email_template")) return;
 			const missing = message?.has_unsubscribe === false && this.contentForm.get_value("subscription_topic") !== "Transactional";
 			field.$wrapper.find(".ecs-unsubscribe-warning").html(missing
-				? "<div class='alert alert-warning small mb-0' style='margin-top:8px' role='status'>" + frappe.utils.escape_html(__("This email has no unsubscribe link. Continue to Design to add an Unsubscribe link block before scheduling. You can edit and save the draft.")) + "</div>" : "");
+				? "<div class='alert alert-warning small mb-0' style='margin-top:8px' role='status'>" + frappe.utils.escape_html(__("This email has no unsubscribe link and cannot be scheduled. Continue to Design to add one. You can edit and save the draft.")) + "</div>" : "");
 			this.$root.find(".ecs-design-unsubscribe-warning").html(missing
 				? "<div class='alert alert-warning small mb-0' role='status'>" + frappe.utils.escape_html(__("Add an Unsubscribe link block to this marketing email before scheduling. You can save your design while it is incomplete.")) + "</div>" : "");
 		} catch (error) {
@@ -2336,12 +2646,14 @@ class EmailCampaignStudio {
 	}
 
 	reviewAndSchedule() {
-		if (this.reviewPending || this.busy) return;
+		if (!this.editable || this.routeLoading || this.reviewPending || this.busy || this.checklistBlocked) return;
+		const bootstrap = this.bootstrapRequest;
 		const payload = this.collectPayload();
 		if (!payload) return;
+		clearTimeout(this.autosaveTimer);
 		this.reviewPending = true;
 		const resetReview = () => {
-			this.reviewPending = false;
+			if (bootstrap === this.bootstrapRequest) this.reviewPending = false;
 		};
 		const proceed = (preview, currentPayload) => {
 			const count = Number(preview && preview.eligible_count) || 0;
@@ -2355,12 +2667,13 @@ class EmailCampaignStudio {
 				__("Schedule this campaign for {0} eligible recipients in approximately {1} batches?", [count, batches]),
 				() => {
 					resetReview();
-					this.createCampaign("schedule", currentPayload);
+					if (bootstrap === this.bootstrapRequest) this.createCampaign("schedule", currentPayload);
 				},
 				resetReview
 			);
 		};
 		return this.previewAudience().then((data) => {
+			if (bootstrap !== this.bootstrapRequest) return;
 			if (!data) {
 				resetReview();
 				return;
@@ -2377,7 +2690,7 @@ class EmailCampaignStudio {
 				return;
 			}
 			return proceed(data, currentPayload);
-		});
+		}, resetReview);
 	}
 
 	createCampaign(mode, preparedPayload) {
@@ -2388,6 +2701,7 @@ class EmailCampaignStudio {
 		}
 		const payload = preparedPayload || this.collectPayload(mode !== "draft");
 		if (!payload) return;
+		const bootstrap = this.bootstrapRequest;
 		this.setBusy(true);
 		return frappe.call({
 			method: this.method + "create_campaign",
@@ -2397,6 +2711,7 @@ class EmailCampaignStudio {
 			freeze_message: mode === "schedule" ? __("Freezing audience and building batches…") : __("Saving campaign draft…"),
 		}).then((response) => {
 			const result = response.message || {};
+			if (bootstrap !== this.bootstrapRequest) return result;
 			if (!result.campaign) {
 				frappe.throw(__("Campaign was saved, but the server did not return its document name."));
 			}
@@ -2417,6 +2732,7 @@ class EmailCampaignStudio {
 			}
 			this.rememberCampaignInStudio(result.campaign);
 			this.setEditableState(false, result.status || __("Queued for scheduling"));
+			this.renderWizard();
 			this.updateSummary();
 			this.updateDeliveryCapacity();
 			return result;
@@ -2428,27 +2744,17 @@ class EmailCampaignStudio {
 		const params = new URLSearchParams(window.location.search || "");
 		const session = params.get("studio_session") || params.get("new") ||
 			(Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
-		const path = "/desk/email-campaign-studio?studio_campaign=" + encodeURIComponent(campaign) +
-			"&studio_session=" + encodeURIComponent(session);
+		const path = this.marketingUrl("email-campaign-studio?studio_campaign=" + encodeURIComponent(campaign) +
+			"&studio_session=" + encodeURIComponent(session));
 		window.history.replaceState(window.history.state, "", path);
 		this.routeKey = "campaign:" + campaign + ":" + session;
-	}
-
-	openCampaign(result) {
-		const campaign = result && result.campaign;
-		if (!campaign) {
-			frappe.msgprint(__("Campaign was saved, but the server did not return a Campaign name. Open it from Campaign List."));
-			return Promise.resolve();
-		}
-		frappe.route_options = {};
-		return frappe.set_route(["Form", "Campaign", campaign]);
 	}
 
 	showEmailPreviewDialog() {
 		const payload = this.collectPayload(false, false);
 		if (!payload) return;
 		if (this.editable && !payload.email_template) {
-			frappe.msgprint(__("Select an Email Template before opening the preview."));
+			frappe.msgprint(__("Select an email before opening the preview."));
 			return;
 		}
 		const previewLead = this.preview && this.preview.eligible_samples && this.preview.eligible_samples[0];

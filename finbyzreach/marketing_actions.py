@@ -8,7 +8,6 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, now_datetime
 
-STUDIO = "finbyzreach.finbyzreach.page.email_campaign_studio.email_campaign_studio"
 CAMPAIGN_ACTIONS = {
 	"pause": ("Preparing Audience", "Scheduled", "Sending"),
 	"resume": ("Paused",),
@@ -63,28 +62,16 @@ def campaign_action(campaign_name, action):
 	return result
 
 
-def _studio_duplicate():
-	try:
-		module = frappe.get_module(STUDIO)
-	except ImportError:
-		return None
-	return getattr(module, "duplicate_campaign", None)
-
-
-@frappe.whitelist(methods=["GET"])
 def can_duplicate_campaign():
-	return bool(_studio_duplicate())
+	return frappe.has_permission("Campaign", "create") and frappe.has_permission("Email Template", "create")
 
 
 @frappe.whitelist(methods=["POST"])
 def duplicate_campaign(campaign_name):
-	"""Duplicate a sending through the Studio's own duplicate (EM-41)."""
-	frappe.has_permission("Campaign", "read", doc=campaign_name, throw=True)
-	frappe.has_permission("Campaign", "create", throw=True)
-	handler = _studio_duplicate()
-	if not handler:
-		frappe.throw(_("Duplicating a sending is not available yet."))
-	return handler(campaign_name=campaign_name)
+	"""Duplicate a sending through the Studio's own duplicate."""
+	from finbyzreach.finbyzreach.page.email_campaign_studio.email_campaign_studio import duplicate_campaign as duplicate
+
+	return duplicate(campaign=campaign_name)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -92,6 +79,8 @@ def email_sendings(template_names):
 	"""Latest sending per e-mail on screen: campaign, raw status, send time and allowed actions."""
 	frappe.has_permission("Email Template", "read", throw=True)
 	names = _names(template_names)
+	if names:
+		names = frappe.get_list("Email Template", filters={"name": ["in", names]}, pluck="name", limit_page_length=0)
 	result = {name: None for name in names}
 	if not names or not frappe.has_permission("Campaign", "read"):
 		return result
@@ -102,17 +91,19 @@ def email_sendings(template_names):
 		order_by="modified desc, name desc",
 		limit_page_length=0,
 	)
-	can_write = frappe.has_permission("Campaign", "write") and frappe.has_permission("Campaign", "email")
+	can_duplicate = can_duplicate_campaign()
 	for row in rows:
 		if result.get(row.custom_email_template):
 			continue
-		status = row.custom_broadcast_status or "Draft"
+		status = "Queued for scheduling" if row.custom_queued else row.custom_broadcast_status or "Draft"
+		can_manage = frappe.has_permission("Campaign", "write", doc=row.name) and frappe.has_permission("Campaign", "email", doc=row.name)
 		result[row.custom_email_template] = {
 			"campaign": row.name,
 			"title": row.campaign_name or row.name,
 			"status": status,
 			"send_time": _studio_time(row.custom_start_on),
-			"actions": actions_for_status(status) if can_write else [],
+			"actions": actions_for_status(status) if can_manage else [],
+			"can_duplicate": can_duplicate,
 		}
 	return result
 

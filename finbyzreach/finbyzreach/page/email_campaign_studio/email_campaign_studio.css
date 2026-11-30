@@ -138,3 +138,27 @@
     .ecs-wizard-footer { padding: 12px; }
     .ecs-wizard-position { flex-basis: 100%; }
 }
+
+.ecs-version-tabs,
+.ecs-manual-exclusions [aria-live] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ecs-version-tabs button[aria-pressed="true"] {
+    border-color: #C9A452;
+    box-shadow: inset 0 -2px #C9A452;
+}
+
+.ecs-version-tabs .btn,
+.ecs-manual-exclusions .btn,
+.ecs-manual-exclusions .form-control,
+#ecs-checklist .btn {
+    min-height: 36px;
+    border-radius: 0;
+}
+
+.ecs-manual-exclusions [aria-live] {
+    margin-top: 8px;
+}

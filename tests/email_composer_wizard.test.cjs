@@ -221,3 +221,55 @@ test('unsubscribe guidance clears after adding the link and ignores stale templa
     await studio.showUnsubscribeWarning('Winter', 0);
     assert.deepEqual(warnings, ['', '']);
 });
+
+test('Design creates the email from the wizard selections only once', async () => {
+    const {studio, frappe} = composer();
+    const values = {
+        campaign_title: 'Winter newsletter',
+        subscription_topic: 'Newsletter',
+        email_language: 'fr',
+        email_folder: '2026',
+        template_source: 'Other template…',
+        master_template: 'Newsletter French',
+    };
+    studio.method = 'studio.';
+    studio.contentForm = {
+        get_value: field => values[field],
+        set_value: async (field, value) => { values[field] = value; },
+    };
+    const calls = [];
+    frappe.call = async request => {
+        calls.push(request);
+        return {message: {name: 'Winter newsletter'}};
+    };
+    await studio.advanceWizard();
+    assert.equal(studio.wizardStep, 'design');
+    assert.equal(values.email_template, 'Winter newsletter');
+    assert.equal(calls[0].method, 'studio.create_studio_email');
+    assert.deepEqual({...calls[0].args}, {
+        campaign_title: 'Winter newsletter',
+        email_type: 'Newsletter',
+        language: 'fr',
+        folder: '2026',
+        master_name: 'Newsletter French',
+    });
+    await studio.moveWizard(-1);
+    await studio.advanceWizard();
+    assert.equal(calls.length, 1);
+});
+
+test('a confirmation from a previous Studio session cannot schedule the new draft', async () => {
+    const {studio, frappe} = composer();
+    studio.bootstrapRequest = 1;
+    studio.collectPayload = () => ({batch_size: 100});
+    studio.previewAudience = async () => ({eligible_count: 3});
+    studio.updateDeliveryCapacity = () => {};
+    studio.deliveryPlanValid = true;
+    studio.createCampaign = () => assert.fail('A previous confirmation must not schedule a different draft');
+    let confirm;
+    frappe.confirm = (_message, action) => { confirm = action; };
+    await studio.reviewAndSchedule();
+    assert.equal(typeof confirm, 'function');
+    studio.bootstrapRequest += 1;
+    confirm();
+});

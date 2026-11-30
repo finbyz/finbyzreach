@@ -27,7 +27,7 @@ def suggested_master(email_type, language):
 	if language not in LANGUAGES:
 		frappe.throw(_("Unsupported email language"))
 	rows = frappe.get_list("Email Template Master", filters={"enabled": 1, "custom_email_type": email_type,
-		"custom_language": language}, fields=["name", "subject"], order_by="name asc", limit_page_length=1)
+		"custom_language": language}, fields=["name", "subject"], order_by="creation desc, name asc", limit_page_length=1)
 	return rows[0] if rows else None
 
 
@@ -151,11 +151,13 @@ def email_usage(template_names):
 		frappe.throw(_("Invalid list of emails"))
 	names = [str(name) for name in names[:100] if name]
 	frappe.has_permission("Email Template", "read", throw=True)
+	if names:
+		names = frappe.get_list("Email Template", filters={"name": ["in", names]}, pluck="name", limit_page_length=0)
 	result = {name: {"status": "", "used_in": [], "send_time": ""} for name in names}
 	if not names:
 		return result
 	if frappe.has_permission("Campaign", "read"):
-		rows = frappe.get_all(
+		rows = frappe.get_list(
 			"Campaign", filters={"custom_email_template": ["in", names]},
 			fields=["name", "campaign_name", "custom_email_template", "custom_broadcast_status", "custom_start_on", "modified"],
 			order_by="modified desc, name desc", limit_page_length=0,
@@ -172,9 +174,11 @@ def email_usage(template_names):
 				"Automation Workflow Version", filters={"graph_json": ["like", f"%{name}%"]},
 				fields=["workflow"], limit_page_length=20,
 			)
-			for workflow in dict.fromkeys(row.workflow for row in versions):
-				title = frappe.db.get_value("Automation Workflow", workflow, "title") or workflow
-				result[name]["used_in"].append({"kind": "workflow", "name": workflow, "title": title})
-			if versions and not result[name]["status"]:
+			workflow_names = list(dict.fromkeys(row.workflow for row in versions))
+			workflows = frappe.get_list("Automation Workflow", filters={"name": ["in", workflow_names]},
+				fields=["name", "title"], limit_page_length=0) if workflow_names else []
+			for workflow in workflows:
+				result[name]["used_in"].append({"kind": "workflow", "name": workflow.name, "title": workflow.title or workflow.name})
+			if workflows and not result[name]["status"]:
 				result[name]["status"] = "In workflow"
 	return result

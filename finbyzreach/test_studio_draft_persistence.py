@@ -8,6 +8,7 @@ import frappe
 from finbyzreach.finbyzreach.page.email_campaign_studio.email_campaign_studio import (
 	check_campaign_title,
 	create_campaign,
+	create_studio_email,
 )
 
 
@@ -38,5 +39,17 @@ class TestStudioDraftPersistence(TestCase):
 				payload.pop("source_campaign")
 				with self.assertRaises(frappe.ValidationError):
 					create_campaign(payload, launch="draft")
+
+				from finbyzreach.marketing_actions import duplicate_campaign
+
+				email = create_studio_email("de", campaign_title=title)["name"]
+				payload.update(source_campaign=name, email_template=email)
+				create_campaign(payload, launch="draft")
+				copy = frappe.get_doc("Campaign", duplicate_campaign(name)["campaign"])
+				self.assertNotEqual(copy.name, name)
+				self.assertEqual(copy.custom_broadcast_status, "Draft")
+				self.assertNotEqual(copy.custom_email_template, email)
+				self.assertEqual(database.get_value("Email Template", copy.custom_email_template, "subject"), title)
+				self.assertEqual(database.get_value("Campaign", name, "custom_email_template"), email)
 		finally:
 			database.rollback(save_point=savepoint)

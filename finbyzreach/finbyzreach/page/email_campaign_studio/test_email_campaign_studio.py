@@ -524,6 +524,7 @@ class TestEmailCampaignStudio(UnitTestCase):
 			campaign_name="Existing Studio Campaign",
 			custom_broadcast_status="Draft",
 			custom_email_template="Welcome",
+			custom_studio_email_setup='{"email_language":"fr","email_folder":"New folder","template_source":"Other template…","master_template":"French master","send_now":1}',
 			custom_subject_override="Subject",
 			custom_subscription_topic="Product Updates",
 			custom_content_topic="News",
@@ -553,6 +554,7 @@ class TestEmailCampaignStudio(UnitTestCase):
 			custom_send_sunday=0,
 			check_permission=MagicMock(),
 		)
+		campaign.has_permission = MagicMock(return_value=True)
 		get_doc.return_value = campaign
 
 		with patch(
@@ -564,12 +566,20 @@ class TestEmailCampaignStudio(UnitTestCase):
 		convert.assert_called_once_with("2026-07-21 10:30:00")
 		self.assertEqual(result["name"], "Existing Studio Campaign")
 		self.assertEqual(result["content_topic"], "News")
+		self.assertEqual(result["email_language"], "fr")
+		self.assertEqual(result["email_folder"], "New folder")
+		self.assertEqual(result["master_template"], "French master")
+		self.assertEqual(result["send_now"], 1)
 		self.assertEqual(result["filters"], [["Lead", "email_id", "is", "set"]])
 		self.assertEqual(result["exclude_email_groups"], ["Suppression"])
 		self.assertEqual(result["start_date"], "2026-07-21")
 		self.assertEqual(result["start_time"], "10:30:00")
 		self.assertEqual(result["enable_click_tracking"], 0)
 		campaign.check_permission.assert_called_once_with("read")
+		self.assertTrue(result["editable"])
+		campaign.has_permission.return_value = False
+		campaign.custom_start_on = None
+		self.assertFalse(_campaign_for_studio(campaign.name)["editable"])
 
 	@patch(
 		"finbyzreach.finbyzreach.page.email_campaign_studio.email_campaign_studio._ensure_utm_campaign"
@@ -703,7 +713,7 @@ class TestEmailCampaignStudio(UnitTestCase):
 		self.assertEqual(result["campaign"], "Existing Studio Campaign")
 		self.assertFalse(result["created"])
 		self.assertEqual(result["status"], "Draft")
-		get_doc.assert_called_once_with("Campaign", "Existing Studio Campaign")
+		get_doc.assert_called_once_with("Campaign", "Existing Studio Campaign", for_update=True)
 		campaign.check_permission.assert_called_once_with("write")
 		campaign.set.assert_any_call("campaign_name", "Updated Studio Campaign")
 		campaign.save.assert_called_once()

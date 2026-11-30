@@ -53,10 +53,11 @@ for (const audience of ['Lead', 'Customer']) {
     });
 }
 
-test('switching to Contact clears previous rules and creates native Contact filter controls', async () => {
+test('switching to Contact clears rules while preserving the designed email', async () => {
     const { studio } = workspace('Contact');
     studio.presetFilters = [[['Lead', 'disabled', '=', 0]]];
-    studio.contentForm = { set_value: () => Promise.resolve() };
+    studio.contentForm = { set_value: () => assert.fail("Changing the audience must preserve the email") };
+    studio.renderManualExclusions = () => {};
     studio.applyExcludeFilterGroups = groups => { studio.excluded = groups; return Promise.resolve(); };
     studio.queuePreview = () => {};
     await studio.changeAudienceType();
