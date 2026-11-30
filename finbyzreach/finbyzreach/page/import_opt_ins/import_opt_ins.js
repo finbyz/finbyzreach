@@ -1,20 +1,30 @@
 frappe.pages["import-opt-ins"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({parent: wrapper, title: __("Import Opt-ins"), single_column: true});
-	wrapper.opt_in_importer = new OptInImporter(page);
+	page.set_secondary_action(__("Subscriptions & consent"), () => frappe.set_route("subscriptions-consent"));
+	page.add_inner_button(__("Download example file"), () => wrapper.opt_in_importer?.downloadExample());
 };
 frappe.pages["import-opt-ins"].on_page_show = function (wrapper) {
-	wrapper.opt_in_importer?.applyRouteOptions();
-	wrapper.opt_in_importer?.loadHistory();
+	const importer = wrapper.opt_in_importer ??= new OptInImporter(wrapper.page.main);
+	importer.applyRouteOptions();
+	importer.loadHistory();
+};
+
+frappe.pages["import-opt-ins"].show_import_dialog = function () {
+	if (!this.import_dialog) {
+		const dialog = new frappe.ui.Dialog({title: __("Import opt-ins"), size: "extra-large"});
+		$(dialog.wrapper).addClass("modal-dialog-scrollable");
+		const importer = new OptInImporter(dialog.$body);
+		dialog.on_page_show = () => importer.loadHistory();
+		this.import_dialog = dialog;
+	}
+	if (!this.import_dialog.display) this.import_dialog.show();
 };
 
 class OptInImporter {
-	constructor(page) {
-		this.page = page;
+	constructor(root) {
 		this.method = "finbyzreach.consent_import.";
 		this.state = {file: null, fileName: null, name: null, result: null, running: null};
-		this.$root = $(page.main).addClass("import-opt-ins");
-		page.set_secondary_action(__("Subscriptions & consent"), () => frappe.set_route("subscriptions-consent"));
-		page.add_inner_button(__("Download example file"), () => this.downloadExample());
+		this.$root = $(root).addClass("import-opt-ins");
 		this.$root.html(`
 			<div class="ci-card">
 				<h4>${__("Record people who already opted in")}</h4>
@@ -141,7 +151,6 @@ class OptInImporter {
 			this.mailingTypes.refresh();
 			this.topics.refresh();
 		});
-		this.applyRouteOptions();
 	}
 	applyRouteOptions() {
 		// Set by the "Import opt-ins" action in the Lead, Contact and Customer lists.
@@ -337,7 +346,7 @@ class OptInImporter {
 				<div class="ci-tiles">${this.tile(__("Records and file rows"), s.total_rows)}${this.tile(__("Subscriptions added"), s.subscribed, "green")}${this.tile(__("Skipped"), s.skipped, "orange")}${this.tile(__("Failed"), s.failed, "red")}</div>
 				${s.result_file ? `<a class="btn btn-default btn-sm" href="${e(s.result_file)}" target="_blank" rel="noopener">${__("Download result file")}</a>` : ""}
 				${s.status === "Failed" ? `<pre class="ci-error">${e(s.error)}</pre>` : ""}
-				${finished ? "" : `<p class="text-muted ci-small">${__("The import runs in the background. You can leave this page.")}</p>`}
+				${finished ? "" : `<p class="text-muted ci-small">${__("The import runs in the background.")}</p>`}
 			</div>`);
 		clearTimeout(this.timer);
 		if (finished) {

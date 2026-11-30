@@ -39,7 +39,15 @@ class ConsentCenter {
 		this.$root = $(page.main).addClass("consent-center");
 		page.set_secondary_action(__("Refresh"), () => this.load());
 		if (frappe.user.has_role(["Marketing Manager", "System Manager"])) {
-			page.add_inner_button(__("Import opt-ins"), () => frappe.set_route("import-opt-ins"));
+			page.add_inner_button(__("Import opt-ins"), () => {
+				const name = "import-opt-ins";
+				return frappe.views.pageview.with_page(name, (response) => {
+					if (response?.exc) return;
+					if (!frappe.pages[name]) new frappe.views.Page(name);
+					if (frappe.pages[name]?.show_import_dialog) frappe.pages[name].show_import_dialog();
+					else frappe.msgprint(__("Refresh Desk to load the import dialog."));
+				});
+			});
 		}
 		this.$root.on("click", "[data-tab]", (e) => { this.tab = $(e.currentTarget).attr("data-tab"); this.offset = 0; this.render(); });
 		this.$root.on("click", "[data-edit]", (e) => this.edit($(e.currentTarget).attr("data-edit")));
