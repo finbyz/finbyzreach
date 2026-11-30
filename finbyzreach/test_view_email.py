@@ -91,3 +91,29 @@ class TestViewEmail(TestCase):
 		self.assertEqual(context.recipient_email, "person@example.com")
 		self.assertIs(render.call_args.kwargs["extra_context"]["customer"], customer)
 		self.assertIs(render.call_args.kwargs["extra_context"]["contact"], contact)
+
+
+class ViewEmailPageTest(TestCase):
+	"""EM-09: the web version shows only the email, without the website frame."""
+
+	def test_page_is_standalone_without_website_frame(self):
+		import os
+
+		path = os.path.join(os.path.dirname(view_email.__file__), "view_email.html")
+		source = open(path).read()
+		self.assertNotIn("{% extends", source)
+		self.assertIn("</body>", source)
+		html = frappe.render_template(source, {
+			"email_subject": "Hello", "email_html_json": '"\\u003cp>Hi\\u003c/p>"', "_": frappe._,
+		})
+		self.assertIn("ve-frame", html)
+		for chrome in ("navbar", "web-footer", "Powered by", "ERPNext"):
+			self.assertNotIn(chrome, html)
+
+	def test_error_is_shown_without_website_frame(self):
+		import os
+
+		path = os.path.join(os.path.dirname(view_email.__file__), "view_email.html")
+		html = frappe.render_template(open(path).read(), {"error_message": "This link is invalid or has expired.", "_": frappe._})
+		self.assertIn("This link is invalid or has expired.", html)
+		self.assertNotIn("navbar", html)
