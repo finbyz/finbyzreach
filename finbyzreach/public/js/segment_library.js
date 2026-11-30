@@ -8,18 +8,51 @@ frappe.provide("frappe.reach_segment_library");
     const PAGE_SIZE = 50;
     const escape = value => frappe.utils.escape_html(String(value ?? ""));
 
+    // SEG-30: a small "New folder" dialog: a name, optionally inside another folder.
     function new_folder(parent = ROOT, on_created) {
         if (!frappe.model.can_create(FOLDER)) return;
         frappe.prompt([
-            { fieldname: "folder_name", fieldtype: "Data", label: __("Folder Name"), reqd: 1 },
-            { fieldname: "parent", fieldtype: "Link", options: FOLDER, label: __("Parent Folder"), default: parent || ROOT, reqd: 1 },
+            { fieldname: "folder_name", fieldtype: "Data", label: __("Folder name"), reqd: 1 },
+            { fieldname: "parent", fieldtype: "Link", options: FOLDER, label: __("Inside folder"), default: parent === ROOT ? "" : (parent || ""),
+                description: __("Leave empty for a top-level folder.") },
         ], async values => {
-            await frappe.call({ method: "frappe.client.insert", type: "POST", args: { doc: {
-                doctype: FOLDER, folder_name: values.folder_name.trim(), parent_reach_segment_folder: values.parent,
+            const { message } = await frappe.call({ method: "frappe.client.insert", type: "POST", args: { doc: {
+                doctype: FOLDER, folder_name: values.folder_name.trim(), parent_reach_segment_folder: values.parent || ROOT,
             } } });
             frappe.show_alert({ message: __("Folder created"), indicator: "green" });
-            on_created?.();
-        }, __("New Folder"), __("Create"));
+            on_created?.(message?.name);
+        }, __("New folder"), __("Create"));
+    }
+
+    // SEG-30: every Folder field offers "+ New folder" (this small dialog) instead of
+    // Frappe's "Create a new Reach Segment Folder" full form.
+    const Link = frappe.ui.form.ControlLink;
+    if (Link && !Link.prototype._reach_folder_patched) {
+        Link.prototype._reach_folder_patched = true;
+        const setup = Link.prototype.setup_awesomeplete;
+        Link.prototype.setup_awesomeplete = function (...args) {
+            const result = setup.apply(this, args);
+            if (this.get_options?.() === FOLDER && this.awesomplete) {
+                const render = this.awesomplete.item;
+                this.awesomplete.item = function (entry, ...rest) {
+                    const option = this.get_item(entry.value);
+                    if (option?.value === "create_new__link_option") {
+                        option.html = `<span class="link-option">+ ${__("New folder")}</span>`;
+                        option.label = __("+ New folder");
+                    }
+                    return render.call(this, entry, ...rest);
+                };
+            }
+            return result;
+        };
+        const create = Link.prototype.new_doc;
+        Link.prototype.new_doc = function (...args) {
+            if (this.get_options?.() === FOLDER) {
+                new_folder(ROOT, name => name && this.set_value(name));
+                return false;
+            }
+            return create.apply(this, args);
+        };
     }
 
     // SEG-33: name, object type, segment type, folder and description in one step, then the filters.

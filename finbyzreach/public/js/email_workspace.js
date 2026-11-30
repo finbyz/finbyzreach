@@ -1,13 +1,93 @@
 // Navigation between existing Desk routes; no replacement pages or data writes.
 frappe.provide("frappe.email_workspace");
+frappe.provide("frappe.megasol_marketing");
+
+// One place: a Desk URL that names the sidebar on screen, so Megasol Marketing pages (Studio, report,
+// lists) open inside the Megasol Marketing sidebar, also after a reload. The sidebar lists them.
+frappe.megasol_marketing.url = function (path) {
+    const shell = frappe.app?.sidebar?.current_module;
+    return shell && frappe.boot?.module_sidebars?.[shell] && frappe.router?.shell_slug
+        ? `/desk/${frappe.router.shell_slug(shell)}/${path}` : `/desk/${path}`;
+};
+frappe.megasol_marketing.go = function (url) {
+    frappe.route_options = {};
+    window.history.pushState(null, null, url);
+    frappe.router.route();
+};
+frappe.megasol_marketing.studio_url = function (campaign, extra) {
+    const params = new URLSearchParams(extra || {});
+    if (campaign) params.set("campaign", campaign);
+    else params.set("new", Date.now().toString(36));
+    return frappe.megasol_marketing.url(`email-campaign-studio?${params.toString()}`);
+};
+
+// A small ⋯ menu attached to <body>, so scrolling list containers do not clip it.
+// items: [{label, action, danger}]
+frappe.megasol_marketing.row_menu = function (button, items) {
+    const $existing = $(".mm-row-menu");
+    const same = $existing.data("owner") === button;
+    $existing.remove();
+    $(document).off("mousedown.mmmenu keydown.mmmenu");
+    if (same || !items.length) return;
+    const escape = frappe.utils.escape_html;
+    const $menu = $(`<div class="dropdown-menu show mm-row-menu" role="menu">${items.map((item, index) =>
+        `<a class="dropdown-item${item.danger ? " text-danger" : ""}" href="#" role="menuitem" data-index="${index}">${escape(item.label)}</a>`).join("")}</div>`)
+        .data("owner", button).appendTo(document.body);
+    const rect = button.getBoundingClientRect();
+    const width = $menu.outerWidth();
+    const height = $menu.outerHeight();
+    const top = rect.bottom + 4 + height > window.innerHeight ? Math.max(8, rect.top - height - 4) : rect.bottom + 4;
+    $menu.css({position: "fixed", top, left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)), zIndex: 1060});
+    const close = () => { $menu.remove(); $(document).off("mousedown.mmmenu keydown.mmmenu"); };
+    $menu.on("click", "[data-index]", event => {
+        event.preventDefault();
+        close();
+        items[Number($(event.currentTarget).attr("data-index"))].action();
+    });
+    $(document).on("mousedown.mmmenu", event => { if (!$(event.target).closest(".mm-row-menu").length && event.target !== button) close(); });
+    $(document).on("keydown.mmmenu", event => { if (event.key === "Escape") close(); });
+    $menu.find(".dropdown-item").first().trigger("focus");
+};
+
+frappe.megasol_marketing.menu_button = function (label) {
+    return `<button type="button" class="btn btn-xs btn-link mm-row-menu-btn" aria-haspopup="true" aria-label="${frappe.utils.escape_html(label)}">${frappe.utils.icon("dot-horizontal", "sm")}</button>`;
+};
+
+// EM-25: pause, resume or cancel a sending without leaving Megasol Marketing.
+frappe.megasol_marketing.campaign_action = function (campaign, action, done) {
+    const questions = {
+        pause: __("Pause future batches? Emails already queued may still be delivered."),
+        resume: __("Resume all remaining planned recipients from the next valid sending slot?"),
+        cancel: __("Cancel every recipient that has not yet been queued? This preserves delivery history and cannot be undone."),
+    };
+    frappe.confirm(questions[action], () => frappe.call({
+        method: "finbyzreach.marketing_actions.campaign_action", type: "POST", args: {campaign_name: campaign, action}, freeze: true,
+    }).then(({message}) => {
+        if (message?.message) frappe.show_alert({message: message.message, indicator: "green"});
+        done?.(message);
+    }));
+};
+frappe.megasol_marketing.campaign_action_labels = () => ({pause: __("Pause"), resume: __("Resume"), cancel: __("Cancel sending")});
+
+// EM-41: duplicate a sending with the Studio's duplicate, then open the copy in the Studio.
+frappe.megasol_marketing.duplicate_campaign = function (campaign, done) {
+    return frappe.call({method: "finbyzreach.marketing_actions.duplicate_campaign", type: "POST", args: {campaign_name: campaign}, freeze: true})
+        .then(({message}) => {
+            const name = typeof message === "string" ? message : message?.campaign || message?.name;
+            frappe.show_alert({message: __("Sending duplicated"), indicator: "green"});
+            if (name) frappe.megasol_marketing.go(frappe.megasol_marketing.studio_url(name));
+            else done?.();
+        });
+};
 
 frappe.email_workspace.mount = function (page, active) {
     const $layout = page.main.closest(".layout-main");
     if (!$layout.length || $layout.prev(".email-workspace-tabs").length) return;
+    const url = frappe.megasol_marketing.url;
     const tabs = [
-        {key: "emails", label: __("Emails"), route: ["List", "Email Template"], url: "/app/email-template", allowed: frappe.model.can_read("Email Template")},
-        {key: "statistics", label: __("Statistics"), route: ["email-campaign-report"], url: "/app/email-campaign-report", allowed: frappe.model.can_read("Campaign") && frappe.model.can_read("Email Campaign")},
-        {key: "templates", label: __("Templates"), route: ["List", "Email Template Master"], url: "/app/email-template-master", allowed: frappe.model.can_read("Email Template Master")},
+        {key: "emails", label: __("Emails"), url: url("email-template"), allowed: frappe.model.can_read("Email Template")},
+        {key: "statistics", label: __("Statistics"), url: url("email-campaign-report"), allowed: frappe.model.can_read("Campaign") && frappe.model.can_read("Email Campaign")},
+        {key: "templates", label: __("Templates"), url: url("email-template-master"), allowed: frappe.model.can_read("Email Template Master")},
     ].filter(tab => tab.allowed || tab.key === active);
     const escape = frappe.utils.escape_html;
     const $tabs = $(`<nav class="email-workspace-tabs" aria-label="${escape(__("Email navigation"))}">${tabs.map(tab =>
@@ -16,6 +96,7 @@ frappe.email_workspace.mount = function (page, active) {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         const tab = tabs.find(item => item.key === $(event.currentTarget).attr("data-email-tab"));
-        if (tab && tab.key !== active) frappe.set_route(...tab.route);
+        // The URL names the sidebar on screen, so the Statistics tab stays in Megasol Marketing.
+        if (tab && tab.key !== active) frappe.megasol_marketing.go(tab.url);
     });
 };

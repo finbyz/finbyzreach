@@ -8,10 +8,14 @@ frappe.provide("frappe.ui.form");
 		);
 	}
 
+	// Open the builder inside Desk, in the sidebar the user is working in (EM-01).
 	function open_builder(template_name) {
-		window.location.href = `/builder?template=${encodeURIComponent(
-			template_name
-		)}`;
+		frappe.set_route(
+			"email-template-builder",
+			template_name,
+			"Email Template",
+			frappe.app?.sidebar?.current_module || ""
+		);
 	}
 
 	class EmailTemplateQuickEntryForm extends frappe.ui.form.QuickEntryForm {
@@ -40,7 +44,7 @@ frappe.provide("frappe.ui.form");
 				{
 					fieldname: "template_name",
 					fieldtype: "Data",
-					label: __("Template name"),
+					label: __("Email name"),
 					reqd: 1,
 				},
 				{
@@ -81,7 +85,7 @@ frappe.provide("frappe.ui.form");
 				return super.render_dialog();
 			}
 
-			this.title = __("New visual email template");
+			this.title = __("New visual email");
 			this.hide_full_form_button = true;
 
 			super.render_dialog();
@@ -304,7 +308,7 @@ frappe.provide("frappe.ui.form");
 				freeze: true,
 
 				freeze_message:
-					__("Creating visual template..."),
+					__("Creating email..."),
 			});
 
 			const message =

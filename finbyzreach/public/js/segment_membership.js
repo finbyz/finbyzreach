@@ -53,6 +53,18 @@ frappe.reach_segment_membership.setup_list = function(doctype) {
     }};
 };
 
+frappe.reach_segment_membership.render_section = function(frm, segments, load_more) {
+    const escape = frappe.utils.escape_html;
+    frm.dashboard.wrapper?.find(".reach-segments-section").remove();
+    frm.dashboard.parent?.find(".reach-segments-section").remove();
+    const links = segments.map(name => `<a class="reach-segment-pill" href="/app/reach-segment/${encodeURIComponent(name)}">${escape(name)}</a>`).join("");
+    const html = `<div class="reach-segment-list">${links || `<span class="text-muted">${__("Not in any segment")}</span>`}
+        ${load_more ? `<button type="button" class="btn btn-default btn-xs reach-segment-more">${__("Show more")}</button>` : ""}</div>`;
+    const $body = $(frm.dashboard.add_section(html, __("Segments ({0}{1})", [segments.length, load_more ? "+" : ""]), "custom reach-segments-section"));
+    $body.find(".reach-segment-more").on("click", () => load_more());
+    frm.dashboard.show();
+};
+
 for (const doctype of ["Lead", "Contact", "Customer", "Opportunity", "Sales Order"]) {
     frappe.ui.form.on(doctype, {
         refresh(frm) {
@@ -70,13 +82,13 @@ for (const doctype of ["Lead", "Contact", "Customer", "Opportunity", "Sales Orde
                     }, __("Add to segment"), __("Add"));
                 });
             }
+            // SEG-39: a compact "Segments" section in the form, each segment a link.
+            let found = [];
             const load = async after => {
                 const {message} = await frappe.call({method:"finbyzreach.segments.record_segments",type:"GET",args:{doctype,name:recordName,after,paginated:1}});
                 if (frm.doc.name !== recordName) return;
-                for (const segment of message.segments || []) frm.add_custom_button(segment,()=>frappe.set_route("Form","Reach Segment",segment),__("Segments"));
-                if (message.next_cursor) frm.add_custom_button(__("Load more segments"),()=>{
-                    frm.remove_custom_button(__("Load more segments"),__("Segments"));load(message.next_cursor);
-                },__("Segments"));
+                found = after ? found.concat(message.segments || []) : (message.segments || []);
+                frappe.reach_segment_membership.render_section(frm, found, message.next_cursor ? () => load(message.next_cursor) : null);
             };
             load();
         }
