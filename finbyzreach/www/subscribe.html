@@ -1,8 +1,9 @@
 {% extends "templates/web.html" %}
 {% block title %}{{ text.h | e }}{% endblock %}
-{% block banner %}{% if not embedded and not preview %}{{ super() }}{% endif %}{% endblock %}
-{% block navbar %}{% if not embedded and not preview %}{{ super() }}{% endif %}{% endblock %}
-{% block footer %}{% if not embedded and not preview %}{{ super() }}{% endif %}{% endblock %}
+{#- Consent pages stand alone: no website banner, navigation or footer ("Powered by"). -#}
+{% block banner %}{% endblock %}
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
 
 {% from "finbyzreach/templates/includes/preference_macros.html" import pc_text with context %}
 
@@ -27,7 +28,7 @@
     <div class="pc-head">
       <div class="pc-logo">{% if pc_theme.logo %}<img src="{{ pc_theme.logo | e }}" alt="Megasol">{% else %}<span class="pc-wordmark">MEGASOL</span>{% endif %}</div>
       <nav class="pc-lang-links" aria-label="{{ text.language | e }}">
-        {% for lang, label in [("de", "Deutsch"), ("fr", "Français"), ("it", "Italiano"), ("en", "English")] %}
+        {% for lang, label in language_labels.items() %}
         <a href="/subscribe?lang={{ lang }}{% if embedded %}&amp;embed=1{% endif %}{% if preview %}&amp;pc_preview=1{% endif %}" {% if language == lang %}aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
       </nav>
@@ -71,7 +72,7 @@
         <div data-pc-section="legal">{{ pc_text("legal") }}</div>
         {% elif section == "buttons" %}
         <div data-pc-section="buttons">
-          <button type="submit" class="pc-save signup-submit">{{ pc_text("register") }}</button>
+          <button type="submit" class="pc-save signup-submit" style="{{ pc_button_css.get('register', '') }}">{{ pc_text("register") }}</button>
           <p id="registration-result" role="status" aria-live="polite"></p>
         </div>
         {% elif section == "foot" %}

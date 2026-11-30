@@ -1,8 +1,10 @@
 {% extends "templates/web.html" %}
 
 {% block title %}{{ (text.h if text else "Manage subscriptions") | e }}{% endblock %}
-{% block navbar %}{% if not preview %}{{ super() }}{% endif %}{% endblock %}
-{% block footer %}{% if not preview %}{{ super() }}{% endif %}{% endblock %}
+{#- Consent pages stand alone: no website banner, navigation or footer ("Powered by"). -#}
+{% block banner %}{% endblock %}
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
 
 {% from "finbyzreach/templates/includes/preference_macros.html" import pc_text with context %}
 
@@ -17,7 +19,7 @@
       <div class="pc-lang">
         <select id="preference-language" aria-label="{{ text.language | e }}" onchange="window.location.href=this.value">
           {% for lang, url in language_urls.items() %}
-          <option value="{{ url | e }}" {% if lang == language %}selected{% endif %}>{{ {"de":"Deutsch","en":"English","fr":"Français","it":"Italiano"}[lang] }}</option>
+          <option value="{{ url | e }}" {% if lang == language %}selected{% endif %}>{{ language_labels.get(lang, lang | upper) | e }}</option>
           {% endfor %}
         </select>
       </div>
@@ -60,7 +62,7 @@
         {% elif section == "buttons" %}
         <div data-pc-section="buttons">
           <div class="pc-actions">
-            <button type="submit" id="save-btn" class="pc-save" disabled>{{ pc_text("save") }}</button>
+            <button type="submit" id="save-btn" class="pc-save" style="{{ pc_button_css.get('save', '') }}" disabled>{{ pc_text("save") }}</button>
             {% if unsubscribe_all_url %}<a class="pc-all" href="{{ unsubscribe_all_url | e }}" id="unsubscribe-all">{{ pc_text("all") }}</a>{% endif %}
           </div>
           <p id="preference-result" role="status" aria-live="polite"></p>
@@ -72,7 +74,7 @@
         {% endif %}
       {% endfor %}
       {% if "buttons" not in sections %}
-      <button type="submit" id="save-btn" class="pc-save" disabled>{{ pc_text("save") }}</button>
+      <button type="submit" id="save-btn" class="pc-save" style="{{ pc_button_css.get('save', '') }}" disabled>{{ pc_text("save") }}</button>
       <p id="preference-result" role="status" aria-live="polite"></p>
       {% endif %}
     </form>

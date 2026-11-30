@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils.verified_command import get_signed_params
 
-from finbyzreach.subscription_preferences import LANGUAGES, signed_recipient, topic_rows, signed_address, address_urls
+from finbyzreach.subscription_preferences import address_urls, clean_language, default_language, languages, signed_address, signed_recipient, topic_rows
 
 
 COPY = {
@@ -15,8 +15,7 @@ COPY = {
 def get_copy(language):
 	"""Messages for /subscribe and older callers, taken from the published page design."""
 	from finbyzreach.preference_center import copy_for
-	language = language if language in COPY else "de"
-	copy = COPY[language].copy()
+	copy = COPY.get(language, COPY["en"]).copy()
 	texts = copy_for(language)
 	copy.update({"title": texts["h"], "intro": texts["s"], "mailing": texts["mailing"], "topics": texts["top"],
 		"save": texts["save"], "current": texts["current"], "pending": texts["pending"], "waiting": texts["waiting"],
@@ -33,8 +32,7 @@ def _preview(context):
 	"""Desk editor preview: the draft design with sample options; editors only, never saves."""
 	if frappe.session.user == "Guest" or not frappe.has_permission("Subscription Center Settings", "write"):
 		raise frappe.PermissionError
-	language = frappe.form_dict.get("lang") or "de"
-	language = language if language in LANGUAGES else "de"
+	language = clean_language(frappe.form_dict.get("lang"), default_language())
 	context.preview = True
 	context.email = "name@example.com"
 	context.language = language
@@ -42,7 +40,7 @@ def _preview(context):
 	context.topics = topic_rows(None, language)
 	for index, row in enumerate(context.topics):
 		row["status"] = "Subscribed" if index % 2 == 0 else "Unknown"
-	context.language_urls = {lang: f"/manage_subscriptions?pc_preview=1&lang={lang}" for lang in LANGUAGES}
+	context.language_urls = {lang: f"/manage_subscriptions?pc_preview=1&lang={lang}" for lang in languages()}
 	context.unsubscribe_all_url = "#"
 	_design(context, language, draft=True)
 	return context
@@ -56,13 +54,12 @@ def get_context(context):
 		raw = frappe.safe_decode(getattr(frappe.request, "query_string", b""))
 		if frappe.form_dict.get("consent_email"):
 			email, email_type, values = signed_address(raw)
-			language = values.get("lang", ["de"])[0]
-			language = language if language in LANGUAGES else "de"
+			language = clean_language(values.get("lang", [None])[0], default_language())
 			context.email = email
 			context.topics = topic_rows(email, language)
 			context.copy = get_copy(language)
 			context.language = language
-			context.language_urls = {lang: address_urls(email, email_type, lang)["email_preference_center_url"] for lang in LANGUAGES}
+			context.language_urls = {lang: address_urls(email, email_type, lang)["email_preference_center_url"] for lang in languages()}
 			context.unsubscribe_all_url = address_urls(email, email_type, language)["unsubscribe_all_url"]
 			_design(context, language)
 			return context
@@ -80,8 +77,7 @@ def get_context(context):
 			preferred_doc = frappe.get_doc("Contact", recipient.custom_contact)
 		preferred = (preferred_doc.get("custom_preferred_language") or preferred_doc.get("language")
 			or party.get("custom_preferred_language") or party.get("language") or "de").lower()[:2]
-		language = frappe.form_dict.get("lang") or preferred
-		language = language if language in LANGUAGES else "en"
+		language = clean_language(frappe.form_dict.get("lang")) or clean_language(preferred, default_language())
 		campaign = frappe.db.get_value("Campaign", recipient.campaign_name, ["custom_subscription_topic", "custom_content_topic"], as_dict=True)
 		current_topic = (campaign.custom_content_topic or campaign.custom_subscription_topic) if campaign else None
 		rows = topic_rows(email, language)
@@ -95,11 +91,11 @@ def get_context(context):
 		context.language = language
 		context.language_urls = {
 			lang: "/manage_subscriptions?" + get_signed_params({"campaign_recipient": campaign_recipient, "email": email, "lang": lang})
-			for lang in LANGUAGES
+			for lang in languages()
 		}
 		_design(context, language)
 	except (frappe.PermissionError, frappe.DoesNotExistError, frappe.ValidationError, ValueError):
-		language = frappe.form_dict.get("lang") if frappe.form_dict.get("lang") in LANGUAGES else "de"
+		language = clean_language(frappe.form_dict.get("lang"), default_language())
 		_design(context, language)
 		context.error_message = context.text["invalid"]
 	return context

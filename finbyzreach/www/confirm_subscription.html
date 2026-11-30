@@ -1,7 +1,9 @@
 {% extends "templates/web.html" %}
 {% block title %}{{ text.h | e }}{% endblock %}
-{% block navbar %}{% if not preview %}{{ super() }}{% endif %}{% endblock %}
-{% block footer %}{% if not preview %}{{ super() }}{% endif %}{% endblock %}
+{#- Consent pages stand alone: no website banner, navigation or footer ("Powered by"). -#}
+{% block banner %}{% endblock %}
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
 
 {% from "finbyzreach/templates/includes/preference_macros.html" import pc_text with context %}
 
@@ -19,7 +21,7 @@
         {% elif section == "button" %}
         <div data-pc-section="button">
           {# The person must click: scanners that open the link must not record consent. #}
-          <button id="confirm-subscription" class="pc-save" type="button">{{ pc_text("button") }}</button>
+          <button id="confirm-subscription" class="pc-save" type="button" style="{{ pc_button_css.get('button', '') }}">{{ pc_text("button") }}</button>
           <p id="confirmation-result" role="status" aria-live="polite" style="margin:12px 0 0;font-size:14px"></p>
         </div>
         {% elif section == "foot" %}

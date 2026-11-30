@@ -1,0 +1,34 @@
+{% extends "templates/web.html" %}
+{% block title %}{{ text.unsub_h | e }}{% endblock %}
+{#- Consent pages stand alone: no website banner, navigation or footer ("Powered by"). -#}
+{% block banner %}{% endblock %}
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block page_content %}
+{% include "finbyzreach/templates/includes/preference_theme.html" %}
+<div class="pc-page">
+  <main class="pc-card">
+    <div class="pc-head">
+      <div class="pc-logo">{% if pc_theme.logo %}<img src="{{ pc_theme.logo | e }}" alt="Megasol">{% else %}<span class="pc-wordmark">MEGASOL</span>{% endif %}</div>
+    </div>
+    {% if unsubscribe_mode == "confirm" %}
+    {#- A scanner opening the link (GET) changes nothing; the person submits this form (POST). -#}
+    <form method="post" id="unsubscribe-confirm" style="display:flex;flex-direction:column;gap:18px">
+      <input type="hidden" name="csrf_token" value="{{ (csrf_token or '') | e }}">
+      <h1 class="pc-text" style="{{ pc_css.h }}">{{ text.unsub_h | e }}</h1>
+      <p class="pc-text" style="{{ pc_css.s }}">{{ text.unsub_confirm | e }}</p>
+      <div><button type="submit" class="pc-save" style="{{ pc_button_css.get('save', '') }}"><span class="pc-text" style="{{ pc_css.save }}">{{ text.unsub_button | e }}</span></button></div>
+    </form>
+    {% elif unsubscribe_mode == "done" %}
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <h1 class="pc-text" style="{{ pc_css.h }}">{{ text.unsub_h | e }}</h1>
+      <p class="pc-text" id="unsubscribe-result" style="{{ pc_css.s }}">{{ result_text | e }}</p>
+    </div>
+    {% else %}
+    <p class="pc-text" style="{{ pc_css.s }}">{{ text.invalid | e }}</p>
+    {% endif %}
+    <p class="pc-text" style="{{ pc_css.foot }}">{{ text.foot | e }}</p>
+  </main>
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="{{ language | e }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Confirmation email</title>
+  <style>
+    body { margin: 0; padding: 24px 16px; background: #ffffff; font-family: Arial, Helvetica, sans-serif; }
+    .doi-meta { max-width: 640px; border-bottom: 1px solid #e5e7eb; padding-bottom: 12px; margin-bottom: 20px; font-size: 13px; color: #5d6875; }
+    .doi-subject { font-size: 15px; font-weight: 700; color: #1f2933; margin-top: 4px; }
+    .doi-hint { font-size: 12px; color: #5d6875; margin-top: 8px; }
+    [data-pc-text] { outline: 1px dashed #9cc3e6; outline-offset: 2px; border-radius: 3px; cursor: text; }
+    [data-pc-text].pc-selected { outline: 2px solid #077ddf; }
+  </style>
+</head>
+<body>
+  <div class="doi-meta">
+    <div>Subject</div>
+    <div class="doi-subject" data-pc-text="subject">{{ subject | e }}</div>
+    <div class="doi-hint">{topic} is replaced by the name of the mailing type in the email's language.</div>
+  </div>
+  {{ email_html }}
+</body>
+</html>
