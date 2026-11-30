@@ -58,3 +58,50 @@ class LatestDocumentsTest(IntegrationTestCase):
 			resolve_linked_value("Customer", "latest_sales_order.name", {"name": "C-1"})
 			resolve_linked_value("Customer", "latest_sales_order.status", {"name": "C-1"})
 			self.assertEqual(lookup.call_count, 1)
+
+
+class RecordOwnerFieldsTest(IntegrationTestCase):
+	"""EM-04: the Megasol user assigned to the record, as merge fields with a fallback."""
+
+	def setUp(self):
+		frappe.local.latest_documents_cache = {}
+
+	def test_record_owner_is_listed_first_for_lead_contact_and_customer(self):
+		for doctype in ("Lead", "Contact", "Customer"):
+			rows = reference_field_rows(doctype)
+			self.assertEqual(rows[1]["fieldname"], "record_owner")
+			self.assertEqual(rows[1]["options"], "User")
+			self.assertIn("owner", rows[1]["label"].lower())
+		self.assertEqual(link_target_doctype("Contact", "record_owner"), "User")
+		children = [row["fieldname"] for row in latest_documents.virtual_child_rows("record_owner")]
+		for field in ("full_name", "email", "phone"):
+			self.assertIn(f"record_owner.{field}", children)
+		self.assertTrue(is_permitted_reference_path("Lead", "record_owner.email"))
+		self.assertFalse(is_permitted_reference_path("Lead", "record_owner.api_key"))
+
+	def test_owner_source_per_doctype(self):
+		calls = []
+
+		def fake_get_value(doctype, name, field, *args, **kwargs):
+			calls.append((doctype, field))
+			return {"Lead": "lead.owner@example.com", "Customer": "manager@example.com"}.get(doctype)
+
+		with patch.object(frappe.db, "get_value", side_effect=fake_get_value):
+			self.assertEqual(latest_documents._owner_user("Lead", "L-1"), "lead.owner@example.com")
+			self.assertEqual(latest_documents._owner_user("Customer", "C-1"), "manager@example.com")
+		self.assertIn(("Lead", "lead_owner"), calls)
+		self.assertIn(("Customer", "account_manager"), calls)
+
+	def test_values_resolve_and_are_blank_without_an_owner(self):
+		owner = frappe._dict(full_name="Anna Muster", first_name="Anna", last_name="Muster", email="anna@example.com", phone="+41 31 000 00 00", mobile_no="")
+		with patch.object(latest_documents, "_owner_row", return_value=owner):
+			self.assertEqual(resolve_linked_value("Lead", "record_owner.full_name", {"name": "L-1"}), ("Anna Muster", True))
+			self.assertEqual(resolve_linked_value("Lead", "record_owner.email", {"name": "L-1"}), ("anna@example.com", True))
+		frappe.local.latest_documents_cache = {}
+		with patch.object(latest_documents, "_owner_user", return_value=""):
+			self.assertEqual(resolve_linked_value("Customer", "record_owner.full_name", {"name": "C-1"}), ("", True))
+
+	def test_phone_falls_back_to_mobile(self):
+		user = frappe._dict(full_name="A", first_name="A", last_name="", email="a@example.com", phone="", mobile_no="+41 79 000 00 00", enabled=1)
+		with patch.object(latest_documents, "_owner_user", return_value="a@example.com"), patch.object(frappe.db, "get_value", return_value=user):
+			self.assertEqual(latest_documents._owner_row("Lead", "L-1")["phone"], "+41 79 000 00 00")

@@ -50,6 +50,10 @@ def reference_field_rows(doctype: str, *, prefix: str = "") -> list[dict]:
 			"options": "",
 		}
 	]
+	if not prefix:
+		# EM-04: Record owner, latest sales order and latest quotation come first, so marketing
+		# users find them without scrolling through every technical field.
+		rows.extend(latest_documents.virtual_link_rows(doctype))
 	rows.extend(
 		{
 			"fieldname": f"{prefix}.{df.fieldname}" if prefix else df.fieldname,
@@ -64,8 +68,6 @@ def reference_field_rows(doctype: str, *, prefix: str = "") -> list[dict]:
 		for df in meta.fields
 		if df.fieldname in permitted and _is_safe_field(df)
 	)
-	if not prefix:
-		rows.extend(latest_documents.virtual_link_rows(doctype))
 	return rows
 
 

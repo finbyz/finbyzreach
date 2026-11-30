@@ -479,6 +479,27 @@ def list_builder_images(template_name, scope="template", search="", start=0, pag
 	}
 
 
+@frappe.whitelist(methods=["GET"])
+def list_builder_files(template_name, search="", page_length=30, template_doctype=None):
+	"""EM-06: public files for a "Public file" button. Private files are never listed."""
+	template_doctype = normalize_template_doctype(template_doctype)
+	_template(template_name, "read", template_doctype=template_doctype)
+	frappe.has_permission("File", "read", throw=True)
+	search = str(search or "").strip()[:120]
+	page_length = max(1, min(cint(page_length) or 30, 60))
+	filters = {"is_folder": 0, "is_private": 0, "file_url": ["like", "/files/%"]}
+	if search:
+		filters["file_name"] = ["like", f"%{search}%"]
+	rows = frappe.get_list(
+		"File",
+		filters=filters,
+		fields=["name", "file_name", "file_url", "file_size", "file_type"],
+		order_by="modified desc",
+		limit=page_length,
+	)
+	return [row for row in rows if not cint(row.get("is_private")) and str(row.get("file_url") or "").startswith("/files/")]
+
+
 @frappe.whitelist(methods=["POST"])
 def attach_builder_image(template_name, file_name, template_doctype=None):
 	template_doctype = normalize_template_doctype(template_doctype)

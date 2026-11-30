@@ -52,3 +52,37 @@ class ButtonActionsTest(IntegrationTestCase):
 		narrow = compile_schema(validate_schema(_button("url", "https://megasol.ch", False)))["html"]
 		self.assertIn('align="left" width="100%"', wide)
 		self.assertNotIn('align="left" width="100%"', narrow)
+
+
+class FileButtonDownloadTest(IntegrationTestCase):
+	"""EM-06: a public file button downloads the file."""
+
+	def test_file_button_has_download_attribute(self):
+		html = compile_schema(_button("file", "/files/Megasol Datasheet.pdf"))["html"]
+		self.assertIn('class="etb-btn"', html)
+		self.assertIn('download="Megasol Datasheet.pdf"', html)
+
+	def test_other_buttons_have_no_download_attribute(self):
+		html = compile_schema(_button("url", "https://megasol.ch"))["html"]
+		self.assertNotIn(" download", html)
+
+	def test_file_picker_lists_public_files_only(self):
+		from ..api import list_builder_files
+
+		template = frappe.get_doc({
+			"doctype": "Email Template", "name": "_Test EM06 file picker", "subject": "Hi", "response": "<p>Hi</p>",
+		})
+		if not frappe.db.exists("Email Template", template.name):
+			template.insert(ignore_permissions=True)
+		tag = frappe.generate_hash(length=8)
+		public = frappe.get_doc({"doctype": "File", "file_name": f"em06-{tag}-public.txt", "content": b"x", "is_private": 0}).insert(ignore_permissions=True)
+		private = frappe.get_doc({"doctype": "File", "file_name": f"em06-{tag}-private.txt", "content": b"x", "is_private": 1}).insert(ignore_permissions=True)
+		try:
+			rows = list_builder_files(template.name, search=f"em06-{tag}")
+			urls = {row["file_url"] for row in rows}
+			self.assertIn(public.file_url, urls)
+			self.assertNotIn(private.file_url, urls)
+		finally:
+			public.delete(ignore_permissions=True)
+			private.delete(ignore_permissions=True)
+			frappe.delete_doc("Email Template", template.name, ignore_permissions=True, force=True)

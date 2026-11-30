@@ -46,8 +46,9 @@ frappe.pages["email-template-builder"].on_page_show = function (wrapper) {
 	const route = frappe.get_route();
 	const name = route[1];
 	// A Page belongs to its own module; restore the launching workspace using the native sidebar API.
-	const sidebar = route[3];
-	if (sidebar && frappe.boot?.module_sidebars?.[sidebar]) frappe.app?.sidebar?.select_shell(sidebar);
+	// EM-01: a direct link without a sidebar segment opens in the Megasol Marketing sidebar.
+	const sidebar = builderSidebar(route[3]);
+	if (sidebar) frappe.app?.sidebar?.select_shell(sidebar);
 	const doctype = route[2] === "Email Template Master" ? "Email Template Master" : "Email Template";
 	if (!name) {
 		frappe.set_route("List", doctype);
@@ -80,6 +81,14 @@ frappe.pages["email-template-builder"].on_page_show = function (wrapper) {
 		open();
 	}
 };
+
+const FALLBACK_SIDEBAR = "Megasol Marketing Sidebar";
+
+function builderSidebar(requested) {
+	const sidebars = frappe.boot?.module_sidebars || {};
+	if (requested && sidebars[requested]) return requested;
+	return sidebars[FALLBACK_SIDEBAR] ? FALLBACK_SIDEBAR : "";
+}
 
 function listInSidebar(slug, sidebar) {
 	return sidebar && frappe.boot?.module_sidebars?.[sidebar]

@@ -147,6 +147,7 @@
    "fieldtype": "Link",
    "options": "Subscription Topic",
    "label": "Email Type",
+   "in_list_view": 1,
    "in_standard_filter": 1
   },
   {

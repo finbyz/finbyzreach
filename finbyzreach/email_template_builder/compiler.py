@@ -373,10 +373,15 @@ def _compile_block(block, settings, normalized=False):
 			border = f'border:{block_style.get("border_width") or "1px"} {block_style.get("border_style") or "solid"} {block_style["border_color"]};'
 		td_style = f'background-color:{background};border-radius:{block_style.get("radius") or settings["button_radius"]};{border}'
 		label = compile_attribute(content.get("text", "Button"))
+		# EM-06: a "Public file" button downloads the file instead of only opening it.
+		download = ""
+		if content.get("action") == "file" and href and href != "#":
+			file_name = str(raw_href).split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1]
+			download = f' download="{html.escape(file_name, quote=True)}"' if file_name and "{{" not in file_name else " download"
 		inner = (
 			f'<div style="{style}"><table role="presentation" align="{align}"{width} cellpadding="0" cellspacing="0" border="0">'
 			f'<tr><td bgcolor="{html.escape(background, quote=True)}" style="{td_style}" align="center">'
-			f'<a class="etb-btn" href="{href}" style="{button_style};mso-padding-alt:{block_style.get("button_padding_y") or "12px"} {block_style.get("button_padding_x") or "22px"}">{label}</a></td></tr></table></div>'
+			f'<a class="etb-btn" href="{href}"{download} style="{button_style};mso-padding-alt:{block_style.get("button_padding_y") or "12px"} {block_style.get("button_padding_x") or "22px"}">{label}</a></td></tr></table></div>'
 		)
 	elif type_ == "divider":
 		block_style = block.get("style") or {}
