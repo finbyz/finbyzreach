@@ -4,7 +4,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { Bookmark, Columns2, GripVertical, Layers3, Plus, Search, Trash2, X } from 'lucide-react'
 
-import { BLOCKS, LAYOUTS } from '../lib/builder'
+import { BLOCKS, LAYOUTS, isLinkedComponent, SAVED_CONTENT_HELP } from '../lib/builder'
 import type { BlockType, BuilderBlock, BuilderColumn, BuilderSchema, BuilderSection, ComponentSummary, LayoutType, Selection, SidebarTab } from '../types'
 import { blockIcons } from '../lib/blockIcons'
 import { EmptyState } from './ui'
@@ -178,7 +178,7 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
         {props.activeTab === 'content' && <>
           <div className="panel-heading"><div><strong>Add content</strong><span>{BLOCKS.length} modules</span></div><p>Click a module or drag it into any column.</p></div>
           <label className="search-field"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search modules" /></label>
-          {props.readOnly && <div className="read-only-panel-note">Editing is locked. You can inspect this template, but content cannot be inserted yet.</div>}<div className="module-grid">{modules.map((item) => <DraggableBlock key={item.type} type={item.type} label={item.label} readOnly={props.readOnly} onClick={() => props.onAddBlock(item.type)} />)}</div>
+          {props.readOnly && <div className="read-only-panel-note">Editing is locked. You can inspect this email, but content cannot be inserted yet.</div>}<div className="module-grid">{modules.map((item) => <DraggableBlock key={item.type} type={item.type} label={item.label} readOnly={props.readOnly} onClick={() => props.onAddBlock(item.type)} />)}</div>
         </>}
         {props.activeTab === 'rows' && <>
           <div className="panel-heading"><div><strong>Add row</strong><span>{LAYOUTS.length} layouts</span></div><p>Rows define the responsive column structure.</p></div>
@@ -186,8 +186,8 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
         </>}
         {props.activeTab === 'layers' && <><div className="panel-heading"><div><strong>Document layers</strong></div><p>Select or delete nested content without hunting on the canvas.</p></div><Layers schema={props.schema} selection={props.selection} onSelect={props.onSelect} onDelete={props.onDelete} readOnly={props.readOnly} /></>}
         {props.activeTab === 'saved' && <>
-          <div className="panel-heading"><div><strong>Saved content</strong><span>{props.components.length}</span></div><p>Reusable blocks are copied into this email.</p></div>
-          <div className="saved-list">{props.components.map((component) => <button type="button" key={component.name} disabled={props.readOnly} onClick={() => { if (!props.readOnly) props.onInsertComponent(component.name) }}><Bookmark size={15} /><span><strong>{component.component_name}</strong><small>{component.category} · {component.component_type}</small></span><Plus size={14} /></button>)}</div>
+          <div className="panel-heading"><div><strong>Saved content</strong><span>{props.components.length}</span></div><p>{SAVED_CONTENT_HELP}</p></div>
+          <div className="saved-list">{props.components.map((component) => <button type="button" key={component.name} disabled={props.readOnly} onClick={() => { if (!props.readOnly) props.onInsertComponent(component.name) }}><Bookmark size={15} /><span><strong>{component.component_name}</strong><small>{component.category} · {component.component_type}{isLinkedComponent(component) ? ' · Linked' : ' · Copied'}</small></span><Plus size={14} /></button>)}</div>
           {!props.components.length && <EmptyState title="No saved content" description="Select a row or module and save it from its toolbar." />}
         </>}
       </div>

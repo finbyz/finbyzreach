@@ -151,9 +151,9 @@ export const PersonalizationPicker = memo(function PersonalizationPicker({
 
       {!referenceDoctype ? (
         <div className="personalization-picker__empty">
-          <strong>Choose the data source first</strong>
-          <span>Select a Reference DocType to use its readable fields safely.</span>
-          <button type="button" className="button button--secondary" onClick={onConfigure}>Choose Reference DocType</button>
+          <strong>Choose who receives this email</strong>
+          <span>Pick Lead, Contact or Customer in the email settings to see their fields.</span>
+          <button type="button" className="button button--secondary" onClick={onConfigure}>Open email settings</button>
         </div>
       ) : error || relatedError ? (
         <div className="personalization-picker__empty is-error">

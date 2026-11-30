@@ -113,7 +113,7 @@ export const BuilderWorkspace = memo(function BuilderWorkspace() {
             <button type="button" className={`icon-button panel-toggle${inspectorOpen ? ' is-active' : ''}`} onClick={toggleInspector} title="Toggle inspector"><PanelRight size={17} /></button>
           </div>
         </div>
-        {isReadOnly && <div className="read-only-banner" role="status"><strong>{readOnlyReason === 'conflict' ? 'Editing locked' : 'Raw HTML protected'}</strong><span>{readOnlyReason === 'conflict' ? 'A newer saved version is available. Reload latest before editing.' : 'This template is Raw HTML. Visual editing is read-only until you explicitly unlock it.'}</span>{readOnlyReason === 'raw-html' && <button type="button" className="button button--secondary" onClick={requestVisualEditing}>Edit visually</button>}</div>}
+        {isReadOnly && <div className="read-only-banner" role="status"><strong>{readOnlyReason === 'conflict' ? 'Editing locked' : 'Raw HTML protected'}</strong><span>{readOnlyReason === 'conflict' ? 'A newer saved version is available. Reload latest before editing.' : 'This email is Raw HTML. Visual editing is read-only until you explicitly unlock it.'}</span>{readOnlyReason === 'raw-html' && <button type="button" className="button button--secondary" onClick={requestVisualEditing}>Edit visually</button>}</div>}
         <div className="builder-canvas">
           <Canvas
             schema={document.schema}

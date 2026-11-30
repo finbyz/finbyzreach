@@ -2,6 +2,7 @@ import { memo, useState } from 'react'
 import { AlertTriangle, ArrowLeft, Eye, HelpCircle, History, Redo2, Save, Send, Sparkles, ToggleLeft, ToggleRight, Undo2, UsersRound, Wifi, WifiOff } from 'lucide-react'
 
 import { useBuilder } from '../hooks/useBuilder'
+import { documentLabel, documentNoun } from '../lib/naming'
 import { AiTemplateCreator } from './AiTemplateCreator'
 
 export const BuilderHeader = memo(function BuilderHeader() {
@@ -53,9 +54,9 @@ export const BuilderHeader = memo(function BuilderHeader() {
     <>
       <header className="builder-header">
         <div className="builder-title">
-          <a className="icon-button builder-back-button" href={`/app/${formRoute}/${encodeURIComponent(templateName)}`} aria-label={`Back to ${templateDoctype}`}><ArrowLeft size={18} /></a>
+          <a className="icon-button builder-back-button" href={`/app/${formRoute}/${encodeURIComponent(templateName)}`} aria-label={`Back to ${documentNoun(templateDoctype)}`}><ArrowLeft size={18} /></a>
           <div className="builder-title-copy">
-            <small>{isMaster ? 'Master template' : 'Email template'}</small>
+            <small>{documentLabel(templateDoctype)}</small>
             <span className="builder-title-line"><strong>{templateName}</strong><span className="mode-badge">{mode}</span></span>
           </div>
           <button
@@ -63,7 +64,7 @@ export const BuilderHeader = memo(function BuilderHeader() {
             className="button button--secondary button--sm button--ai"
             style={{ marginLeft: 8, height: 26, padding: '0 8px', fontSize: 11 }}
             onClick={() => setShowNewModal(true)}
-            title="Create a new template with AI from scratch"
+            title={isMaster ? 'Create a new master template with AI' : 'Create a new email with AI'}
           >
             <Sparkles size={12} />
             <span>New</span>

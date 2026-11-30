@@ -1,8 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Clock3, Eye, FileCode2, ImagePlus, MoreVertical, Monitor, RefreshCw, Reply, RotateCcw, Search, Smartphone, Sparkles, Star, Trash2, Upload, User, Wand2, Save, Tablet } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock3, Eye, FileCode2, ImagePlus, MoreVertical, Monitor, RefreshCw, Reply, RotateCcw, Moon, Search, Smartphone, Sparkles, Star, Sun, Trash2, Upload, User, Wand2, Save, Tablet } from 'lucide-react'
 
 import { useBuilder } from '../hooks/useBuilder'
 import { getErrorMessage } from '../lib/errors'
+import { documentNoun } from '../lib/naming'
+import { applyPreviewScheme, hasDarkModeRules, type PreviewScheme } from '../lib/previewScheme'
 import type { BuilderDocument, BuilderImageFile, RevisionSummary, Viewport } from '../types'
 import type { BuilderSuggestion } from '../lib/suggestions'
 import { Modal, SkeletonLine, Spinner } from './ui'
@@ -155,7 +157,7 @@ function ImagePickerDialog() {
       </div> : <div className="image-library-panel">
         <div className="image-library-toolbar">
           <span className="segmented-control">
-            <button type="button" className={imagePickerScope === 'template' ? 'is-active' : ''} onClick={() => changeImageScope('template')}>This template</button>
+            <button type="button" className={imagePickerScope === 'template' ? 'is-active' : ''} onClick={() => changeImageScope('template')}>This email</button>
             <button type="button" className={imagePickerScope === 'public' ? 'is-active' : ''} onClick={() => changeImageScope('public')}>Public library</button>
           </span>
           <label className="image-library-search"><Search size={14} /><input value={imageSearch} placeholder="Search images" onChange={(event) => changeImageSearch(event.target.value)} /></label>
@@ -256,7 +258,7 @@ const PreviewMailChrome = memo(function PreviewMailChrome({ subject, preheader, 
         <div className="gmail-message__meta">
           <span className="gmail-avatar">ET</span>
           <div className="gmail-sender">
-            <strong>Email Template Preview</strong>
+            <strong>Email preview</strong>
             <span>&lt;preview@example.com&gt;</span>
             <small>to me</small>
           </div>
@@ -274,7 +276,7 @@ const PreviewMailChrome = memo(function PreviewMailChrome({ subject, preheader, 
   )
 })
 
-const CompiledPreviewFrame = memo(function CompiledPreviewFrame({ html, device }: { html: string; device: Viewport }) {
+const CompiledPreviewFrame = memo(function CompiledPreviewFrame({ html, device, scheme }: { html: string; device: Viewport; scheme?: PreviewScheme }) {
   const frameRef = useRef<HTMLIFrameElement>(null)
   const boundDocumentRef = useRef<Document | null>(null)
   const resizeObserverRef = useRef<ResizeObserver | null>(null)
@@ -355,7 +357,7 @@ const CompiledPreviewFrame = memo(function CompiledPreviewFrame({ html, device }
     }
   }, [clearMeasureTimers, device, html, measure])
 
-  const previewHtml = useMemo(() => withPreviewFitStyles(html), [html])
+  const previewHtml = useMemo(() => withPreviewFitStyles(scheme ? applyPreviewScheme(html, scheme) : html), [html, scheme])
   const frameWidth = device === 'mobile' ? 375 : 900
 
   return (
@@ -370,18 +372,27 @@ const CompiledPreviewFrame = memo(function CompiledPreviewFrame({ html, device }
         </div>
       )}
       <iframe
-        key={`${device}:${previewHtml.length}`}
+        key={`${device}:${scheme || 'auto'}:${previewHtml.length}`}
         ref={frameRef}
         sandbox="allow-same-origin"
         referrerPolicy="no-referrer"
         title={device === 'mobile' ? 'Mobile compiled email preview' : 'Desktop compiled email preview'}
         srcDoc={previewHtml}
         onLoad={() => { measure(); requestAnimationFrame(measure) }}
-        style={{ width: frameWidth, height }}
+        style={{ width: frameWidth, height, ...(scheme ? { colorScheme: scheme } : {}) }}
       />
     </div>
   )
 })
+
+// EM-15: Light / Dark switch for the email itself, independent of the Desk theme.
+function PreviewSchemeSwitch({ scheme, onChange, html }: { scheme: PreviewScheme; onChange: (scheme: PreviewScheme) => void; html?: string }) {
+  const darkAvailable = !html || hasDarkModeRules(html)
+  return <span className="viewport-switch preview-scheme-switch" role="group" aria-label="Email colour mode">
+    <button type="button" className={scheme === 'light' ? 'is-active' : ''} aria-pressed={scheme === 'light'} onClick={() => onChange('light')}><Sun size={14} /> Light</button>
+    <button type="button" className={scheme === 'dark' ? 'is-active' : ''} aria-pressed={scheme === 'dark'} disabled={!darkAvailable} title={darkAvailable ? 'Show the email as it looks in dark mode' : 'Dark mode is turned off for this email'} onClick={() => onChange('dark')}><Moon size={14} /> Dark</button>
+  </span>
+}
 
 // Fallback chips only, used when the Email Builder AI Prompt doctype has none.
 const AI_PROMPT_FALLBACK = [
@@ -812,7 +823,9 @@ export const BuilderDialogs = memo(function BuilderDialogs() {
 
   const compactPreview = uiMode === 'mobile'
   const activePreviewWidth = compactPreview ? 'mobile' : previewWidth
-  const builderDocumentLabel = templateDoctype === 'Email Template Master' ? 'Master Template' : 'Email Template'
+  const builderDocumentLabel = documentNoun(templateDoctype)
+
+  const [previewScheme, setPreviewScheme] = useState<PreviewScheme>('light')
 
   useEffect(() => {
     if (compactPreview && previewWidth !== 'mobile') setPreviewWidth('mobile')
@@ -841,11 +854,12 @@ export const BuilderDialogs = memo(function BuilderDialogs() {
               {!compactPreview && <button type="button" className={activePreviewWidth === 'tablet' ? 'is-active' : ''} onClick={() => setPreviewWidth('tablet')}><Tablet size={14} /> Tablet</button>}
                 <button type="button" className={activePreviewWidth === 'mobile' ? 'is-active' : ''} onClick={() => setPreviewWidth('mobile')}><Smartphone size={14} /> Mobile</button>
             </span>}
+            {previewFormat === 'html' && <PreviewSchemeSwitch scheme={previewScheme} onChange={setPreviewScheme} html={preview?.html} />}
           </div>
           {sdk.preview.loading && <PreviewLoadingSkeleton device={activePreviewWidth} label="Compiling the exact email HTML" />}
           {!sdk.preview.loading && previewError && <div className="preview-error"><strong>Preview could not be generated</strong><span>{previewError}</span><button type="button" className="button button--secondary" onClick={retryPreview}>Try again</button></div>}
           {!sdk.preview.loading && preview && preview.issues.length > 0 && <div className="preview-issues">{preview.issues.slice(0, 4).map((issue) => <span key={issue.code + ':' + (issue.node_id || '')}>{issue.message}</span>)}</div>}
-          {!sdk.preview.loading && preview && previewFormat === 'html' && <div className={'preview-frame is-' + activePreviewWidth}><PreviewMailChrome subject={preview.subject || document.metadata.subject} preheader={document.metadata.preheader} device={activePreviewWidth}><CompiledPreviewFrame html={preview.html} device={activePreviewWidth} /></PreviewMailChrome></div>}
+          {!sdk.preview.loading && preview && previewFormat === 'html' && <div className={'preview-frame is-' + activePreviewWidth}><PreviewMailChrome subject={preview.subject || document.metadata.subject} preheader={document.metadata.preheader} device={activePreviewWidth}><CompiledPreviewFrame html={preview.html} device={activePreviewWidth} scheme={previewScheme} /></PreviewMailChrome></div>}
           {!sdk.preview.loading && preview && previewFormat === 'plain' && <div className="plain-preview"><pre>{preview.plain_text || 'No plain-text content was generated.'}</pre></div>}
         </div>
       </Modal>}
@@ -869,12 +883,13 @@ export const BuilderDialogs = memo(function BuilderDialogs() {
                 {!compactPreview && <button type="button" className={activePreviewWidth === 'tablet' ? 'is-active' : ''} onClick={() => setPreviewWidth('tablet')}><Tablet size={14} /> Tablet</button>}
                 <button type="button" className={activePreviewWidth === 'mobile' ? 'is-active' : ''} onClick={() => setPreviewWidth('mobile')}><Smartphone size={14} /> Mobile</button>
               </span>}
+              {previewFormat === 'html' && <PreviewSchemeSwitch scheme={previewScheme} onChange={setPreviewScheme} html={revisionPreview?.html} />}
             </div>
           </div>
           {sdk.revisionPreview.loading && <PreviewLoadingSkeleton device={activePreviewWidth} label="Loading revision preview" />}
           {!sdk.revisionPreview.loading && revisionPreviewError && <div className="preview-error"><strong>Revision preview could not be loaded</strong><span>{revisionPreviewError}</span><button type="button" className="button button--secondary" onClick={retryRevisionPreview}>Try again</button></div>}
           {!sdk.revisionPreview.loading && revisionPreview && revisionPreview.issues.length > 0 && <div className="preview-issues">{revisionPreview.issues.slice(0, 4).map((issue) => <span key={issue.code + ':' + (issue.node_id || '')}>{issue.message}</span>)}</div>}
-          {!sdk.revisionPreview.loading && revisionPreview && previewFormat === 'html' && <div className={'preview-frame is-' + activePreviewWidth}><PreviewMailChrome subject={revisionPreview.subject} preheader={revisionPreview.preheader} device={activePreviewWidth}><CompiledPreviewFrame html={revisionPreview.html} device={activePreviewWidth} /></PreviewMailChrome></div>}
+          {!sdk.revisionPreview.loading && revisionPreview && previewFormat === 'html' && <div className={'preview-frame is-' + activePreviewWidth}><PreviewMailChrome subject={revisionPreview.subject} preheader={revisionPreview.preheader} device={activePreviewWidth}><CompiledPreviewFrame html={revisionPreview.html} device={activePreviewWidth} scheme={previewScheme} /></PreviewMailChrome></div>}
           {!sdk.revisionPreview.loading && revisionPreview && previewFormat === 'plain' && <div className="plain-preview"><pre>{revisionPreview.plain_text || 'No plain-text content was generated.'}</pre></div>}
         </div>
       </Modal>}
@@ -884,7 +899,7 @@ export const BuilderDialogs = memo(function BuilderDialogs() {
       </Modal>}
 
       {modal === 'save-component' && <Modal title="Save reusable content" onClose={closeModal} width={480}>
-        <div className="dialog-form"><label><span>Name</span><input value={componentName} onChange={(event) => setComponentName(event.target.value)} autoFocus /></label><label><span>Category</span><select value={componentCategory} onChange={(event) => setComponentCategory(event.target.value)}>{COMPONENT_CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label><div><button type="button" className="button button--secondary" onClick={closeModal}>Cancel</button><button type="button" className="button button--primary" onClick={saveReusableContent} disabled={!componentName.trim() || sdk.saveComponent.loading}>Save to library</button></div></div>
+        <div className="dialog-form"><label><span>Name</span><input value={componentName} onChange={(event) => setComponentName(event.target.value)} autoFocus /></label><label><span>Category</span><select value={componentCategory} onChange={(event) => setComponentCategory(event.target.value)}>{COMPONENT_CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label><p>A saved row in Header, Footer, CTA or Social stays linked: later changes reach every email not sent yet. Other categories are copied when inserted.</p><div><button type="button" className="button button--secondary" onClick={closeModal}>Cancel</button><button type="button" className="button button--primary" onClick={saveReusableContent} disabled={!componentName.trim() || sdk.saveComponent.loading}>Save to library</button></div></div>
       </Modal>}
 
       {modal === 'history' && <Modal title="Revision history" onClose={closeModal} width={820}>
@@ -908,7 +923,7 @@ export const BuilderDialogs = memo(function BuilderDialogs() {
       </Modal>}
 
       {recoveryDraft && <Modal title="Recover browser draft" onClose={discardRecoveryDraft} width={480}>
-        <div className="dialog-form"><p>A newer unsaved design was found in this browser. Recover it to continue where you left off, or discard it and keep the saved template.</p><div><button type="button" className="button button--secondary" onClick={discardRecoveryDraft}>Discard draft</button><button type="button" className="button button--primary" onClick={restoreRecoveryDraft}>Recover draft</button></div></div>
+        <div className="dialog-form"><p>A newer unsaved design was found in this browser. Recover it to continue where you left off, or discard it and keep the saved {builderDocumentLabel}.</p><div><button type="button" className="button button--secondary" onClick={discardRecoveryDraft}>Discard draft</button><button type="button" className="button button--primary" onClick={restoreRecoveryDraft}>Recover draft</button></div></div>
       </Modal>}
 
       {overwriteConfirmationOpen && <Modal title="Replace manual HTML?" onClose={closeOverwriteConfirmation} width={480}>
@@ -928,7 +943,7 @@ export const BuilderDialogs = memo(function BuilderDialogs() {
 
       {modal === 'reference-doctype-change' && pendingReferenceDoctypeChange && <Modal title="Change Reference DocType?" onClose={cancelReferenceDoctypeChange} width={560}>
         <div className="dialog-form reference-doctype-dialog">
-          <p>This template already uses the current Reference DocType. Changing it can make merge fields or visibility conditions invalid.</p>
+          <p>This {builderDocumentLabel} already uses the current Reference DocType. Changing it can make merge fields or visibility conditions invalid.</p>
           <div className="reference-change-summary">
             <span><strong>{pendingReferenceDoctypeChange.mergeTokenCount}</strong><small>dynamic field token{pendingReferenceDoctypeChange.mergeTokenCount === 1 ? '' : 's'}</small></span>
             <span><strong>{pendingReferenceDoctypeChange.conditionCount}</strong><small>visibility condition{pendingReferenceDoctypeChange.conditionCount === 1 ? '' : 's'}</small></span>
@@ -948,8 +963,8 @@ export const BuilderDialogs = memo(function BuilderDialogs() {
         <div className="dialog-form"><p>This {builderDocumentLabel} is currently in Raw HTML mode, so the visual builder is opened read-only to protect the manual HTML.</p><p>If you continue, visual editing will unlock in this browser. The current manual HTML is not replaced until you explicitly save and confirm the overwrite.</p><div><button type="button" className="button button--secondary" onClick={closeModal}>Keep read-only</button><button type="button" className="button button--primary" onClick={confirmVisualEditing}>Edit visually</button></div></div>
       </Modal>}
 
-      {modal === 'conflict' && <Modal title="Newer template version available" onClose={closeModal} width={500}>
-        <div className="dialog-form"><p>Another editor saved this template after you opened it. Your local work remains in this browser, but saving it now could overwrite newer content.</p><p>Reloading replaces this tab’s local changes with the latest saved template.</p><div><button type="button" className="button button--secondary" onClick={closeModal}>Keep local changes</button><button type="button" className="button button--primary" onClick={reloadLatest}>Reload latest</button></div></div>
+      {modal === 'conflict' && <Modal title={`Newer ${builderDocumentLabel} version available`} onClose={closeModal} width={500}>
+        <div className="dialog-form"><p>Another editor saved this {builderDocumentLabel} after you opened it. Your local work remains in this browser, but saving it now could overwrite newer content.</p><p>Reloading replaces this tab’s local changes with the latest saved {builderDocumentLabel}.</p><div><button type="button" className="button button--secondary" onClick={closeModal}>Keep local changes</button><button type="button" className="button button--primary" onClick={reloadLatest}>Reload latest</button></div></div>
       </Modal>}
     </>
   )

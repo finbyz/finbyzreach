@@ -11,6 +11,7 @@ import { insertLineBreakAtSelection } from '../lib/editorDom'
 import { ThemePanel } from './ThemePanel'
 import type { ApiResponse, BuilderBlock, BuilderDocument, BuilderSettings, BuilderSection, InspectorTab, LayoutType, LinkMergeFieldsResponse, MergeField, NodeStyle, Selection, Spacing, Visibility, VisibilityCondition } from '../types'
 import { PersonalizationDialog } from './PersonalizationPicker'
+import { PublicFilePicker } from './PublicFilePicker'
 
 
 type InspectorProps = {
@@ -537,7 +538,7 @@ function PersonalizationPreview({ props }: { props: InspectorProps }) {
         <Field label="Reference DocType"><FrappeLinkInput doctype="DocType" value={metadata.reference_doctype} onChange={(value) => props.onMetadata('reference_doctype', value)} placeholder="Customer" filters={{ issingle: 0, istable: 0 }} /></Field>
       </div>
       <Field label="Preview document"><FrappeLinkInput doctype={metadata.reference_doctype} value={metadata.preview_document} onChange={(value) => props.onMetadata('preview_document', value)} placeholder={metadata.reference_doctype ? `Select ${metadata.reference_doctype}` : 'Choose Reference DocType first'} disabled={!metadata.reference_doctype} /></Field>
-      <label className="toggle-field validation-toggle"><span>Validate dynamic fields{!metadata.reference_doctype ? <small>Off keeps this template generic. Turn on only when a Reference DocType is selected.</small> : <small>Checks merge fields and visibility rules against readable {metadata.reference_doctype} fields.</small>}</span><input type="checkbox" checked={Boolean(metadata.validate_dynamic_fields)} onChange={(event) => props.onMetadata('validate_dynamic_fields', event.target.checked)} /><i /></label>
+      <label className="toggle-field validation-toggle"><span>Validate dynamic fields{!metadata.reference_doctype ? <small>Off keeps this email generic. Turn on only when a Reference DocType is selected.</small> : <small>Checks merge fields and visibility rules against readable {metadata.reference_doctype} fields.</small>}</span><input type="checkbox" checked={Boolean(metadata.validate_dynamic_fields)} onChange={(event) => props.onMetadata('validate_dynamic_fields', event.target.checked)} /><i /></label>
     </div>
   </Group>
 }
@@ -586,7 +587,7 @@ function TemplateInspector({ props }: { props: InspectorProps }) {
         <AppearanceColorField label="Text color" value={settings.dark_text_color || '#e5e7eb'} onChange={(value) => props.onSetting('dark_text_color', value)} />
         <AppearanceColorField label="Link color" value={settings.dark_link_color || '#93c5fd'} onChange={(value) => props.onSetting('dark_link_color', value)} />
       </div>}
-      <p className="helper-text">Only colors left at the template default change. Colors you chose for a block stay as they are.</p>
+      <p className="helper-text">Only colours left at the default change. Colors you chose for a block stay as they are.</p>
     </Group>
     <Group title="Saved themes">
       <ThemePanel settings={settings} readOnly={props.readOnly} onSetting={props.onSetting} />
@@ -673,7 +674,10 @@ function BlockContent({ block, props }: { block: BuilderBlock; props: InspectorP
   if (block.type === 'button') return <Group title="Button action">
     <PersonalizedTextField label="Button text" value={content.text} onChange={(value) => update('text', value)} props={props} />
     <Field label="Action type"><SelectInput value={content.action || 'url'} onChange={(value) => update('action', value)} options={[['url', 'URL'], ['email', 'Email'], ['file', 'Public file'], ['telephone', 'Telephone'], ['sms', 'SMS']]} /></Field>
-    <PersonalizedTextField label="Action value" value={content.href} onChange={(value) => update('href', value)} props={props} placeholder={BUTTON_ACTION_PLACEHOLDERS[String(content.action || 'url')] || 'https://example.com'} />
+    {content.action === 'file'
+      ? <Field label="File"><PublicFilePicker value={content.href} onChange={(value) => update('href', value)} disabled={props.readOnly} /></Field>
+      : <PersonalizedTextField label="Action value" value={content.href} onChange={(value) => update('href', value)} props={props} placeholder={BUTTON_ACTION_PLACEHOLDERS[String(content.action || 'url')] || 'https://example.com'} />}
+    {content.action === 'file' && <p className="helper-text">Only public files can be chosen. The button downloads the file.</p>}
     {content.action === 'sms' && <p className="helper-text" data-testid="sms-button-note">Gmail and Outlook do not open text-message links directly. The button opens a small page that opens the messages app on a phone. On a computer it shows the number. Add ?body=Your text to fill in the message.</p>}
     {buttonActionIssue(String(content.action || 'url'), content.href) && <p className="field-error" role="alert" data-testid="button-action-issue">{buttonActionIssue(String(content.action || 'url'), content.href)} Until it is fixed, the button does nothing.</p>}
     <Toggle label="Full-width button" checked={Boolean(content.full_width)} onChange={(value) => update('full_width', value)} />
@@ -684,11 +688,11 @@ function BlockContent({ block, props }: { block: BuilderBlock; props: InspectorP
   if (block.type === 'compliance_links') return <Group title="Email preference links">
     <Field label="Unsubscribe Link Text"><TextInput value={content.unsubscribe_text} onChange={(value) => update('unsubscribe_text', value)} /></Field>
     <Field label="Preference Center Link Text"><TextInput value={content.preference_text} onChange={(value) => update('preference_text', value)} /></Field>
-    <p className="helper-text">For independent placement and color, add the Unsubscribe link and Preference center link blocks separately. Recipient links appear when a campaign sends this template.</p>
+    <p className="helper-text">For independent placement and color, add the Unsubscribe link and Preference center link blocks separately. Recipient links appear when a campaign sends this email.</p>
   </Group>
   if (block.type === 'unsubscribe_link' || block.type === 'preference_center_link') return <Group title={block.type === 'unsubscribe_link' ? 'Unsubscribe link' : 'Preference center link'}>
     <Field label="Link text"><TextInput value={content.text} onChange={(value) => update('text', value)} /></Field>
-    <p className="helper-text">Set this link's font color and alignment in Style. Its recipient-specific URL is added when a campaign sends the template.</p>
+    <p className="helper-text">Set this link's font color and alignment in Style. Its recipient-specific URL is added when a campaign sends the email.</p>
   </Group>
   if (block.type === 'code') return <Group title="Restricted HTML"><Field label="Email-safe HTML"><textarea className="code-input" rows={12} value={String(content.html || '')} onChange={(event) => update('html', event.target.value)} /></Field><p className="helper-text">Scripts, forms, iframes, external CSS, and unsafe URLs are removed server-side. Inline styles kept: background, color, font, size and weight, line height, text align and transform, padding, margin, border, width, height and display. Anything else is removed when you save.</p></Group>
   const items = Array.isArray(content.items) ? content.items as Array<{ platform: string; href: string; label?: string }> : []
@@ -1171,7 +1175,7 @@ function LayoutPicker({ section, onChange }: { section: BuilderSection; onChange
 export const Inspector = memo(function Inspector(props: InspectorProps) {
   const selected = findSelected(props.document.schema, props.selection)
   const block = props.selection?.kind === 'block' ? selected as BuilderBlock : null
-  const title = !props.selection ? 'Template settings' : props.selection.kind === 'block' ? BLOCKS.find((item) => item.type === block?.type)?.label || 'Content block' : props.selection.kind === 'section' ? 'Row settings' : 'Column settings'
+  const title = !props.selection ? 'Email settings' : props.selection.kind === 'block' ? BLOCKS.find((item) => item.type === block?.type)?.label || 'Content block' : props.selection.kind === 'section' ? 'Row settings' : 'Column settings'
   return (
     <aside className={`builder-inspector${props.open ? ' is-open' : ''}${props.selection ? ' has-selection' : ''}${props.readOnly ? ' is-read-only' : ''}${props.selection && props.selection.kind !== 'column' && !props.readOnly ? ' has-actions' : ''}`}>
       <header className="inspector-header"><div><small>{!props.selection ? 'Email' : props.selection.kind}</small><strong>{title}</strong></div><button type="button" className="icon-button" onClick={props.onClose} aria-label="Close inspector"><X size={17} /></button></header>

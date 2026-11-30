@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronDown, ChevronUp, Loader2, Sparkles, Wand2 } from 'luc
 import { useFrappePostCall } from 'frappe-react-sdk'
 import { API_METHODS } from '../lib/api'
 import { getErrorMessage } from '../lib/errors'
+import { documentNoun } from '../lib/naming'
 import type { ApiResponse, BuilderTemplateDoctype } from '../types'
 
 const SAMPLE_PROMPTS = [
@@ -69,7 +70,7 @@ export function AiTemplateCreator({ mode = 'page', onClose, templateDoctype = 'E
         throw new Error('No template route returned by server')
       }
     } catch (err) {
-      setError(getErrorMessage(err) || 'Failed to generate email template. Please try again.')
+      setError(getErrorMessage(err) || `The ${documentNoun(templateDoctype)} could not be created. Please try again.`)
       setLoading(false)
     }
   }
@@ -81,7 +82,7 @@ export function AiTemplateCreator({ mode = 'page', onClose, templateDoctype = 'E
           <Sparkles size={24} />
         </div>
         <div className="ai-creator-title-block">
-          <h2>Build {templateDoctype === 'Email Template Master' ? 'Master Template' : 'Email Template'} with AI ✨</h2>
+          <h2>Build {templateDoctype === 'Email Template Master' ? 'a master template' : 'an email'} with AI ✨</h2>
           <p>
             Describe your email concept. AI will design a responsive layout, write persuasive copy, generate custom visuals, and launch the builder ready to customize.
           </p>
@@ -135,14 +136,14 @@ export function AiTemplateCreator({ mode = 'page', onClose, templateDoctype = 'E
             disabled={loading}
           >
             {showAdvanced ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            <span>{showAdvanced ? 'Hide optional details' : 'Customize template name & subject (optional)'}</span>
+            <span>{showAdvanced ? 'Hide optional details' : `Customise ${documentNoun(templateDoctype)} name and subject (optional)`}</span>
           </button>
         </div>
 
         {showAdvanced && (
           <div className="ai-creator-advanced-fields">
             <div className="ai-creator-field">
-              <label htmlFor="ai-creator-name">Template Name (optional)</label>
+              <label htmlFor="ai-creator-name">{templateDoctype === 'Email Template Master' ? 'Template name' : 'Email name'} (optional)</label>
               <input
                 id="ai-creator-name"
                 type="text"
@@ -194,7 +195,7 @@ export function AiTemplateCreator({ mode = 'page', onClose, templateDoctype = 'E
             {loading ? (
               <>
                 <Loader2 size={16} className="animate-spin" />
-                <span>Designing your email template...</span>
+                <span>Designing your {documentNoun(templateDoctype)}...</span>
               </>
             ) : (
               <>
