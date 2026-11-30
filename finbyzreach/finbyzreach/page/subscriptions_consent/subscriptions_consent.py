@@ -18,7 +18,8 @@ def overview():
 		for row in frappe.get_all("Subscription Topic Translation", filters={"parent": ["in", [t.name for t in types]], "parenttype": "Subscription Topic"},
 				fields=["parent", "language", "label"], limit_page_length=0):
 			labels.setdefault(row.parent, {})[row.language] = row.label
-	return {"types": types, "labels": labels, "can_design": frappe.has_permission("Subscription Center Settings", "write"), "counts": counts if can_count else None, "can_edit": frappe.has_permission("Subscription Topic", "write"), "can_create": frappe.has_permission("Subscription Topic", "create"), "can_delete": frappe.has_permission("Subscription Topic", "delete"), "can_log": frappe.has_permission("Email Subscription Event", "read"), "can_preview": can_count}
+	from finbyzreach.subscription_preferences import language_options
+	return {"types": types, "labels": labels, "languages": language_options(), "can_design": frappe.has_permission("Subscription Center Settings", "write"), "counts": counts if can_count else None, "can_edit": frappe.has_permission("Subscription Topic", "write"), "can_create": frappe.has_permission("Subscription Topic", "create"), "can_delete": frappe.has_permission("Subscription Topic", "delete"), "can_log": frappe.has_permission("Email Subscription Event", "read"), "can_preview": can_count}
 
 
 @frappe.whitelist(methods=["GET"])

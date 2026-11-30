@@ -5,7 +5,8 @@
 .ci-heading h4 { margin: 0; }
 .ci-intro { font-size: var(--text-sm); max-width: 900px; margin-bottom: var(--margin-sm); }
 .ci-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 var(--margin-lg); margin-top: var(--margin-md); }
-.ci-topics { grid-column: 1 / -1; }
+.ci-topics { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+@media (max-width: 640px) { .ci-topics { grid-template-columns: 1fr; } }
 .ci-file { margin-bottom: var(--margin-md); }
 .ci-file-row { display: flex; align-items: center; gap: var(--margin-sm); flex-wrap: wrap; }
 .ci-file-name { font-size: var(--text-sm); overflow-wrap: anywhere; }

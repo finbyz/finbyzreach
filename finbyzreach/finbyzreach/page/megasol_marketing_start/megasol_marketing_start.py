@@ -4,6 +4,7 @@ import frappe
 from frappe.utils import cint
 
 from finbyzreach.finbyzreach.page.email_campaign_report.email_campaign_report import _rates, _summary
+from finbyzreach.marketing_actions import actions_for_status, can_duplicate_campaign
 
 UPCOMING_LIMIT = 8
 RECENT_LIMIT = 3
@@ -18,16 +19,13 @@ def _allowed(doctype, ptype="read"):
     return bool(frappe.db.exists("DocType", doctype) and frappe.has_permission(doctype, ptype))
 
 
-def _form_teams():
-    if "forms_pro" not in frappe.get_installed_apps() or "Forms Pro User" not in frappe.get_roles():
-        return []
-    from forms_pro.utils.teams import get_user_teams
-
-    # This lookup must never create a team just because the Start page was opened.
-    return [{"value": team.name, "label": team.team_name} for team in get_user_teams(create_if_empty=False)]
+def _can_build_forms():
+    # FB-01: the dialog no longer asks for a team; create_form picks the user's current team.
+    # Only roles are checked here, so opening Start never creates a Forms Pro team.
+    return "forms_pro" in frappe.get_installed_apps() and "Forms Pro User" in frappe.get_roles()
 
 
-def _campaign_row(row):
+def _campaign_row(row, can_act=False):
     from finbyzreach.finbyzreach.page.email_campaign_studio.email_campaign_studio import _system_to_studio_datetime
 
     scheduled = _system_to_studio_datetime(row.custom_start_on) if row.custom_start_on else None
@@ -37,12 +35,13 @@ def _campaign_row(row):
         "template": row.custom_email_template,
         "status": "Preparing Audience" if row.custom_queued else row.custom_broadcast_status or "Draft",
         "scheduled_at": str(scheduled) if scheduled else None,
+        # EM-25: pause, resume or cancel from Coming up, using the campaign's stored status.
+        "actions": actions_for_status(row.custom_broadcast_status or "Draft") if can_act else [],
     }
 
 
 @frappe.whitelist(methods=["GET"])
 def get_start_data():
-    teams = _form_teams()
     result = {
         "first_name": frappe.get_cached_value("User", frappe.session.user, "first_name") or "",
         "timezone": "Europe/Zurich",
@@ -54,11 +53,11 @@ def get_start_data():
             "workflow": _allowed("Automation Workflow", "create") and bool(
                 {"Automation Builder", "Automation Publisher", "System Manager"}.intersection(frappe.get_roles())
             ),
-            "form": bool(teams),
+            "form": _can_build_forms(),
         },
-        "form_teams": teams,
         "can_read_campaigns": _allowed("Campaign"),
         "can_read_statistics": _allowed("Campaign") and _allowed("Email Campaign"),
+        "can_duplicate": False,
         "upcoming": [],
         "recent": [],
     }
@@ -70,7 +69,9 @@ def get_start_data():
         filters={**filters, "custom_broadcast_status": ["in", UPCOMING_STATUSES]},
         order_by="custom_broadcast_status desc, custom_start_on asc, modified desc", limit_page_length=UPCOMING_LIMIT,
     )
-    result["upcoming"] = [_campaign_row(row) for row in upcoming]
+    can_act = _allowed("Campaign", "write") and _allowed("Campaign", "email")
+    result["can_duplicate"] = _allowed("Campaign", "create") and can_duplicate_campaign()
+    result["upcoming"] = [_campaign_row(row, can_act) for row in upcoming]
     if not result["can_read_statistics"]:
         return result
     recent = frappe.get_list(

@@ -58,7 +58,7 @@ class OptInImporter {
 					<div class="ci-source"></div>
 					<div class="ci-date"></div>
 					<div class="ci-language"></div>
-					<div class="ci-topics"></div>
+					<div class="ci-topics"><div class="ci-mailing-types"></div><div class="ci-topic-choices"></div></div>
 				</div>
 				<div class="ci-actions"><button type="button" class="btn btn-primary btn-sm" data-check disabled>${__("Check")}</button></div>
 			</div>
@@ -119,13 +119,26 @@ class OptInImporter {
 			fieldtype: "Select", fieldname: "default_language", label: __("Language of consent text"), options: ["", "de", "en", "fr", "it"],
 			description: __("Used when a row has no Language column."), change: changed,
 		}});
-		this.topics = frappe.ui.form.make_control({parent: this.$root.find(".ci-topics"), render_input: true, df: {
-			fieldtype: "MultiCheck", fieldname: "default_topics", label: __("Topics"), columns: 3, options: [],
-			description: __("Required for selected records. For file rows, used when the row has no Topic."),
+		frappe.call({method: "finbyzreach.subscription_preferences.language_choices", type: "GET"}).then(({message}) => {
+			this.language.df.options = [{value: "", label: ""}, ...(message || []).map(([value, label]) => ({value, label: `${label} (${value})`}))];
+			this.language.refresh();
+		});
+		// Mailing types decide consent, topics are interests only: two separate lists (client feedback 25.11.2026).
+		this.mailingTypes = frappe.ui.form.make_control({parent: this.$root.find(".ci-mailing-types"), render_input: true, df: {
+			fieldtype: "MultiCheck", fieldname: "default_mailing_types", label: __("Mailing types"), columns: 1, options: [],
+			description: __("For selected records choose at least one mailing type or topic. For file rows, used when the row has no Topic."),
 		}});
+		this.topics = frappe.ui.form.make_control({parent: this.$root.find(".ci-topic-choices"), render_input: true, df: {
+			fieldtype: "MultiCheck", fieldname: "default_topics", label: __("Topics"), columns: 1, options: [],
+			description: __("Interests only. They never block an email."),
+		}});
+		this.mailingTypes.$wrapper.on("change", "input", changed);
 		this.topics.$wrapper.on("change", "input", changed);
 		frappe.call({method: this.method + "topics", type: "GET"}).then(({message}) => {
-			this.topics.df.options = (message || []).map(row => ({label: `${row.name} (${__(row.category)})`, value: row.name}));
+			const rows = message || [];
+			this.mailingTypes.df.options = rows.filter(row => row.category === "Mailing Type").map(row => ({label: row.name, value: row.name}));
+			this.topics.df.options = rows.filter(row => row.category === "Topic").map(row => ({label: row.name, value: row.name}));
+			this.mailingTypes.refresh();
 			this.topics.refresh();
 		});
 		this.applyRouteOptions();
@@ -251,7 +264,7 @@ class OptInImporter {
 				filter_doctype: this.filterDoctype || "", record_filters: JSON.stringify(this.recordFilters()),
 				customer_contacts: this.customerContacts.get_value(),
 				consent_source: this.source.get_value(), default_opted_in_on: this.date.get_value(),
-				default_language: this.language.get_value(), default_topics: JSON.stringify(this.topics.get_checked_options() || []),
+				default_language: this.language.get_value(), default_topics: JSON.stringify([...(this.mailingTypes.get_checked_options() || []), ...(this.topics.get_checked_options() || [])]),
 			}});
 			this.state.name = message.name;
 			this.state.result = message;

@@ -52,6 +52,12 @@ class EmailCampaignStudio {
 		this.applyingBootstrap = false;
 		this.activeStaticSegment = false;
 		this.editable = true;
+		this.manualExclusions = [];
+		this.activeVersion = "A";
+		this.checklistBlocked = false;
+		this.autosaveTimer = null;
+		this.autosaveInFlight = null;
+		this.dirty = false;
 		this.render();
 		this.makeForms();
 		this.makeActions();
@@ -62,7 +68,10 @@ class EmailCampaignStudio {
 
 	getRouteState() {
 		const params = new URLSearchParams(window.location.search || "");
-		const legacyCampaign = params.get("campaign") || "";
+		// EM-40: "Coming up" drafts open with ?campaign=<name> or route option campaign.
+		const options = frappe.route_options || {};
+		const optionCampaign = params.get("studio_campaign") ? "" : String(options.studio_campaign || options.campaign || "");
+		const legacyCampaign = params.get("campaign") || optionCampaign;
 		const value = params.get("studio_campaign") || params.get("campaign_name") || params.get("docname") || legacyCampaign;
 		const session = params.get("studio_session") || params.get("new") || "direct";
 		if (legacyCampaign && !params.get("studio_campaign")) {
@@ -180,10 +189,11 @@ class EmailCampaignStudio {
 
 	makeForms() {
 		const change = () => {
-			if (!this.applyingBootstrap) this.updateSummary();
+			if (!this.applyingBootstrap) { this.updateSummary(); this.markDirty(); }
 		};
 		const topicChange = () => {
 			if (this.applyingBootstrap) return;
+			this.markDirty();
 			this.preview = null;
 			this.updateSummary();
 			this.queuePreview();
@@ -220,72 +230,88 @@ class EmailCampaignStudio {
 			this.segmentListField("segment_names", __("Also send to segments"), __("Optional. Members of these segments are added to the audience.")),
 			this.segmentListField("exclude_segment_names", __("Exclude segments"), __("Members of these segments never receive this email.")),
 		]);
+		// EM-16: step What reads top to bottom: how it is sent (usage form above), what kind
+		// of email, language and template, then the internal name and folder. The email
+		// itself is created in step Design; those sections are moved there by placeWizardSections().
+		const templateChange = () => {
+			if (this.applyingBootstrap || this.applyingTemplateChoice) return;
+			this.refreshTemplateSuggestion();
+			change();
+		};
 		this.contentForm = this.makeForm("#ecs-content-form", [
-			{ fieldname: "campaign_title", label: __("Campaign Title"), fieldtype: "Data", reqd: 1, description: __("An internal name used to identify this campaign in lists and reports."), change },
-			{ fieldtype: "Column Break" },
+			{ fieldtype: "Section Break", label: __("What kind of email is it?") },
 			{
 				fieldname: "subscription_topic",
-				label: __("Email Type"),
+				label: __("Email type"),
 				fieldtype: "Link",
 				options: "Subscription Topic",
 				reqd: 1,
 				description: __("Consent and double opt-in are checked using this email type. Transactional messages ignore marketing opt-outs."),
 				get_query: () => ({ filters: { disabled: 0, category: ["in", ["Mailing Type", "System"]] } }),
-				change: topicChange,
+				change: () => { topicChange(); templateChange(); },
 			},
-			// Two fields per row, so the step reads left to right instead of one long right column.
-			{ fieldtype: "Section Break" },
-			{ fieldname: "email_language", label: __("Email language"), fieldtype: "Select", options: "de\nfr\nit\nen", default: "de", reqd: 1, description: __("Language of this email version. Also picks the suggested template."), change },
 			{ fieldtype: "Column Break" },
-			{ fieldname: "email_folder", label: __("Folder"), fieldtype: "Link", options: "Email Folder", description: __("Optional. Where the email is filed in the Emails list."), change },
-			{ fieldtype: "Section Break" },
-			{ fieldname: "content_topic", label: __("Content Topic"), fieldtype: "Link", options: "Subscription Topic", description: __("Optional. Marks this email's topic in the preference center. Topics never block sending."), get_query: () => ({ filters: { disabled: 0, category: "Topic" } }), change: topicChange },
+			{ fieldname: "content_topic", label: __("Content topic"), fieldtype: "Link", options: "Subscription Topic", description: __("Optional. Marks this email's topic in the preference center. Topics never block sending."), get_query: () => ({ filters: { disabled: 0, category: "Topic" } }), change: topicChange },
+			{ fieldtype: "Section Break", label: __("Language and template") },
+			{ fieldname: "email_language", label: __("Email language"), fieldtype: "Select", options: "de\nfr\nit\nen", default: "de", reqd: 1, description: __("Language of this email version. Also picks the suggested template."), change: templateChange },
 			{ fieldtype: "Column Break" },
-			{ fieldtype: "Section Break", label: __("Email content") },
+			{ fieldname: "template_source", label: __("Start from"), fieldtype: "Select", default: "Start from scratch",
+				options: ["Suggested template", "Other template…", "Start from scratch", "Existing email"].join("\n"),
+				description: __("The email is created from this in step Design."),
+				change: () => { if (!this.applyingBootstrap && !this.applyingTemplateChoice) { this.refreshTemplateSuggestion(); change(); } } },
+			{ fieldname: "master_template", label: __("Template"), fieldtype: "Link", options: "Email Template Master",
+				depends_on: "eval:['Suggested template','Other template…'].includes(doc.template_source)",
+				get_query: () => ({ filters: { enabled: 1, custom_language: this.contentForm.get_value("email_language") || "de" } }),
+				change },
 			{
 				fieldname: "email_template",
 				// Not "Email Template": the site translation renames that to "Emails".
 				label: __("Email to send"),
 				fieldtype: "Link",
 				options: "Email Template",
-				reqd: 1,
-				description: __("Select the standard or visual-builder email that recipients will receive."),
-				get_query: () => this.wizardUsage === "workflow" ? {} : ({ filters: [["Email Template", "custom_reference_doctype", "in", ["", this.personalizationDoctype()]]] }),
+				depends_on: "eval:doc.template_source=='Existing email'",
+				description: __("An email that already exists. It is edited in step Design."),
 				change: () => {
 					change();
 					// Bootstrap sets this field programmatically; the final bootstrap step
 					// renders its state once after every dependent value is available.
-					if (!this.applyingBootstrap) { this.showTemplateState(); this.loadEmailSetup(); }
+					if (!this.applyingBootstrap) { this.showTemplateState(); if (!this.applyingTemplateChoice) this.loadEmailSetup(); this.renderVersionTabs(); }
 				},
 			},
+			{ fieldtype: "Section Break", label: __("Name and folder") },
+			{ fieldname: "campaign_title", label: __("Internal name"), fieldtype: "Data", reqd: 1, description: __("An internal name used to identify this email in lists and reports."), change },
 			{ fieldtype: "Column Break" },
+			{ fieldname: "email_folder", label: __("Folder"), fieldtype: "Link", options: "Email Folder", description: __("Optional. Where the email is filed in the Emails list."), change },
+			{ fieldname: "folder_actions", fieldtype: "HTML", options: "<button type='button' class='btn btn-xs btn-default' data-new-folder>" + __("+ New folder") + "</button>" },
+			// Step Design: subject, preview text and attachments.
+			{ fieldtype: "Section Break", label: __("Subject and preview text") },
 			{ fieldname: "subject_override", label: __("Subject Override"), fieldtype: "Data", description: __("Optional-leave blank to use the template subject."), change },
+			{ fieldtype: "Column Break" },
 			{ fieldname: "preheader_override", label: __("Preview Text"), fieldtype: "Data", description: __("Optional: the short text shown after the subject in the inbox. Leave blank to use the template's preview text."), change },
 			{ fieldtype: "Section Break" },
 			{ fieldname: "template_state", fieldtype: "HTML" },
+			// EM-30: version B, C and D are copies of A, edited in the builder tabs of step Design.
+			{ fieldtype: "Section Break", label: __("Versions") },
+			{ fieldname: "ab_enabled", label: __("Test versions first"), fieldtype: "Check", default: 0, hidden: 1, change: () => { change(); this.renderAbState(); } },
+			{ fieldname: "ab_template_b", label: __("Email B"), fieldtype: "Link", options: "Email Template", hidden: 1, change },
+			{ fieldname: "ab_subject_b", label: __("Subject B"), fieldtype: "Data", depends_on: "eval:doc.ab_enabled && doc.ab_template_b",
+				description: __("Leave empty to keep the subject of email A."), change },
+			{ fieldname: "ab_template_c", label: __("Email C"), fieldtype: "Link", options: "Email Template", hidden: 1, change },
+			{ fieldname: "ab_subject_c", label: __("Subject C"), fieldtype: "Data", depends_on: "eval:doc.ab_enabled && doc.ab_template_c", change },
+			{ fieldname: "ab_template_d", label: __("Email D"), fieldtype: "Link", options: "Email Template", hidden: 1, change },
+			{ fieldname: "ab_subject_d", label: __("Subject D"), fieldtype: "Data", depends_on: "eval:doc.ab_enabled && doc.ab_template_d", change },
 			{ fieldtype: "Section Break", label: __("Attachments") },
 			{ fieldname: "attachments_panel", fieldtype: "HTML" },
-			// EM-30: send two versions to a small share, then the better one to everyone else.
+			// Step When: how the A/B test runs.
 			{ fieldtype: "Section Break", label: __("A/B test") },
-			{ fieldname: "ab_enabled", label: __("Test versions first"), fieldtype: "Check", default: 0,
-				description: __("Send email A and email B, and optionally C and D, to a small share of the audience. The best one goes to everyone else."),
-				change: () => { change(); this.renderAbState(); } },
-			{ fieldname: "ab_template_b", label: __("Email B"), fieldtype: "Link", options: "Email Template", depends_on: "eval:doc.ab_enabled",
-				description: __("Leave empty to test only the subject."), change },
-			{ fieldname: "ab_subject_b", label: __("Subject B"), fieldtype: "Data", depends_on: "eval:doc.ab_enabled",
-				description: __("Leave empty to keep the subject of email A."), change },
-			{ fieldname: "ab_template_c", label: __("Email C (optional)"), fieldtype: "Link", options: "Email Template", depends_on: "eval:doc.ab_enabled",
-				description: __("A third version. Leave empty and clear Subject C to test only A and B."), change },
-			{ fieldname: "ab_subject_c", label: __("Subject C (optional)"), fieldtype: "Data", depends_on: "eval:doc.ab_enabled", change },
-			{ fieldname: "ab_template_d", label: __("Email D (optional)"), fieldtype: "Link", options: "Email Template", depends_on: "eval:doc.ab_enabled",
-				description: __("A fourth version."), change },
-			{ fieldname: "ab_subject_d", label: __("Subject D (optional)"), fieldtype: "Data", depends_on: "eval:doc.ab_enabled", change },
-			{ fieldtype: "Column Break" },
 			{ fieldname: "ab_share", label: __("Share of audience in the test (%)"), fieldtype: "Int", default: 20, depends_on: "eval:doc.ab_enabled",
 				description: __("5 to 50. Split equally between the versions."), change },
+			{ fieldtype: "Column Break" },
 			{ fieldname: "ab_hours", label: __("Test duration (hours)"), fieldtype: "Int", default: 24, depends_on: "eval:doc.ab_enabled",
 				description: __("Counted from the last test email."), change },
-			{ fieldname: "ab_metric", label: __("The winner is the one with more"), fieldtype: "Select", options: "Opens\nClicks", default: "Opens", depends_on: "eval:doc.ab_enabled", change },
+			{ fieldtype: "Column Break" },
+			{ fieldname: "ab_metric", label: __("The winner is the one with more"), fieldtype: "Select", options: "Clicks\nOpens", default: "Clicks", depends_on: "eval:doc.ab_enabled",
+				description: __("Clicks are more reliable than opens, because some mail apps open every email."), change },
 			{ fieldtype: "Section Break" },
 			{ fieldname: "ab_state", fieldtype: "HTML" },
 		]);
@@ -614,22 +640,44 @@ class EmailCampaignStudio {
 			.insertBefore(this.$root.find(".ecs-state-banner"));
 		this.$wizardFooter = $("<nav class='ecs-wizard-footer' aria-label='" + escape(__("Step navigation")) + "'><span class='ecs-wizard-position' aria-live='polite'></span><div class='ecs-wizard-actions'><button type='button' class='btn btn-default' data-wizard-back>" + __("Back") + "</button><button type='button' class='btn btn-primary' data-wizard-next>" + __("Next") + "</button></div></nav>")
 			.insertAfter(this.$root.find(".ecs-grid"));
-		this.$root.find(".ecs-main").append(this.card("design", __("Design"), __("Edit the email in the visual builder. Changes are saved before continuing."), "<div class='ecs-design-unsubscribe-warning'></div><div id='ecs-wizard-design'></div>"));
-		this.$root.find("#ecs-step-2 .ecs-card-body").prepend("<div id='ecs-wizard-usage'></div><button type='button' class='btn btn-default btn-sm mb-3' data-wizard-create>" + __("Create email from template or blank") + "</button>");
+		this.$root.find(".ecs-main").append(this.card("design", __("Design"), __("Edit the email in the visual builder. Changes are saved before continuing."), "<div class='ecs-design-unsubscribe-warning'></div><div id='ecs-design-top'></div><div id='ecs-version-tabs' class='ecs-version-tabs'></div><div id='ecs-wizard-design'></div><div id='ecs-design-bottom'></div>"));
+		this.$root.find(".ecs-main").append(this.card("check", __("Check"), __("Everything below must be in place before you can schedule."), "<div id='ecs-checklist'></div>"));
+		this.$root.find("#ecs-step-2 .ecs-card-body").prepend("<h4 class='ecs-what-title'>" + __("How will this email be sent?") + "</h4><div id='ecs-wizard-usage'></div>");
 		this.wizardUsageForm = this.makeForm("#ecs-wizard-usage", [
-			{fieldname: "usage", label: __("Use this email in"), fieldtype: "Select", options: "Segment campaign\nAutomation workflow", default: "Segment campaign", change: () => {
+			{fieldname: "usage", label: "", fieldtype: "Select", options: "Segment campaign\nAutomation workflow", default: "Segment campaign",
+				description: __("A segment campaign goes once to an audience. A workflow email is sent by an automation."), change: () => {
 				this.wizardUsage = this.wizardUsageForm?.get_value("usage") === "Automation workflow" ? "workflow" : "segment";
 				this.updateSummary();
+				this.markDirty();
 			}},
 		]);
+		this.placeWizardSections();
+		this.setupCreateEntries();
+		this.renderManualExclusions();
 		this.$root.on("click", "[data-wizard-next]", () => this.advanceWizard());
 		this.$root.on("click", "[data-wizard-back]", () => this.moveWizard(-1));
 		this.$root.on("click", "[data-wizard-step]", (event) => {
 			const target = $(event.currentTarget).attr("data-wizard-step");
 			this.goToWizardStep(target);
 		});
-		this.$root.on("click", "[data-wizard-create]", () => this.createWizardEmail());
+		this.$root.on("click", "[data-new-folder]", () => this.showNewFolderDialog());
+		this.$root.on("click", "[data-version-tab]", (event) => this.switchVersion($(event.currentTarget).attr("data-version-tab")));
+		this.$root.on("click", "[data-add-version]", () => this.addVersion());
+		this.$root.on("click", "[data-remove-version]", () => this.removeVersion());
+		this.$root.on("click", "[data-delivery-action]", (event) => this.runDeliveryAction($(event.currentTarget).attr("data-delivery-action")));
+		this.$root.on("click", "[data-duplicate-campaign]", () => this.duplicateCampaign());
+		this.$root.on("click", "[data-recheck]", () => this.refreshChecklist());
 		this.renderWizard();
+	}
+
+	// EM-16 / EM-18 / EM-30: subject, versions and attachments belong to Design,
+	// the A/B settings to When. The FieldGroup keeps working wherever its sections sit.
+	placeWizardSections() {
+		const section = (fieldname) => this.contentForm.get_field(fieldname).$wrapper.closest(".form-section");
+		this.$root.find("#ecs-design-top").append(section("subject_override"), section("template_state"), section("ab_subject_b"));
+		this.$root.find("#ecs-design-bottom").append(section("attachments_panel"));
+		$("<div id='ecs-ab-when' class='ecs-ab-when'></div>").append(section("ab_share"), section("ab_state"))
+			.appendTo(this.$root.find("#ecs-step-4 > .ecs-card-body"));
 	}
 
 	wizardSteps() {
@@ -646,7 +694,9 @@ class EmailCampaignStudio {
 			// an editable template in place of the frozen campaign content.
 			this.$root.removeClass("ecs-wizard-check ecs-wizard-design");
 			this.$root.find(".ecs-main > .ecs-card").show();
-			this.$root.find("#ecs-step-design,#ecs-wizard-usage,[data-wizard-create]").hide();
+			// Frozen campaigns show subject and attachments, never the editable builder.
+			this.$root.find("#ecs-wizard-usage,.ecs-what-title,#ecs-step-check,#ecs-wizard-design,#ecs-version-tabs").hide();
+			this.$root.find("#ecs-step-design").show();
 			this.$root.find("#ecs-content-form .frappe-control").show();
 			this.$root.find(".ecs-preview-card,.ecs-summary-card").show();
 			this.$root.find("#ecs-test-btn,#ecs-email-preview-btn").show();
@@ -655,7 +705,7 @@ class EmailCampaignStudio {
 			this.page.btn_secondary.hide();
 			return;
 		}
-		this.$root.find("#ecs-wizard-usage").show();
+		this.$root.find("#ecs-wizard-usage,.ecs-what-title,#ecs-wizard-design,#ecs-version-tabs").show();
 		const steps = this.wizardSteps();
 		if (!steps.includes(this.wizardStep)) this.wizardStep = "what";
 		const index = steps.indexOf(this.wizardStep);
@@ -664,7 +714,7 @@ class EmailCampaignStudio {
 		const navigating = this.wizardMoving || this.wizardAdvancing || this.routeLoading || this.busy;
 		const labels = {what: __("What"), design: __("Design"), sender: __("Sender"), who: __("Who"), when: __("When"), check: __("Check")};
 		this.$wizardNav.html(steps.map((step, i) => `<button type="button" data-wizard-step="${step}" class="${step === this.wizardStep ? "active" : ""}" ${i > reached || navigating ? "disabled" : ""} ${i === index ? 'aria-current="step"' : ''}><span>${i + 1}</span>${labels[step]}</button>`).join(""));
-		const panels = {what: ["2"], design: ["design"], sender: ["3"], who: ["1"], when: ["4", "5"], check: []};
+		const panels = {what: ["2"], design: ["design"], sender: ["3"], who: ["1"], when: ["4", "5"], check: ["check"]};
 		this.$root.find(".ecs-main > .ecs-card").hide();
 		panels[this.wizardStep].forEach((id) => this.$root.find("#ecs-step-" + id).show());
 		this.$root.find(".ecs-preview-card").toggle(this.wizardUsage !== "workflow" && ["who", "check"].includes(this.wizardStep));
@@ -675,18 +725,22 @@ class EmailCampaignStudio {
 		this.$root.find("#ecs-test-btn,#ecs-email-preview-btn").toggle(this.wizardUsage !== "workflow" && this.wizardStep === "check");
 		this.$wizardFooter.find(".ecs-wizard-position").text(__("Step {0} of {1}: {2}", [index + 1, steps.length, labels[this.wizardStep]]));
 		this.$root.find("[data-wizard-back]").prop("disabled", index === 0 || navigating);
-		this.$root.find("[data-wizard-next]").toggle(this.editable).prop("disabled", this.wizardMoving || this.wizardAdvancing || this.routeLoading || this.busy)
+		const checkBlocked = this.wizardStep === "check" && this.wizardUsage !== "workflow" && this.checklistBlocked;
+		this.$root.find("[data-wizard-next]").toggle(this.editable).prop("disabled", this.wizardMoving || this.wizardAdvancing || this.routeLoading || this.busy || checkBlocked)
 			.text(this.wizardStep === "check" ? (this.wizardUsage === "workflow" ? __("Save email") : __("Review & Schedule")) : __("Next"));
 		// The page header must not offer scheduling before the final review step.
 		this.page.btn_primary.hide();
 		this.page.btn_secondary.toggle(this.editable && this.wizardUsage !== "workflow");
 		this.wizardUsageForm?.get_field("usage").$wrapper.toggle(!this.sourceCampaign && !this.workflowOnly);
+		this.$root.find(".ecs-what-title").toggle(!this.sourceCampaign && !this.workflowOnly);
 		for (const [step, ids] of Object.entries(panels)) {
 			for (const id of ids) this.$root.find("#ecs-step-" + id + " > .ecs-card-head .ecs-step").text(String(steps.indexOf(step) + 1));
 		}
 		this.$root.find("#ecs-step-3").toggle(this.wizardStep === "sender" && this.wizardUsage !== "workflow");
-		this.$root.find("[data-wizard-create]").toggle(Boolean(this.editable));
-		this.$root.find("#ecs-content-form [data-fieldname='campaign_title'], #ecs-content-form [data-fieldname='content_topic'], #ecs-content-form [data-fieldname='subject_override'], #ecs-content-form [data-fieldname='preheader_override']").toggle(this.wizardUsage !== "workflow");
+		["content_topic", "subject_override", "preheader_override", "attachments_panel"].forEach((fieldname) =>
+			this.contentForm.get_field(fieldname).$wrapper.toggle(this.wizardUsage !== "workflow"));
+		this.$root.find("#ecs-design-bottom").toggle(this.wizardUsage !== "workflow");
+		this.$root.find("#ecs-version-tabs").toggle(this.wizardUsage !== "workflow");
 		this.$root.find(".ecs-summary-title h3").text(this.wizardUsage === "workflow" ? __("Email summary") : __("Launch summary"));
 		this.$root.toggleClass("ecs-wizard-design", this.wizardStep === "design");
 		this.$root.toggleClass("ecs-wizard-check", this.wizardStep === "check");
@@ -708,11 +762,17 @@ class EmailCampaignStudio {
 
 	async loadWizardDesign() {
 		const routeKey = this.routeKey;
-		const name = this.contentForm.get_value("email_template");
+		const version = this.activeVersion || "A";
+		const name = this.versionTemplate(version);
+		this.renderVersionTabs();
+		if (!name) {
+			frappe.msgprint(__("Create the email in step What first."));
+			return false;
+		}
 		if (this.wizardTemplate === name && this.wizardFrame) return true;
 		if (!(await this.flushWizardDesign())) return false;
 		const response = await frappe.db.get_value("Email Template", name, "custom_builder_mode");
-		if (routeKey !== this.routeKey || name !== this.contentForm.get_value("email_template") || this.routeLoading) return false;
+		if (routeKey !== this.routeKey || name !== this.versionTemplate(version) || version !== this.activeVersion || this.routeLoading) return false;
 		const $host = this.$root.find("#ecs-wizard-design").empty();
 		this.wizardTemplate = name;
 		this.wizardFrame = null;
@@ -738,9 +798,12 @@ class EmailCampaignStudio {
 	async moveWizard(delta, advancing = false) {
 		if (this.wizardMoving || (this.wizardAdvancing && !advancing) || this.routeLoading || this.busy) return;
 		this.wizardMoving = true;
-		const routeKey = this.routeKey;
 		this.renderWizard();
+		let moved = false;
 		try {
+			// A draft autosave that creates the campaign changes the route key; let it land first.
+			await this.waitForAutosave();
+			const routeKey = this.routeKey;
 			if (this.wizardStep === "design" && !(await this.flushWizardDesign())) return;
 			const steps = this.wizardSteps();
 			const target = steps[Math.max(0, Math.min(steps.length - 1, steps.indexOf(this.wizardStep) + delta))];
@@ -749,9 +812,14 @@ class EmailCampaignStudio {
 			this.wizardStep = target;
 			this.wizardProgress ||= {segment: 0, workflow: 0};
 			this.wizardProgress[this.wizardUsage] = Math.max(this.wizardProgress[this.wizardUsage] || 0, steps.indexOf(target));
+			moved = true;
 		} finally {
 			this.wizardMoving = false;
 			this.renderWizard();
+		}
+		if (moved) {
+			if (this.wizardStep === "check") this.refreshChecklist();
+			this.markDirty();
 		}
 	}
 
@@ -769,12 +837,14 @@ class EmailCampaignStudio {
 		if (this.wizardMoving || this.wizardAdvancing || this.routeLoading || this.busy) return;
 		this.wizardAdvancing = true;
 		this.renderWizard();
-		try { return await this.advanceWizardStep(target); }
+		try { await this.waitForAutosave(); return await this.advanceWizardStep(target); }
 		finally { this.wizardAdvancing = false; this.renderWizard(); }
 	}
 
 	async saveWizardDraft() {
 		if (this.busy || this.routeLoading) return;
+		clearTimeout(this.autosaveTimer);
+		await this.waitForAutosave();
 		if (!(await this.flushWizardDesign())) return;
 		if (this.contentForm.get_value("email_template") && this.contentForm.get_value("subscription_topic")) await this.configureEmailSetup();
 		return this.createCampaign("draft");
@@ -789,13 +859,16 @@ class EmailCampaignStudio {
 			return frappe.set_route("List", "Email Template");
 		}
 		if (this.wizardStep === "what") {
-			const required = this.wizardUsage === "workflow" ? (this.consentPolicyEnabled ? ["subscription_topic", "email_template"] : ["email_template"]) : ["campaign_title", "subscription_topic", "email_template"];
+			// EM-16: the email is no longer chosen here; it is created on the way to Design.
+			const required = this.wizardUsage === "workflow" && !this.consentPolicyEnabled ? ["campaign_title"] : ["campaign_title", "subscription_topic"];
 			if (required.some((field) => !String(this.contentForm.get_value(field) || "").trim())) {
-				frappe.msgprint(__("Choose an email and complete the required setup fields before continuing."));
+				frappe.msgprint(__("Choose the email type and give the email an internal name before continuing."));
 				return;
 			}
 			// The title may still be a draft while the email is being designed.
 			if (target && target !== "design" && this.wizardUsage !== "workflow" && !(await this.checkCampaignTitle())) return;
+			if (routeKey !== this.routeKey || this.routeLoading) return;
+			if (!(await this.ensureWizardEmail())) return;
 			if (routeKey !== this.routeKey || this.routeLoading) return;
 			if (this.consentPolicyEnabled) {
 				if (!(await this.flushWizardDesign())) return;

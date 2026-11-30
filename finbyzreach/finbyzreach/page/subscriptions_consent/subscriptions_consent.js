@@ -5,12 +5,16 @@ frappe.pages["subscriptions-consent"].on_page_load = function (wrapper) {
 frappe.pages["subscriptions-consent"].on_page_show = function (wrapper) { wrapper.consent_center?.load(); };
 
 const PC_METHOD = "finbyzreach.preference_center.";
-const PC_LANGS = ["de", "fr", "it", "en"];
+// Configured in Subscription Center Settings > Languages; replaced by the server list on load.
+let PC_LANGS = ["de", "fr", "it", "en"];
+const PC_NEW_BLOCK = {de: "Neuer Textblock, zum Bearbeiten klicken.", fr: "Nouveau bloc de texte, cliquez pour modifier.", it: "Nuovo blocco di testo, clicca per modificare.", en: "New text block, click to edit."};
+const PC_BUTTON_KEYS = ["save", "register", "button"];
 const PC_PAGES = {
 	manage: {label: "Preference center", url: "/manage_subscriptions",
 		sections: {intro: "Title and introduction", types: "Mailing types", topics: "Topics", buttons: "Save and unsubscribe", foot: "Footer text"},
 		texts: {h: "Title", s: "Introduction", mailing: "Mailing types heading", top: "Topics heading", save: "Button text", all: "Unsubscribe-all link", foot: "Footer text"},
-		messages: {language: "Language label", current: "Current topic badge", waiting: "Pending confirmation note", pending: "After subscribing (double opt-in)", saving: "While saving", error: "Save failed", subscribed: "Saved", invalid: "Invalid link"}},
+		messages: {language: "Language label", current: "Current topic badge", waiting: "Pending confirmation note", pending: "After subscribing (double opt-in)", saving: "While saving", error: "Save failed", subscribed: "Saved", invalid: "Invalid link",
+			unsub_h: "Unsubscribe page: title", unsub_confirm: "Unsubscribe page: confirmation question", unsub_button: "Unsubscribe page: button", unsub_done: "Unsubscribe page: done", unsub_done_topic: "Unsubscribe page: done, with {topic}"}},
 	subscribe: {label: "Subscribe page", url: "/subscribe",
 		sections: {intro: "Title and introduction", names: "First and last name", email: "Email field", types: "Mailing types", topics: "Topics", legal: "Privacy note", buttons: "Subscribe button", foot: "Footer text"},
 		texts: {h: "Title", s: "Introduction", mailing: "Mailing types heading", top: "Topics heading", register: "Button text", legal: "Privacy note", foot: "Footer text"},
@@ -19,6 +23,10 @@ const PC_PAGES = {
 		sections: {intro: "Title and introduction", button: "Confirm button", foot: "Footer text"},
 		texts: {h: "Title", s: "Introduction", button: "Button text", foot: "Footer text"},
 		messages: {done: "After confirming", invalid: "Invalid or expired link"}},
+	email: {label: "Confirmation email", url: "/confirm_subscription_email",
+		sections: {body: "Text", button: "Confirm button", foot: "Footer text"},
+		texts: {subject: "Subject", body: "Text", button: "Button text", foot: "Footer text"},
+		messages: {}},
 };
 
 class ConsentCenter {
@@ -57,6 +65,8 @@ class ConsentCenter {
 		const r = await frappe.call({method: this.method + "overview", type: "GET"});
 		if (id !== this.request) return;
 		this.data = r.message;
+		if (this.data.languages?.length) PC_LANGS = this.data.languages.map(([code]) => code);
+		this.pcLabels = Object.fromEntries(this.data.languages || []);
 		if (this.data.can_create) this.page.set_primary_action(__("New mailing type"), () => this.edit());
 		else this.page.clear_primary_action();
 		this.render();
@@ -108,15 +118,15 @@ class ConsentCenter {
 			const rows = this.data.types.filter(row => row.category === category);
 			return `<section class="cc-card">
 				<div class="cc-heading"><div><h4>${title}</h4><p class="text-muted small cc-help">${help}</p></div>${category === "Topic" && this.data.can_create ? `<button class="btn btn-default btn-sm" data-new-topic>${__("New topic")}</button>` : ""}</div>
-				<div class="cc-table cc-types-wrap"><table class="table cc-types"><colgroup><col class="cc-col-name"><col class="cc-col-labels"><col class="cc-col-consent"><col class="cc-col-num"><col class="cc-col-num"><col class="cc-col-num"><col class="cc-col-menu"></colgroup>
-				<thead><tr><th>${__("Name")}</th><th>${__("Labels")}</th><th>${__("Consent")}</th><th class="text-right">${__("Subscribed")}</th><th class="text-right">${__("Pending")}</th><th class="text-right">${__("Unsubscribed")}</th><th></th></tr></thead>
+				<div class="cc-table cc-types-wrap"><table class="table cc-types"><colgroup><col class="cc-col-name"><col class="cc-col-labels"><col class="cc-col-consent"><col class="cc-col-num"><col class="cc-col-num"><col class="cc-col-num"><col class="cc-col-num"><col class="cc-col-menu"></colgroup>
+				<thead><tr><th>${__("Name")}</th><th>${__("Labels")}</th><th>${__("Consent")}</th><th class="text-right">${__("Subscribed")}</th><th class="text-right">${__("Pending")}</th><th class="text-right">${__("Unsubscribed")}</th><th class="text-right" title="${__("Confirmation link expired without a confirmation. Never counts as subscribed.")}">${__("Expired")}</th><th></th></tr></thead>
 				<tbody>${rows.map(row => {
 					const count = this.data.counts?.[row.name] || {};
 					const num = status => this.data.counts === null || category === "System" ? `<span class="text-muted">—</span>` : Number(count[status] || 0);
 					return `<tr class="${row.disabled ? "cc-disabled" : ""}"><td><strong>${e(row.name)}</strong>${row.disabled ? ` <span class="indicator-pill gray">${__("Disabled")}</span>` : ""}${row.description ? `<p class="text-muted">${e(row.description)}</p>` : ""}</td>
 						<td class="cc-labels">${labelsCell(row)}</td><td>${consentPill(row)}</td>
-						<td class="text-right">${num("Subscribed")}</td><td class="text-right">${num("Pending")}</td><td class="text-right">${num("Unsubscribed")}</td><td class="text-right">${menu(row)}</td></tr>`;
-				}).join("") || `<tr><td colspan="7" class="text-muted">${__("No options yet")}</td></tr>`}</tbody></table></div></section>`;
+						<td class="text-right">${num("Subscribed")}</td><td class="text-right">${num("Pending")}</td><td class="text-right">${num("Unsubscribed")}</td><td class="text-right">${num("Expired")}</td><td class="text-right">${menu(row)}</td></tr>`;
+				}).join("") || `<tr><td colspan="8" class="text-muted">${__("No options yet")}</td></tr>`}</tbody></table></div></section>`;
 		}).join(""));
 	}
 	rules() {
@@ -195,7 +205,10 @@ class ConsentCenter {
 		if (this.tab !== "preview") return;
 		this.pc = message;
 		this.config = message.config;
-		this.pcLang = this.pcLang || "de";
+		if (message.languages?.length) PC_LANGS = message.languages;
+		this.pcLabels = message.language_labels || this.pcLabels || {};
+		if (!PC_LANGS.includes(this.pcLang)) this.pcLang = null;
+		this.pcLang = this.pcLang || (PC_LANGS.includes("de") ? "de" : PC_LANGS[0]);
 		this.pcPage = this.pcPage || "manage";
 		this.selected = null;
 		this.renderEditor();
@@ -223,7 +236,7 @@ class ConsentCenter {
 				<div class="pc-toolbar-right"><button class="btn btn-default btn-sm" data-pc-reset title="${__("Back to the Megasol defaults")}">${__("Reset to defaults")}</button><button class="btn btn-default btn-sm" data-pc-discard title="${__("Back to the last published version")}">${__("Discard changes")}</button><button class="btn btn-primary btn-sm" data-pc-publish>${__("Publish")}</button></div>
 			</div>
 			<div class="pc-subbar">
-				<div class="pc-seg pc-seg-sm" role="group" aria-label="${__("Editing language")}">${PC_LANGS.map(l => `<button class="${l === this.pcLang ? "active" : ""}" data-pc-lang="${l}">${l.toUpperCase()}</button>`).join("")}</div>
+				<div class="pc-seg pc-seg-sm" role="group" aria-label="${__("Editing language")}">${PC_LANGS.map(l => `<button class="${l === this.pcLang ? "active" : ""}" data-pc-lang="${e(l)}" title="${e(this.pcLabels?.[l] || l)}">${e(l.toUpperCase())}</button>`).join("")}</div>
 				<span class="pc-status"></span><span class="text-muted small pc-save-state"></span>
 				<span class="text-muted small pc-hint">${__("Click a text in the preview to edit it and its style.")}</span>
 			</div>
@@ -252,14 +265,15 @@ class ConsentCenter {
 							<label>${__("Button radius")}<select class="form-control input-sm" data-pc-theme="radius">${[0, 4, 6, 10, 20].map(r => `<option value="${r}" ${this.config.theme.radius === r ? "selected" : ""}>${r} px</option>`).join("")}</select></label>
 						</div>
 						<div class="pc-row"><button class="btn btn-default btn-xs" data-pc-logo>${this.config.theme.logo ? __("Replace logo") : __("Upload logo")}</button>${this.config.theme.logo ? `<button class="btn btn-default btn-xs" data-pc-logo-remove>${__("Remove logo")}</button>` : ""}</div>
-						<p class="text-muted small">${__("Theme, logo and these options apply to all three pages.")}</p>
+						<p class="text-muted small">${__("Theme, logo and these options apply to all pages and the confirmation email.")}</p>
 						<label class="pc-check"><input type="checkbox" data-pc-flag="show_descriptions" ${this.config.show_descriptions ? "checked" : ""}> ${__("Show descriptions")}</label>
 						<label class="pc-check"><input type="checkbox" data-pc-flag="show_topics" ${this.config.show_topics ? "checked" : ""}> ${__("Show topics")}</label>
 					</details>
 					<details class="pc-panel" data-pc-panel="sections" ${this.panelOpen("sections", true)}><summary>${__("Sections")} <span class="text-muted small">· ${__(spec.label)}</span></summary><ul class="pc-sections">${this.pageCfg().order.map((k, i) => `<li class="${this.pageCfg().hidden.includes(k) ? "text-muted" : ""}"><span>${e(spec.sections[k] ? __(spec.sections[k]) : __("Text block") + ": " + (this.pageCfg().texts[this.pcLang][k] || "").slice(0, 24))}</span>
 						<span><button class="btn btn-default btn-xs" data-pc-move="${i}|-1" aria-label="${__("Move up")}">↑</button><button class="btn btn-default btn-xs" data-pc-move="${i}|1" aria-label="${__("Move down")}">↓</button>${required.includes(k) ? `<span class="text-muted small" title="${__("This page needs it")}">${__("Required")}</span>` : `<button class="btn btn-default btn-xs" data-pc-hide="${k}">${this.pageCfg().hidden.includes(k) ? __("Show") : __("Hide")}</button>`}${spec.sections[k] ? "" : `<button class="btn btn-default btn-xs text-danger" data-pc-remove="${k}">${__("Remove")}</button>`}</span></li>`).join("")}</ul>
 						<button class="btn btn-default btn-xs" data-pc-add-text>${__("Add text block")}</button></details>
-					<details class="pc-panel" data-pc-panel="messages" ${this.panelOpen("messages", false)}><summary>${__("Messages")} <span class="text-muted small">· ${this.pcLang.toUpperCase()}</span></summary>${Object.entries(spec.messages).map(([k, l]) => `<label class="pc-msg">${__(l)}<input class="form-control input-sm" data-pc-message="${k}" value="${e(this.pageCfg().texts[this.pcLang][k] || "")}"></label>`).join("")}
+					${this.pcPage === "email" ? `<p class="text-muted small pc-panel">${__("The confirmation email is sent when someone subscribes to a mailing type with double opt-in. Click a text in the preview to edit it. {topic} is replaced by the mailing type's name.")}</p>` : ""}
+						<details class="pc-panel ${Object.keys(spec.messages).length ? "" : "hidden"}" data-pc-panel="messages" ${this.panelOpen("messages", false)}><summary>${__("Messages")} <span class="text-muted small">· ${this.pcLang.toUpperCase()}</span></summary>${Object.entries(spec.messages).map(([k, l]) => `<label class="pc-msg">${__(l)}<input class="form-control input-sm" data-pc-message="${k}" value="${e(this.pageCfg().texts[this.pcLang][k] || "")}"></label>`).join("")}
 						<p class="text-muted small">${__("Mailing type labels and descriptions are edited under Mailing types & topics. Texts are saved per language; styles and theme apply to all languages.")}</p></details>`);
 		this.renderStylePanel();
 	}
@@ -268,13 +282,23 @@ class ConsentCenter {
 		const key = this.selected;
 		if (!key) { $panel.html(`<h5>${__("Text style")}</h5><p class="text-muted small">${__("Click a text in the page to set its type (H1–P), size, weight, colour and alignment.")}</p>`); return; }
 		const st = this.pageCfg().styles[key] || {};
-		const colours = [["primary", this.config.theme.primary], ["text", this.config.theme.text], ["muted", "#5d6875"], ["white", "#ffffff"], ["#d98d0c", "#d98d0c"], ["#268c5c", "#268c5c"]];
+		const colours = [["auto", "linear-gradient(135deg, #ffffff 50%, #1f2933 50%)"], ["primary", this.config.theme.primary], ["text", this.config.theme.text], ["muted", "#5d6875"], ["white", "#ffffff"], ["#d98d0c", "#d98d0c"], ["#268c5c", "#268c5c"]];
+		const isButton = PC_BUTTON_KEYS.includes(key);
+		const bg = st.bg || "";
+		const buttonPanel = !isButton ? "" : `<h5 class="pc-sub">${__("Button colour")}</h5>
+			<div class="pc-row">
+				<button class="pc-swatch ${!bg ? "active" : ""}" style="background:${this.escape(this.config.theme.button)}" data-pc-style="bg|" title="${__("Theme Button colour")}" aria-label="${__("Theme Button colour")}"></button>
+				${["#0f2f4f", "#d98d0c", "#268c5c", "#171717"].map(c => `<button class="pc-swatch ${bg === c ? "active" : ""}" style="background:${c}" data-pc-style="bg|${c}" title="${c}" aria-label="${__("Button colour")} ${c}"></button>`).join("")}
+				<input type="color" class="pc-colour" data-pc-style-bg value="${this.escape(bg || this.config.theme.button)}" aria-label="${__("Custom button colour")}">
+			</div>
+			<p class="text-muted small">${bg ? __("This button uses its own colour.") : __("Uses the theme Button colour.")} ${__("With text colour Auto, the text turns white or dark so it stays readable.")}</p>`;
 		$panel.html(`<h5>${__("Text style")}: ${this.escape(__(PC_PAGES[this.pcPage].texts[key] || "Text block"))}</h5>
 			<div class="btn-group pc-row" role="group">${["H1", "H2", "H3", "P"].map(t => `<button class="btn btn-default btn-xs ${st.tag === t ? "active" : ""}" data-pc-style="tag|${t}">${t}</button>`).join("")}</div>
 			<div class="pc-grid"><label>${__("Size")}<select class="form-control input-sm" data-pc-style-size>${[11, 12, 13, 14, 16, 18, 20, 24, 28, 32].map(v => `<option value="${v}" ${st.size === v ? "selected" : ""}>${v} px</option>`).join("")}</select></label>
 			<label>${__("Weight")}<select class="form-control input-sm" data-pc-style-bold><option value="0" ${!st.bold ? "selected" : ""}>${__("Regular")}</option><option value="1" ${st.bold ? "selected" : ""}>${__("Bold")}</option></select></label></div>
-			<div class="pc-row">${colours.map(([v, c]) => `<button class="pc-swatch ${st.color === v ? "active" : ""}" style="background:${c}" data-pc-style="color|${v}" title="${v}" aria-label="${__("Colour")} ${v}"></button>`).join("")}</div>
+			<div class="pc-row">${colours.map(([v, c]) => `<button class="pc-swatch ${st.color === v ? "active" : ""}" style="background:${c}" data-pc-style="color|${v}" title="${v === "auto" ? __("Auto: readable on the button") : v}" aria-label="${__("Colour")} ${v}"></button>`).join("")}</div>
 			<div class="btn-group pc-row" role="group">${["left", "center", "right"].map(a => `<button class="btn btn-default btn-xs ${st.align === a ? "active" : ""}" data-pc-style="align|${a}">${__(a.charAt(0).toUpperCase() + a.slice(1))}</button>`).join("")}</div>
+			${buttonPanel}
 			<button class="btn btn-default btn-xs" data-pc-style="reset|1">${__("Reset style")}</button>`);
 	}
 	bindEditor() {
@@ -294,7 +318,7 @@ class ConsentCenter {
 			let n = 1; while (used.has("c" + n)) n++;
 			const key = "c" + n;
 			this.pageCfg().custom.push(key);
-			PC_LANGS.forEach(l => { this.pageCfg().texts[l][key] = {de: "Neuer Textblock – zum Bearbeiten klicken.", fr: "Nouveau bloc de texte – cliquez pour modifier.", it: "Nuovo blocco di testo – clicca per modificare.", en: "New text block – click to edit."}[l]; });
+			PC_LANGS.forEach(l => { (this.pageCfg().texts[l] = this.pageCfg().texts[l] || {})[key] = PC_NEW_BLOCK[l] || PC_NEW_BLOCK.en; });
 			this.pageCfg().order.splice(1, 0, key);
 			this.changed(true, true);
 		});
@@ -311,13 +335,14 @@ class ConsentCenter {
 			this.changed(true, false, true);
 		});
 		$ed.on("change.pc", "[data-pc-style-size]", e => { if (!this.selected) return; (this.pageCfg().styles[this.selected] = this.pageCfg().styles[this.selected] || {}).size = Number(e.currentTarget.value); this.changed(true, false, true); });
+		$ed.on("change.pc", "[data-pc-style-bg]", e => { if (!this.selected) return; (this.pageCfg().styles[this.selected] = this.pageCfg().styles[this.selected] || {}).bg = e.currentTarget.value; this.changed(true, false, true); });
 		$ed.on("change.pc", "[data-pc-style-bold]", e => { if (!this.selected) return; (this.pageCfg().styles[this.selected] = this.pageCfg().styles[this.selected] || {}).bold = e.currentTarget.value === "1"; this.changed(true, false, true); });
 		$ed.on("click.pc", "[data-pc-logo]", () => new frappe.ui.FileUploader({
 			restrictions: {allowed_file_types: ["image/*"]}, make_attachments_public: true, allow_multiple: false,
 			on_success: file => { if (!String(file.file_url || "").startsWith("/files/")) return frappe.msgprint(__("Please upload a public image.")); this.config.theme.logo = file.file_url; this.changed(true, true); }
 		}));
 		$ed.on("click.pc", "[data-pc-logo-remove]", () => { this.config.theme.logo = ""; this.changed(true, true); });
-		$ed.on("click.pc", "[data-pc-publish]", () => frappe.confirm(__("Publish the preference center, subscribe page and confirmation page? Visitors see the new version immediately."), async () => {
+		$ed.on("click.pc", "[data-pc-publish]", () => frappe.confirm(__("Publish the preference center, subscribe page, confirmation page and confirmation email? Visitors and new confirmation emails use the new version immediately."), async () => {
 			await this.flush();
 			await frappe.call({method: PC_METHOD + "publish", type: "POST", freeze: true});
 			frappe.show_alert({message: __("Preference center published"), indicator: "green"});
@@ -330,11 +355,11 @@ class ConsentCenter {
 				fields: [
 					{fieldname: "scope", fieldtype: "Select", label: __("What to reset"), reqd: 1, default: "all",
 						options: [
-							{value: "all", label: __("Everything: all three pages and the theme")},
+							{value: "all", label: __("Everything: all pages, the confirmation email and the theme")},
 							{value: this.pcPage, label: __("Only {0}: texts, styles and sections", [__(PC_PAGES[this.pcPage].label)])},
 							{value: "theme", label: __("Only theme and logo (colours, font, width, logo)")},
 						]},
-					{fieldtype: "HTML", options: `<p class="text-muted small">${__("Colours, font and logo belong to the theme, which all three pages share, so a page reset keeps them. Mailing types are not affected. The reset is saved as a draft: visitors keep seeing the published version until you publish.")}</p>`},
+					{fieldtype: "HTML", options: `<p class="text-muted small">${__("Colours, font and logo belong to the theme, which all pages and the confirmation email share, so a page reset keeps them. Mailing types are not affected. The reset is saved as a draft: visitors keep seeing the published version until you publish.")}</p>`},
 				],
 				primary_action_label: __("Reset"),
 				primary_action: async values => {
@@ -442,7 +467,7 @@ class ConsentCenter {
 		this.$root.find(".cc-body").html(`<section class="cc-card cc-table">
 			<div class="cc-filters">
 				<input class="form-control input-sm" data-log-filter="search" placeholder="${__("Search email address")}" value="${e(f.search || "")}">
-				<select class="form-control input-sm" data-log-filter="status"><option value="">${__("Action: all")}</option>${["Subscribed", "Pending", "Unsubscribed"].map(s => `<option value="${s}" ${f.status === s ? "selected" : ""}>${__(s)}</option>`).join("")}</select>
+				<select class="form-control input-sm" data-log-filter="status"><option value="">${__("Action: all")}</option>${["Subscribed", "Pending", "Unsubscribed", "Expired"].map(s => `<option value="${s}" ${f.status === s ? "selected" : ""}>${__(s)}</option>`).join("")}</select>
 				<select class="form-control input-sm" data-log-filter="topic"><option value="">${__("Mailing type / topic: all")}</option>${topics.map(t => `<option value="${e(t)}" ${f.topic === t ? "selected" : ""}>${e(t)}</option>`).join("")}</select>
 				<select class="form-control input-sm" data-log-filter="source"><option value="">${__("Source: all")}</option>${(message.sources || []).map(s => `<option value="${e(s)}" ${f.source === s ? "selected" : ""}>${e(s)}</option>`).join("")}</select>
 				${message.can_export ? `<button class="btn btn-default btn-sm" data-log-export>${__("Export CSV")}</button>` : ""}

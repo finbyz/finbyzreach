@@ -37,6 +37,8 @@ MAX_EXCLUSION_LISTS = 50
 MAX_TOPIC_OPTOUT_SAMPLES = 25
 MAX_AUDIENCE_HEALTH_PAGE_LENGTH = 1000
 EDITABLE_BROADCAST_STATUSES = {"", "Draft"}
+# EM-40: the wizard step a draft reopens at.
+STUDIO_STEPS = ("what", "design", "sender", "who", "when", "check")
 
 
 def _check_permission(ptype="create", audience_doctype="Lead"):
@@ -181,7 +183,7 @@ def _campaign_audience_fields(campaign):
 def _audience_context(
 	filters, exclude_filters=None, exclude_email_groups=None, require_filters=True,
 	segment_name=None, audience_doctype="Lead", contact_mode="Primary Contact", resolve_names=True,
-	segment_names=None, exclude_segment_names=None,
+	segment_names=None, exclude_segment_names=None, manual_exclusions=None,
 ):
 	def filter_payload(value):
 		return value if isinstance(value, str) else json.dumps(value or [])
@@ -250,6 +252,7 @@ def _audience_context(
 		audience_doctype=audience_doctype,
 		contact_mode=contact_mode,
 		segment_name=segment_name,
+		manual_exclusions=email_marketing.normalize_manual_exclusions(manual_exclusions or "[]"),
 	)
 
 
@@ -266,6 +269,7 @@ def _resolved_studio_audience(context, subscription_topic=None, content_topic=No
 		custom_content_topic=content_topic,
 		custom_audience_doctype=context.audience_doctype,
 		custom_contact_mode=context.get("contact_mode") or "Primary Contact",
+		custom_manual_exclusions_json=frappe.as_json(context.get("manual_exclusions") or []),
 	)
 	return email_marketing.resolve_campaign_audience(transient_campaign)
 
@@ -646,7 +650,7 @@ def _campaign_for_studio(campaign_name):
 		"ab_subject_d": campaign.get("custom_ab_subject_d") or "",
 		"ab_share": cint(campaign.get("custom_ab_share")) or 20,
 		"ab_hours": cint(campaign.get("custom_ab_hours")) or 24,
-		"ab_metric": campaign.get("custom_ab_metric") or "Opens",
+		"ab_metric": campaign.get("custom_ab_metric") or "Clicks",
 		"ab_status": campaign.get("custom_ab_status") or "",
 		"ab_winner": campaign.get("custom_ab_winner") or "",
 		"subscription_topic": campaign.custom_subscription_topic,
@@ -660,6 +664,9 @@ def _campaign_for_studio(campaign_name):
 		],
 		**_campaign_audience_fields(campaign),
 		"exclude_email_groups": frappe.parse_json(campaign.custom_exclude_email_groups_json or "[]"),
+		"manual_exclusions": email_marketing.normalize_manual_exclusions(campaign.get("custom_manual_exclusions_json") or "[]"),
+		"studio_step": campaign.get("custom_studio_step") or "",
+		"raw_status": campaign.custom_broadcast_status or "Draft",
 		"start_date": start_on.strftime("%Y-%m-%d") if start_on else "",
 		"start_time": start_on.strftime("%H:%M:%S") if start_on else "",
 		"batch_size": campaign.custom_batch_size or 100,
@@ -771,6 +778,7 @@ def preview_audience(
 	search_text=None,
 	audience_doctype="Lead",
 	contact_mode="Primary Contact",
+	manual_exclusions=None,
 ):
 	if campaign_name:
 		audience_doctype = frappe.db.get_value("Campaign", campaign_name, "custom_audience_doctype") or "Lead"
@@ -786,6 +794,7 @@ def preview_audience(
 		filters, exclude_filters, exclude_email_groups, segment_name=segment_name,
 		audience_doctype=audience_doctype, contact_mode=contact_mode,
 		segment_names=segment_names, exclude_segment_names=exclude_segment_names,
+		manual_exclusions=manual_exclusions,
 	)
 	return _preview_response(
 		_resolved_studio_audience(context, subscription_topic, content_topic),
@@ -959,7 +968,7 @@ def _campaign_values(payload, context, require_ready=True, preview=None):
 		"custom_ab_subject_d": str(payload.get("ab_subject_d") or "").strip()[:140],
 		"custom_ab_share": cint(_default_if_blank(payload.get("ab_share"), 20)),
 		"custom_ab_hours": cint(_default_if_blank(payload.get("ab_hours"), 24)),
-		"custom_ab_metric": payload.get("ab_metric") if payload.get("ab_metric") in ("Opens", "Clicks") else "Opens",
+		"custom_ab_metric": payload.get("ab_metric") if payload.get("ab_metric") in ("Opens", "Clicks") else "Clicks",
 		"custom_subscription_topic": ready_value("subscription_topic", _("Subscription Topic")),
 		"custom_content_topic": payload.get("content_topic"),
 		"custom_email_account": ready_value("email_account", _("Email Account")),
@@ -968,6 +977,8 @@ def _campaign_values(payload, context, require_ready=True, preview=None):
 		"custom_lead_filters_json": context.include_filters_json,
 		"custom_exclude_filters_json": context.exclude_filters_json,
 		"custom_exclude_email_groups_json": frappe.as_json(context.email_groups),
+		"custom_manual_exclusions_json": frappe.as_json(context.get("manual_exclusions") or []),
+		"custom_studio_step": payload.get("studio_step") if payload.get("studio_step") in STUDIO_STEPS else "what",
 		"custom_start_on": _studio_to_system_datetime(f"{start_date} {start_time}") if start_date and start_time else None,
 		"custom_schedule_timezone": _studio_timezone().key,
 		"custom_batch_size": batch_size,
@@ -1021,6 +1032,7 @@ def create_campaign(payload=None, launch="schedule"):
 		contact_mode=payload.get("contact_mode") or "Primary Contact", resolve_names=False,
 		segment_names=payload.get("segment_names"),
 		exclude_segment_names=payload.get("exclude_segment_names"),
+		manual_exclusions=payload.get("manual_exclusions"),
 	)
 	# Audience eligibility and exact counts are calculated by the resumable worker.
 	preview = None
@@ -1276,7 +1288,7 @@ def ab_results(campaign_name):
 	return {
 		"status": campaign.get("custom_ab_status") or "",
 		"winner": campaign.get("custom_ab_winner") or "",
-		"metric": campaign.get("custom_ab_metric") or "Opens",
+		"metric": campaign.get("custom_ab_metric") or "Clicks",
 		"ends_at": str(campaign.get("custom_ab_ends_at") or ""),
 		"variants": ab_test.results(campaign.name),
 	}
@@ -1297,3 +1309,187 @@ def set_email_type(template_name, email_type):
 	template.custom_email_type = email_type
 	template.save()
 	return {"updated": True}
+
+
+@frappe.whitelist(methods=["POST"])
+def autosave_campaign(payload=None):
+	"""EM-40: quiet Draft save while the wizard is open.
+
+	A draft that cannot be saved yet (no unique title, an audience rule in progress)
+	returns ``saved: False`` with the reason instead of an error dialog.
+	"""
+	savepoint = "studio_autosave"
+	frappe.db.savepoint(savepoint)
+	try:
+		result = create_campaign(payload, launch="draft")
+	except (frappe.ValidationError, frappe.PermissionError) as error:
+		frappe.db.rollback(save_point=savepoint)
+		frappe.local.message_log = []
+		return {"saved": False, "message": strip_html(str(error) or _("The draft could not be saved yet."))}
+	return {"saved": True, **result}
+
+
+def _unique_email_name(base):
+	base = str(base or "").strip()[:140] or _("New email")
+	name, number = base, 2
+	while frappe.db.exists("Email Template", name):
+		suffix = f" {number}"
+		name, number = base[: 140 - len(suffix)] + suffix, number + 1
+	return name
+
+
+@frappe.whitelist(methods=["POST"])
+def create_studio_email(language, email_type=None, campaign_title=None, folder=None, master_name=None):
+	"""EM-16: create the email for step Design from the chosen master template, or blank."""
+	from finbyzreach.email_template_builder.languages import LANGUAGES, configure_email
+
+	if language not in LANGUAGES:
+		frappe.throw(_("Choose an email language"))
+	name = _unique_email_name(campaign_title)
+	master_name = str(master_name or "").strip()
+	if master_name:
+		from finbyzreach.email_template_builder.library import create_email_from_master
+
+		result = create_email_from_master(master_name, name)
+	else:
+		from finbyzreach.email_template_builder.api import create_visual_template
+
+		result = create_visual_template(name, subject=str(campaign_title or "").strip() or name)
+	configure_email(result["name"], email_type or None, language, folder or None)
+	return {"name": result["name"], "master": master_name}
+
+
+def _email_subject(template_name, subject_override=None):
+	if str(subject_override or "").strip():
+		return str(subject_override).strip()
+	return str(frappe.db.get_value("Email Template", template_name, "subject") or "").strip()
+
+
+@frappe.whitelist(methods=["POST"])
+def launch_checklist(payload=None):
+	"""EM-21: what must be in place before Review & Schedule. The client adds the recipient count."""
+	from finbyzreach.consent import email_has_unsubscribe
+
+	payload = _parse_payload(payload)
+	frappe.has_permission("Campaign", "read", throw=True)
+	items = []
+
+	def add(key, label, ok, reason=""):
+		items.append({"key": key, "label": label, "ok": bool(ok), "reason": "" if ok else reason})
+
+	versions = [("A", payload.get("email_template"), payload.get("subject_override"))]
+	if cint(payload.get("ab_enabled")):
+		for letter in ("B", "C", "D"):
+			template = payload.get(f"ab_template_{letter.lower()}")
+			subject = payload.get(f"ab_subject_{letter.lower()}")
+			if template or str(subject or "").strip():
+				versions.append((letter, template or payload.get("email_template"), subject or payload.get("subject_override")))
+	templates = [row for row in versions if row[1]]
+	for _letter, template, _subject in templates:
+		frappe.get_doc("Email Template", template).check_permission("read")
+	add("email", _("Email"), bool(payload.get("email_template")), _("Create or choose the email in step Design."))
+	missing_subject = [letter for letter, template, subject in templates if not _email_subject(template, subject)]
+	add("subject", _("Subject"), templates and not missing_subject,
+		_("Add a subject to email {0}.").format(", ".join(missing_subject)) if missing_subject else _("Add a subject."))
+	topic = payload.get("subscription_topic")
+	if topic and topic != "Transactional":
+		missing_link = []
+		for letter, template, _subject in templates:
+			try:
+				html = get_campaign_snapshot(template, None).html
+			except frappe.ValidationError:
+				html = ""
+			if not email_has_unsubscribe(html):
+				missing_link.append(letter)
+		add("unsubscribe", _("Unsubscribe link"), templates and not missing_link,
+			_("Add an Unsubscribe link block to email {0} in step Design.").format(", ".join(missing_link))
+			if missing_link else _("Add an Unsubscribe link block in step Design."))
+	elif not topic:
+		add("unsubscribe", _("Unsubscribe link"), False, _("Choose the kind of email in step What."))
+	account = str(payload.get("email_account") or "").strip()
+	sender_ok = bool(account) and bool(frappe.db.get_value("Email Account", account, "enable_outgoing"))
+	add("sender", _("Sender"), sender_ok,
+		_("Choose an outgoing email account in step Sender.") if not account
+		else _("The email account {0} cannot send. Choose another one in step Sender.").format(account))
+	return items
+
+
+@frappe.whitelist(methods=["GET"])
+def search_people(audience_doctype="Lead", txt=None):
+	"""EM-19: find one person by name or email to leave out of this sending."""
+	_check_permission("read", audience_doctype)
+	txt = str(txt or "").strip()[:140]
+	if len(txt) < 2:
+		return []
+	pattern = f"%{txt}%"
+	result = []
+	if audience_doctype == "Lead":
+		for row in frappe.get_list("Lead", fields=["name", "lead_name", "company_name", "email_id"],
+			or_filters=[["name", "like", pattern], ["lead_name", "like", pattern], ["email_id", "like", pattern]],
+			order_by="lead_name asc", limit_page_length=20):
+			result.append({"doctype": "Lead", "name": row.name, "email": row.email_id or "",
+				"label": row.lead_name or row.name, "description": " · ".join(filter(None, [row.email_id, row.company_name]))})
+		return result
+	if audience_doctype == "Customer":
+		for row in frappe.get_list("Customer", fields=["name", "customer_name"],
+			or_filters=[["name", "like", pattern], ["customer_name", "like", pattern]],
+			order_by="customer_name asc", limit_page_length=10):
+			result.append({"doctype": "Customer", "name": row.name, "email": "",
+				"label": row.customer_name or row.name, "description": _("Customer, all its contacts")})
+	for row in frappe.get_list("Contact", fields=["name", "full_name", "email_id", "company_name"],
+		filters=[["email_id", "is", "set"]],
+		or_filters=[["name", "like", pattern], ["full_name", "like", pattern], ["email_id", "like", pattern]],
+		order_by="full_name asc", limit_page_length=20):
+		result.append({"doctype": "Contact", "name": row.name, "email": row.email_id or "",
+			"label": row.full_name or row.name, "description": " · ".join(filter(None, [row.email_id, row.company_name]))})
+	return result
+
+
+# Results and frozen state that a copied sending must not inherit (EM-41).
+DUPLICATE_RESET_FIELDS = (
+	"custom_queued", "custom_ab_status", "custom_ab_winner", "custom_ab_ends_at",
+	"custom_ab_snapshot_subject", "custom_ab_snapshot_html",
+	"custom_ab_snapshot_subject_c", "custom_ab_snapshot_html_c",
+	"custom_ab_snapshot_subject_d", "custom_ab_snapshot_html_d",
+	"custom_start_on", "custom_utm_campaign",
+)
+
+
+def _copy_title(title):
+	base = f"{str(title or '').strip()} ({_('copy')})"[:140]
+	name, number = base, 2
+	while not _campaign_title_available(name):
+		suffix = f" {number}"
+		name, number = base[: 140 - len(suffix)] + suffix, number + 1
+	return name
+
+
+@frappe.whitelist(methods=["POST"])
+def duplicate_campaign(campaign):
+	"""EM-41: copy a sending's settings, audience and email into a new Draft.
+
+	Recipients, results, frozen content and A/B outcomes are not copied. The copy opens
+	at step What so the user checks it before scheduling.
+	"""
+	source = frappe.get_doc("Campaign", campaign)
+	source.check_permission("read")
+	audience_doctype = source.get("custom_audience_doctype") or "Lead"
+	_check_permission("create", audience_doctype)
+	doc = frappe.copy_doc(source)
+	doc.campaign_name = _copy_title(source.campaign_name or source.name)
+	doc.custom_broadcast_status = "Draft"
+	doc.custom_studio_step = "what"
+	for fieldname in email_marketing.CAMPAIGN_COPY_COUNT_FIELDS:
+		doc.set(fieldname, 0)
+	for fieldname in (*email_marketing.CAMPAIGN_COPY_FROZEN_FIELDS, *DUPLICATE_RESET_FIELDS):
+		if doc.meta.has_field(fieldname):
+			doc.set(fieldname, 0 if doc.meta.get_field(fieldname).fieldtype in ("Check", "Int") else None)
+	_ensure_utm_campaign(doc.campaign_name)
+	doc.insert()
+	for row in email_marketing.campaign_attachment_files(source.name):
+		frappe.get_doc({
+			"doctype": "File", "file_url": row.file_url, "file_name": row.file_name,
+			"is_private": row.is_private, "attached_to_doctype": "Campaign",
+			"attached_to_name": doc.name, "attached_to_field": email_marketing.MAIL_ATTACHMENT_FIELD,
+		}).insert(ignore_permissions=True)
+	return {"campaign": doc.name, "campaign_title": doc.campaign_name}
