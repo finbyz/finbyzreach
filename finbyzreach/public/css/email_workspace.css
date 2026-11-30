@@ -22,3 +22,8 @@
 @media (max-width: 767px) {
     .email-workspace-tabs { margin: 0 10px; }
 }
+/* One place: the Studio, the statistics and the template library are listed in the Megasol Marketing
+   sidebar so they open inside it, but they are reached through Start and the Emails tabs, not the sidebar. */
+.body-sidebar[data-title="Megasol Marketing Sidebar"] .sidebar-item-container:is([item-name="Campaign Studio"], [item-name="Email statistics"], [item-name="Email templates"]) {
+    display: none !important;
+}

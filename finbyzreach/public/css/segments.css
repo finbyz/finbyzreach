@@ -225,3 +225,11 @@
 
 /* SEG-36: type and size at the top right of the records panel. */
 .rs-summary { text-align: right; font-weight: 600; margin: 0 0 8px; }
+
+/* SEG-39: segments of a Lead / Contact / Customer, shown as links in the form. */
+.reach-segment-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.reach-segment-pill { display: inline-block; padding: 2px 10px; border: 1px solid var(--border-color); border-radius: 12px; font-size: var(--text-sm); color: var(--text-color); background: var(--control-bg); }
+.reach-segment-pill:hover { text-decoration: none; background: var(--fg-hover-color); }
+/* SEG-13: operator and value of a linked field, inside the field picker. */
+.rs-inline-related { border-top: 1px solid var(--border-color); padding-top: 8px; }
+.rs-inline-actions { display: flex; gap: 8px; }
