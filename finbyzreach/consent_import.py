@@ -15,7 +15,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, now_datetime, validate_email_address
 
-from finbyzreach.subscription_preferences import LANGUAGES, PREFERENCE_DOCTYPE, preference_name
+from finbyzreach.subscription_preferences import PREFERENCE_DOCTYPE, languages, preference_name
 
 DOCTYPE = "Opt-in Import Log"
 ROLES = ("Marketing Manager", "System Manager")
@@ -134,7 +134,7 @@ def _language(value, default):
 	if not text:
 		return default
 	text = LANGUAGE_NAMES.get(text, text[:2] if len(text) <= 5 else text)
-	if text not in LANGUAGES:
+	if text not in languages():
 		raise ValueError(value)
 	return text
 
@@ -553,7 +553,7 @@ def check(consent_source, import_file=None, leads=None, contacts=None, customers
 		"contacts": "\n".join(_names(contacts)), "customers": "\n".join(_names(customers)),
 		"customer_contacts": ALL_CONTACTS if customer_contacts == ALL_CONTACTS else PRIMARY_CONTACT,
 		"consent_source": _text(consent_source)[:140], "default_topics": "\n".join(_topic_list(default_topics)),
-		"default_language": default_language if default_language in LANGUAGES else "",
+		"default_language": default_language if default_language in languages() else "",
 		"default_opted_in_on": default_opted_in_on or None}
 	if name:
 		doc = frappe.get_doc(DOCTYPE, name)

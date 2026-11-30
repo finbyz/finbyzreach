@@ -91,6 +91,13 @@ DEFAULT_PENDING_QUEUE_LIMIT = 2000
 STALE_PROCESSING_AFTER_MINUTES = 15
 DISPATCH_BATCH_FAILURE_THRESHOLD_PERCENT = 0.33
 DISPATCH_BATCH_FAILURE_THRESHOLD_COUNT = 10
+# EM-20: the reason shown when a recipient opted out of the email's mailing type or topic.
+# Rows stored before 2026-11-30 carry the old text; LEGACY_TOPIC_REASONS keeps them matchable.
+TOPIC_UNSUBSCRIBED_REASON = "Unsubscribed from mailing type"
+LEGACY_TOPIC_REASONS = ("Unsubscribed from campaign topic",)
+# EM-19: reason for people removed by hand from one sending.
+MANUAL_EXCLUSION_REASON = "Excluded manually"
+MAX_MANUAL_EXCLUSIONS = 500
 CAMPAIGN_COPY_COUNT_FIELDS = (
 	"custom_candidate_count",
 	"custom_eligible_count",
@@ -548,6 +555,50 @@ def validate_excluded_email_groups(groups_json):
 	return normalized
 
 
+def normalize_manual_exclusions(value):
+	"""EM-19: people removed by hand from one sending, as [{doctype, name, email, label}].
+
+	Matching uses the record name (for its doctype) and the email address, so a person
+	stays excluded even when the same address comes in through another record.
+	"""
+	try:
+		rows = frappe.parse_json(value) if isinstance(value, str) else value
+	except (TypeError, ValueError):
+		frappe.throw(_("Manually excluded recipients must contain valid JSON"))
+	rows = rows or []
+	if not isinstance(rows, list):
+		frappe.throw(_("Manually excluded recipients must be a list"))
+	if len(rows) > MAX_MANUAL_EXCLUSIONS:
+		frappe.throw(_("Exclude no more than {0} people by hand").format(MAX_MANUAL_EXCLUSIONS))
+	result, seen = [], set()
+	for row in rows:
+		if not isinstance(row, dict):
+			frappe.throw(_("Every manually excluded recipient needs a name or an email"))
+		doctype = str(row.get("doctype") or "").strip()
+		if doctype and doctype not in ("Lead", "Contact", "Customer"):
+			frappe.throw(_("Manually excluded recipients must be Leads, Contacts or Customers"))
+		name = str(row.get("name") or "").strip()[:140]
+		email = _normalized_email(row.get("email"))
+		if not (name and doctype) and not email:
+			frappe.throw(_("Every manually excluded recipient needs a name or an email"))
+		key = (doctype, name, email)
+		if key in seen:
+			continue
+		seen.add(key)
+		result.append({"doctype": doctype, "name": name, "email": email,
+			"label": str(row.get("label") or name or email).strip()[:200]})
+	return result
+
+
+def manual_exclusion_sets(campaign):
+	"""Return ({(doctype, name)}, {normalized email}) for a campaign or transient audience."""
+	rows = normalize_manual_exclusions(campaign.get("custom_manual_exclusions_json") or "[]")
+	return (
+		{(row["doctype"], row["name"]) for row in rows if row["doctype"] and row["name"]},
+		{row["email"] for row in rows if row["email"]},
+	)
+
+
 def _lead_names_from_filters(filters_json, require_filters=False, audience_doctype="Lead"):
 	normalized = validate_lead_filters(filters_json, require_filters=require_filters, audience_doctype=audience_doctype)
 	filters = frappe.parse_json(normalized)
@@ -763,6 +814,7 @@ def resolve_campaign_audience(campaign):
 		campaign.get("custom_exclude_email_groups_json")
 	):
 		exclude_emails.update(_email_group_addresses(group_name))
+	manual_names, manual_emails = manual_exclusion_sets(campaign)
 
 	if not include_leads:
 		return []
@@ -823,6 +875,8 @@ def resolve_campaign_audience(campaign):
 			reason = "Lead unavailable"
 		elif lead_name in exclude_leads:
 			reason = "Excluded by exclusion filters or segments"
+		elif (audience_doctype, lead_name) in manual_names or (normalized and normalized in manual_emails):
+			reason = MANUAL_EXCLUSION_REASON
 		elif cint(lead.disabled):
 			reason = "Lead disabled"
 		elif policy.name != "Transactional" and (cint(lead.unsubscribed)):
@@ -842,7 +896,7 @@ def resolve_campaign_audience(campaign):
 		elif policy.name != "Transactional" and ((lead_name, normalized) in reference_unsubscribed):
 			reason = "Unsubscribed from Lead emails"
 		elif policy.name != "Transactional" and (lead_name in topic_unsubscribed or normalized in topic_unsubscribed_emails):
-			reason = "Unsubscribed from campaign topic"
+			reason = TOPIC_UNSUBSCRIBED_REASON
 		elif policy_reason:
 			reason = policy_reason
 		elif normalized in seen_emails:
@@ -1444,10 +1498,10 @@ def _current_recipient_exclusion(recipient, campaign):
 	if policy.name != "Transactional" and campaign.get("custom_content_topic"):
 		topic = campaign.custom_content_topic
 		if frappe.db.get_value("Email Subscription Preference", {"email": _normalized_email(recipient.custom_recipient_email), "subscription_topic": topic}, "status") == "Unsubscribed":
-			return _("Unsubscribed from campaign topic")
+			return _("Unsubscribed from mailing type")
 		if recipient.email_campaign_for == "Lead" and frappe.db.exists("Unsubscribe Topic Multi Select", {
 			"parenttype": "Lead", "parentfield": "custom_unsubscribe_topics", "parent": recipient.recipient, "subscription_topic": topic}):
-			return _("Unsubscribed from campaign topic")
+			return _("Unsubscribed from mailing type")
 	if policy.name != "Transactional" and cint(recipient.custom_unsubscribed):
 		return _("Recipient unsubscribed")
 

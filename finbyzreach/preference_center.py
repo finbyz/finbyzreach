@@ -12,9 +12,12 @@ import re
 
 import frappe
 from frappe import _
-from frappe.utils import cint, now_datetime
+from frappe.utils import cint, get_url, now_datetime
+
+from finbyzreach.subscription_preferences import DOI_COPY, clean_language, default_language, language_labels, languages
 
 SETTINGS = "Subscription Center Settings"
+# Built-in languages with default texts. The languages a site uses come from languages().
 LANGUAGES = ("de", "fr", "it", "en")
 SECTIONS = ("intro", "types", "topics", "buttons", "foot")
 FONTS = {
@@ -26,13 +29,18 @@ FONTS = {
 WIDTHS = (480, 560, 640, 720)
 TAGS = ("H1", "H2", "H3", "P")
 ALIGN = ("left", "center", "right")
-NAMED_COLOURS = ("primary", "text", "muted", "white")
+# "auto" = white or dark text, whichever reads better on the button colour.
+NAMED_COLOURS = ("primary", "text", "muted", "white", "auto")
+INK = "#1f2933"
+# Texts that sit on a button: their style also carries the button background ("bg", empty = theme Button).
+BUTTON_KEYS = ("save", "register", "button")
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 MAX_CUSTOM_BLOCKS = 10
 
 # Editable in place on the page. Message texts (saving, error, ...) are edited in a list.
 PAGE_TEXTS = ("h", "s", "mailing", "top", "save", "all", "foot")
-MESSAGE_TEXTS = ("language", "current", "waiting", "pending", "saving", "error", "subscribed", "invalid")
+MESSAGE_TEXTS = ("language", "current", "waiting", "pending", "saving", "error", "subscribed", "invalid",
+	"unsub_h", "unsub_confirm", "unsub_button", "unsub_done", "unsub_done_topic")
 
 DEFAULT_TEXTS = {
 	"de": {"h": "E-Mail-Abonnements aktualisieren", "s": "Wählen Sie die Mitteilungen aus, die Sie von Megasol erhalten möchten.",
@@ -40,24 +48,32 @@ DEFAULT_TEXTS = {
 		"foot": "Megasol Energie AG", "language": "Sprache", "current": "Aktuelles Thema", "waiting": "Bestätigung ausstehend",
 		"pending": "Neue Abonnements müssen per E-Mail bestätigt werden.", "saving": "Speichern...",
 		"error": "Die Einstellungen konnten nicht gespeichert werden.", "subscribed": "Ihre Abonnements wurden aktualisiert.",
+		"unsub_h": "Abmelden", "unsub_confirm": "Bitte bestätigen Sie, dass Sie sich abmelden möchten.", "unsub_button": "Abmelden",
+		"unsub_done": "Sie wurden abgemeldet. Ihre E-Mail-Einstellungen wurden aktualisiert.", "unsub_done_topic": "Sie wurden von «{topic}» abgemeldet.",
 		"invalid": "Dieser Link ist ungültig. Bitte verwenden Sie den Link in Ihrer E-Mail."},
 	"fr": {"h": "Mettre à jour vos abonnements", "s": "Choisissez les e-mails que vous souhaitez recevoir de Megasol.",
 		"mailing": "Types d'e-mails", "top": "Thèmes", "save": "Enregistrer", "all": "Se désabonner de tous les e-mails marketing",
 		"foot": "Megasol Energie SA", "language": "Langue", "current": "Thème actuel", "waiting": "Confirmation en attente",
 		"pending": "Confirmez les nouveaux abonnements par e-mail.", "saving": "Enregistrement...",
 		"error": "Vos préférences n'ont pas pu être enregistrées.", "subscribed": "Vos abonnements ont été mis à jour.",
+		"unsub_h": "Se désabonner", "unsub_confirm": "Veuillez confirmer que vous souhaitez vous désabonner.", "unsub_button": "Se désabonner",
+		"unsub_done": "Vous êtes désabonné(e). Vos préférences e-mail ont été mises à jour.", "unsub_done_topic": "Vous êtes désabonné(e) de « {topic} ».",
 		"invalid": "Ce lien n'est pas valide. Veuillez utiliser le lien de votre e-mail."},
 	"it": {"h": "Aggiorna i tuoi abbonamenti email", "s": "Scegli quali email desideri ricevere da Megasol.",
 		"mailing": "Tipi di email", "top": "Temi", "save": "Salva", "all": "Annulla l'iscrizione a tutte le email di marketing",
 		"foot": "Megasol Energie SA", "language": "Lingua", "current": "Tema attuale", "waiting": "Conferma in attesa",
 		"pending": "Conferma i nuovi abbonamenti tramite email.", "saving": "Salvataggio...",
 		"error": "Impossibile salvare le preferenze.", "subscribed": "I tuoi abbonamenti sono stati aggiornati.",
+		"unsub_h": "Annulla l'iscrizione", "unsub_confirm": "Conferma di voler annullare l'iscrizione.", "unsub_button": "Annulla l'iscrizione",
+		"unsub_done": "La tua iscrizione è stata annullata. Le tue preferenze email sono state aggiornate.", "unsub_done_topic": "La tua iscrizione a «{topic}» è stata annullata.",
 		"invalid": "Questo link non è valido. Usa il link contenuto nella tua email."},
 	"en": {"h": "Update your email subscriptions", "s": "Choose the emails you would like to receive from Megasol.",
 		"mailing": "Email types", "top": "Topics", "save": "Save preferences", "all": "Unsubscribe from all marketing emails",
 		"foot": "Megasol Energie AG", "language": "Language", "current": "Current topic", "waiting": "Confirmation pending",
 		"pending": "Please confirm new subscriptions using the email we send you.", "saving": "Saving...",
 		"error": "Your preferences could not be saved.", "subscribed": "Your subscriptions have been updated.",
+		"unsub_h": "Unsubscribe", "unsub_confirm": "Confirm that you want to unsubscribe.", "unsub_button": "Unsubscribe",
+		"unsub_done": "You have been unsubscribed. Your email preferences have been updated.", "unsub_done_topic": "You have been unsubscribed from {topic}.",
 		"invalid": "This preference link is invalid. Please use the link in your email."},
 }
 DEFAULT_STYLES = {
@@ -65,7 +81,7 @@ DEFAULT_STYLES = {
 	"s": {"tag": "P", "size": 14, "color": "muted", "bold": False, "align": "left"},
 	"mailing": {"tag": "H3", "size": 13, "color": "text", "bold": True, "align": "left"},
 	"top": {"tag": "H3", "size": 13, "color": "text", "bold": True, "align": "left"},
-	"save": {"tag": "P", "size": 14, "color": "white", "bold": True, "align": "left"},
+	"save": {"tag": "P", "size": 14, "color": "auto", "bold": True, "align": "left", "bg": ""},
 	"all": {"tag": "P", "size": 13, "color": "primary", "bold": False, "align": "left"},
 	"foot": {"tag": "P", "size": 12, "color": "muted", "bold": False, "align": "left"},
 }
@@ -113,8 +129,14 @@ CONFIRM_TEXTS = {
 	"en": {"h": "Confirm your subscription", "s": "Please confirm that you want to receive these emails.", "button": "Confirm subscription",
 		"foot": "Megasol Energie AG", "done": "Thank you. Your subscription is confirmed.", "invalid": "This confirmation link is invalid or has expired."},
 }
-BUTTON_STYLE = {"tag": "P", "size": 14, "color": "white", "bold": True, "align": "left"}
+BUTTON_STYLE = {"tag": "P", "size": 14, "color": "auto", "bold": True, "align": "left", "bg": ""}
 SMALL_STYLE = {"tag": "P", "size": 12, "color": "muted", "bold": False, "align": "left"}
+BODY_STYLE = {"tag": "P", "size": 14, "color": "text", "bold": False, "align": "left"}
+
+# Double opt-in confirmation email: a system email, but its texts are edited like the pages.
+# "{topic}" in the text is replaced by the mailing type's label in the email's language.
+EMAIL_TEXTS = {lang: {"subject": copy_["subject"], "body": copy_["body"].replace("{0}", "{topic}"),
+	"button": copy_["button"], "foot": copy_["ignore"]} for lang, copy_ in DOI_COPY.items()}
 
 # One spec per editable page. The preference center keeps its keys at the top level
 # of the design (backwards compatible); the other pages live under their own key.
@@ -130,13 +152,22 @@ PAGES = {
 	"confirm": {"sections": ("intro", "button", "foot"), "page_texts": ("h", "s", "button", "foot"),
 		"message_texts": ("done", "invalid"), "texts": CONFIRM_TEXTS, "required": ("button",),
 		"styles": {"h": DEFAULT_STYLES["h"], "s": DEFAULT_STYLES["s"], "button": BUTTON_STYLE, "foot": SMALL_STYLE}},
+	"email": {"sections": ("body", "button", "foot"), "page_texts": ("subject", "body", "button", "foot"),
+		"message_texts": (), "texts": EMAIL_TEXTS, "required": ("body", "button"),
+		"styles": {"subject": BODY_STYLE, "body": BODY_STYLE, "button": BUTTON_STYLE, "foot": SMALL_STYLE}},
 }
+SUB_PAGES = ("subscribe", "confirm", "email")
+
+
+def _language_texts(texts, lang):
+	"""Default texts of one language; a language added by marketing starts from English."""
+	return copy.deepcopy(texts.get(lang) or texts["en"])
 
 
 def _default_page(page):
 	spec = PAGES[page]
 	return {"order": list(spec["sections"]), "hidden": [], "custom": [],
-		"texts": copy.deepcopy(spec["texts"]), "styles": copy.deepcopy(spec["styles"])}
+		"texts": {lang: _language_texts(spec["texts"], lang) for lang in languages()}, "styles": copy.deepcopy(spec["styles"])}
 
 
 def default_config():
@@ -147,10 +178,9 @@ def default_config():
 		"order": list(SECTIONS),
 		"hidden": [],
 		"custom": [],  # ids of extra text blocks, e.g. ["c1"]
-		"texts": copy.deepcopy(DEFAULT_TEXTS),
+		"texts": {lang: _language_texts(DEFAULT_TEXTS, lang) for lang in languages()},
 		"styles": copy.deepcopy(DEFAULT_STYLES),
-		"subscribe": _default_page("subscribe"),
-		"confirm": _default_page("confirm"),
+		**{page: _default_page(page) for page in SUB_PAGES},
 	}
 
 
@@ -165,7 +195,7 @@ def _legacy_texts():
 	except Exception:
 		return result
 	for row in rows if isinstance(rows, list) else []:
-		if row.language in LANGUAGES:
+		if row.language in languages():
 			result[row.language] = {mapping[key]: row[key] for key in mapping if row.get(key)}
 	return result
 
@@ -187,7 +217,7 @@ def _clean_page(base, raw, spec):
 		and key not in spec.get("required", ())]
 	text_keys = page_texts + message_texts + tuple(base["custom"])
 	texts = raw.get("texts") if isinstance(raw.get("texts"), dict) else {}
-	for lang in LANGUAGES:
+	for lang in languages():
 		given = texts.get(lang) if isinstance(texts.get(lang), dict) else {}
 		for key in text_keys:
 			if key in given:
@@ -209,6 +239,9 @@ def _clean_page(base, raw, spec):
 			style["bold"] = bool(given["bold"])
 		if given.get("align") in ALIGN:
 			style["align"] = given["align"]
+		if key in BUTTON_KEYS:
+			bg = given.get("bg")
+			style["bg"] = bg if isinstance(bg, str) and HEX.match(bg) else ""
 		base["styles"][key] = style
 	return base
 
@@ -234,7 +267,7 @@ def clean_config(value):
 	base["show_descriptions"] = 1 if raw.get("show_descriptions", 1) else 0
 	base["show_topics"] = 1 if raw.get("show_topics", 1) else 0
 	_clean_page(base, raw, PAGES["manage"])
-	for page in ("subscribe", "confirm"):
+	for page in SUB_PAGES:
 		_clean_page(base[page], raw.get(page) if isinstance(raw.get(page), dict) else {}, PAGES[page])
 	return base
 
@@ -278,7 +311,8 @@ def get_editor_state():
 		"config": draft_config(),
 		"unpublished_changes": bool(draft) and clean_config(draft) != (clean_config(published) if published else published_config()),
 		"published_on": frappe.db.get_single_value(SETTINGS, "published_on"),
-		"fonts": list(FONTS), "widths": list(WIDTHS), "presets": PRESETS, "languages": list(LANGUAGES),
+		"fonts": list(FONTS), "widths": list(WIDTHS), "presets": PRESETS, "languages": list(languages()),
+		"language_labels": language_labels(), "button_keys": list(BUTTON_KEYS),
 		"sections": list(SECTIONS), "page_texts": list(PAGE_TEXTS), "message_texts": list(MESSAGE_TEXTS),
 		"pages": {name: {"sections": list(spec["sections"]), "page_texts": list(spec["page_texts"]),
 			"message_texts": list(spec["message_texts"]), "required": list(spec.get("required", ()))} for name, spec in PAGES.items()},
@@ -336,7 +370,9 @@ def discard_draft():
 	return published_config()
 
 
-def resolve_colour(colour, theme):
+def resolve_colour(colour, theme, background=None):
+	if colour == "auto":
+		return readable_text_colour(background or theme["button"])
 	return {"primary": theme["primary"], "text": theme["text"], "muted": "#5d6875", "white": "#ffffff"}.get(colour, colour)
 
 
@@ -352,41 +388,85 @@ def _luminance(hex_colour):
 	return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
 
 
-def readable_button_colour(theme):
-	"""Button text is always white, so a light button colour hides the button (WCAG 3:1).
+def readable_text_colour(background):
+	"""White or dark text, whichever has more contrast on the background.
 
-	The confirm page has only this button, so fall back to the primary colour, then navy.
+	The chosen button colour is never replaced: a light button gets dark text instead.
 	"""
-	for colour in (theme.get("button"), theme.get("primary"), "#0f2f4f"):
-		luminance = _luminance(colour)
-		if luminance is not None and 1.05 / (luminance + 0.05) >= 3:
-			return colour
-	return "#0f2f4f"
+	luminance = _luminance(background)
+	if luminance is None:
+		return "#ffffff"
+	on_white = 1.05 / (luminance + 0.05)
+	on_ink = (luminance + 0.05) / (_luminance(INK) + 0.05)
+	return "#ffffff" if on_white >= on_ink else INK
 
 
 def page_context(config, language, page="manage"):
 	"""Values the template needs, with every style already resolved to CSS."""
-	language = language if language in LANGUAGES else "de"
+	language = clean_language(language, default_language())
 	shared = config
 	config = config if page == "manage" else {**config[page], "show_descriptions": shared["show_descriptions"], "show_topics": shared["show_topics"]}
 	theme = dict(shared["theme"])
 	theme["font_css"] = FONTS[theme["font"]]
-	theme["button"] = readable_button_colour(theme)
-	css = {}
+	theme["button_text"] = readable_text_colour(theme["button"])
+	css, button_css = {}, {}
 	for key, style in config["styles"].items():
+		background = (style.get("bg") or theme["button"]) if key in BUTTON_KEYS else None
 		css[key] = "font-size:{}px;font-weight:{};color:{};text-align:{}".format(
-			style["size"], 700 if style["bold"] else 400, resolve_colour(style["color"], theme), style["align"])
+			style["size"], 700 if style["bold"] else 400, resolve_colour(style["color"], theme, background), style["align"])
+		if background:
+			button_css[key] = f"background:{background}"
+	texts = config["texts"].get(language) or _language_texts(PAGES[page]["texts"], language)
 	return {
-		"pc": config, "pc_theme": theme, "pc_css": css, "text": config["texts"][language],
+		"pc": config, "pc_theme": theme, "pc_css": css, "pc_button_css": button_css, "text": texts,
 		"tags": {key: style["tag"].lower() if style["tag"] != "P" else "p" for key, style in config["styles"].items()},
 		"sections": [key for key in config["order"] if key not in config["hidden"]],
+		"language_labels": language_labels(),
 	}
 
 
 def copy_for(language):
 	"""Messages for the public pages (subscribe, confirm) from the published design."""
-	language = language if language in LANGUAGES else "de"
-	return published_config()["texts"][language]
+	language = clean_language(language, default_language())
+	texts = published_config()["texts"]
+	return texts.get(language) or _language_texts(DEFAULT_TEXTS, language)
+
+
+def doi_email(language, label, url, config=None, preview=False):
+	"""Subject and HTML body of the double opt-in email from the "Confirmation email" design.
+
+	In the editor preview the texts keep "{topic}" and carry data-pc-text, so they can be edited in place.
+	"""
+	from html import escape
+
+	ctx = page_context(config or published_config(), language, "email")
+	text, css, theme = ctx["text"], ctx["pc_css"], ctx["pc_theme"]
+
+	def fill(key):
+		value = escape(text.get(key) or "")
+		return value if preview else value.replace("{topic}", escape(label or ""))
+
+	def editable(key):
+		return f' class="pc-text" data-pc-text="{key}"' if preview else ""
+
+	parts = []
+	if theme.get("logo"):
+		parts.append(f'<p style="margin:0 0 18px"><img src="{escape(get_url(theme["logo"]), quote=True)}" alt="Megasol" '
+			'style="max-height:40px;max-width:200px"></p>')
+	for section in ctx["sections"]:
+		if section == "button":
+			align = ctx["pc"]["styles"]["button"]["align"]
+			parts.append(f'<p style="margin:6px 0 18px;text-align:{align}"><a href="{escape(url or "#", quote=True)}"{editable("button")} '
+				f'style="display:inline-block;padding:10px 18px;{ctx["pc_button_css"].get("button", "")};border-radius:{theme["radius"]}px;'
+				f'text-decoration:none;{css.get("button", "")}">{fill("button")}</a></p>')
+		elif section in ("body", "foot") or section in ctx["pc"]["custom"]:
+			parts.append(f'<p{editable(section)} style="margin:0 0 14px;line-height:1.45;{css.get(section, "")}">{fill(section)}</p>')
+	html = (f'<div style="max-width:{theme["width"]}px;font-family:{escape(theme["font_css"], quote=True)};color:{theme["text"]}">'
+		+ "".join(parts) + "</div>")
+	subject = text.get("subject") or EMAIL_TEXTS["en"]["subject"]
+	if not preview:
+		subject = subject.replace("{topic}", label or "")
+	return subject, html
 
 
 def require_preview():
@@ -400,3 +480,6 @@ def apply_design(context, page, language, preview=False):
 		require_preview()
 	context.update(page_context(draft_config() if preview else published_config(), language, page))
 	context.preview = preview
+	# The consent pages stand alone: no website navigation, footer or "Powered by" (set per page).
+	context.no_breadcrumbs = 1
+	context.show_sidebar = False

@@ -46,6 +46,7 @@ def resolve_customer_audience(campaign):
 	exclude_emails = set()
 	for group in email_marketing.validate_excluded_email_groups(campaign.get("custom_exclude_email_groups_json")):
 		exclude_emails.update(email_marketing._email_group_addresses(group))
+	manual_names, manual_emails = email_marketing.manual_exclusion_sets(campaign)
 	if not include:
 		return []
 	customers = {}
@@ -126,6 +127,9 @@ def resolve_customer_audience(campaign):
 			policy_reason = consent_exclusion(normalized, campaign.get("custom_subscription_topic"), policy=policy, status=preference_statuses.get(campaign.get("custom_subscription_topic")), status_loaded=True, suppressions=blocks) if campaign.get("custom_subscription_topic") else None
 			if customer_name in exclude:
 				reason = "Excluded by exclusion filters or segments"
+			elif (("Customer", customer_name) in manual_names or ("Contact", contact_name) in manual_names
+				or (normalized and normalized in manual_emails)):
+				reason = email_marketing.MANUAL_EXCLUSION_REASON
 			elif cint(customer.disabled):
 				reason = "Customer disabled"
 			elif policy.name != "Transactional" and (cint(contact.unsubscribed)):
@@ -142,7 +146,7 @@ def resolve_customer_audience(campaign):
 				reason = "Unsubscribed from Customer or Contact emails"
 			elif policy.name != "Transactional" and preference_statuses.get(campaign.get("custom_content_topic")) == "Unsubscribed":
 				unconfirmed_topic = campaign.custom_content_topic
-				reason = "Unsubscribed from campaign topic"
+				reason = email_marketing.TOPIC_UNSUBSCRIBED_REASON
 			elif policy_reason:
 				unconfirmed_topic = campaign.custom_subscription_topic
 				reason = policy_reason

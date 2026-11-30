@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import timedelta
 
@@ -14,7 +15,68 @@ from frappe.utils import get_datetime, get_url, now_datetime, validate_email_add
 from frappe.utils.verified_command import _sign_message, get_signed_params
 
 PREFERENCE_DOCTYPE = "Email Subscription Preference"
-LANGUAGES = ("de", "en", "fr", "it")
+SETTINGS = "Subscription Center Settings"
+LANGUAGE_DOCTYPE = "Subscription Center Language"
+# Built-in languages, used until marketing configures its own list in Subscription Center Settings.
+DEFAULT_LANGUAGES = (("de", "Deutsch"), ("fr", "Français"), ("it", "Italiano"), ("en", "English"))
+LANGUAGES = tuple(code for code, _label in DEFAULT_LANGUAGES)
+FALLBACK_LANGUAGE = "de"
+LANGUAGE_CODE = re.compile(r"^[a-z]{2,3}(-[a-z]{2,4})?$")
+LANGUAGE_CACHE = "finbyzreach:subscription_languages"
+
+
+def _load_language_options():
+	rows = frappe.get_all(LANGUAGE_DOCTYPE, filters={"parent": SETTINGS, "parenttype": SETTINGS},
+		fields=["code", "label"], order_by="idx asc", limit_page_length=0)
+	options = []
+	for row in rows if isinstance(rows, list) else []:
+		code = str((row.get("code") if isinstance(row, dict) else "") or "").strip().lower()
+		if LANGUAGE_CODE.match(code) and code not in dict(options):
+			options.append((code, str(row.get("label") or code.upper()).strip()[:60]))
+	return options
+
+
+def language_options():
+	"""[(code, label)] configured in Subscription Center Settings, else the built-in four."""
+	options = frappe.cache.get_value(LANGUAGE_CACHE)
+	if not options:
+		try:
+			options = _load_language_options()
+		except Exception:
+			# Before the migration that adds the language table: use the built-in list, do not cache it.
+			return list(DEFAULT_LANGUAGES)
+		options = options or list(DEFAULT_LANGUAGES)
+		frappe.cache.set_value(LANGUAGE_CACHE, options)
+	return [tuple(row) for row in options]
+
+
+def clear_language_cache():
+	frappe.cache.delete_value(LANGUAGE_CACHE)
+
+
+def languages():
+	return tuple(code for code, _label in language_options())
+
+
+def language_labels():
+	return dict(language_options())
+
+
+def default_language():
+	"""German is the fallback; a site without German falls back to its first language."""
+	codes = languages()
+	return FALLBACK_LANGUAGE if FALLBACK_LANGUAGE in codes else codes[0]
+
+
+def clean_language(value, fallback=None):
+	"""A configured language code for value ("DE", "de-CH" -> "de"), else fallback."""
+	text = str(value or "").strip().lower().replace("_", "-")
+	codes = languages()
+	if text in codes:
+		return text
+	if text[:2] in codes:
+		return text[:2]
+	return fallback
 
 
 def normalize_email(email):
@@ -58,7 +120,7 @@ def is_subscribed(email, topic):
 def _save(email, topic, status, source, *, token_hash=None, expires=None, language=None):
 	email = normalize_email(email)
 	source = str(source or "")[:140]
-	option = _topic(topic, active=status != "Unsubscribed")
+	option = _topic(topic, active=status not in ("Unsubscribed", "Expired"))
 	name = preference_name(email, topic)
 	doc = frappe.get_doc(PREFERENCE_DOCTYPE, name, for_update=True) if frappe.db.exists(PREFERENCE_DOCTYPE, name) else frappe.new_doc(PREFERENCE_DOCTYPE)
 	is_new = doc.is_new()
@@ -69,12 +131,16 @@ def _save(email, topic, status, source, *, token_hash=None, expires=None, langua
 	if status == "Pending" or (status == "Subscribed" and (is_new or doc.status != "Pending")):
 		doc.consent_version = str(option.get("modified") or "")
 		doc.consent_text = option.get("description") or ""
-		if language in LANGUAGES:
+		if language in languages():
 			translated = frappe.db.get_value("Subscription Topic Translation", {"parent": topic, "language": language}, ["label", "description"], as_dict=True)
 			if translated:
 				doc.consent_text = "\n".join(value for value in [translated.label, translated.description] if value)
 	doc.status = status
-	doc.consent_source = source
+	if status != "Expired":
+		# Keep where the request came from: a resend of a public sign-up still creates the Lead on confirm.
+		doc.consent_source = source
+	if language in languages() and doc.meta.has_field("language"):
+		doc.language = language
 	now = now_datetime()
 	if status == "Pending":
 		doc.requested_on = now
@@ -84,12 +150,13 @@ def _save(email, topic, status, source, *, token_hash=None, expires=None, langua
 		doc.confirmed_on = now
 		doc.confirmation_hash = None
 		doc.confirmation_expires_on = None
+	elif status == "Expired":
+		# The link can no longer be used; confirmation_expires_on stays to show when it ran out.
+		doc.confirmation_hash = None
 	else:
 		doc.unsubscribed_on = now
 		doc.confirmation_hash = None
 		doc.confirmation_expires_on = None
-	doc.status = status
-	doc.consent_source = source
 	doc.save(ignore_permissions=True)
 	frappe.get_doc({
 		"doctype": "Email Subscription Event",
@@ -122,17 +189,14 @@ def topic_label(topic, language):
 
 
 def doi_message(topic, url, language):
-	"""Double opt-in email in the subscriber's language (falls back to German)."""
-	from html import escape
-	language = language if language in LANGUAGES else "de"
-	text = DOI_COPY[language]
-	label = escape(topic_label(topic, language))
-	return text["subject"], (
-		f'<p>{text["body"].format(label)}</p>'
-		f'<p><a href="{escape(url, quote=True)}" style="display:inline-block;padding:10px 18px;background:#0f2f4f;color:#ffffff;'
-		f'text-decoration:none;border-radius:6px">{escape(text["button"])}</a></p>'
-		f'<p style="color:#5d6875;font-size:12px">{escape(text["ignore"])}</p>'
-	)
+	"""Double opt-in email in the subscriber's language (falls back to German).
+
+	Subject, text, button and footer come from the published "Confirmation email" design,
+	which marketing edits per language in Subscriptions & consent.
+	"""
+	from finbyzreach.preference_center import doi_email
+	language = clean_language(language, default_language())
+	return doi_email(language, topic_label(topic, language), url)
 
 
 NAME_CACHE = "finbyzreach:pending_subscriber_name:"
@@ -151,9 +215,9 @@ def unsubscribe(email, topic, source="Email unsubscribe link"):
 	return _save(email, topic, "Unsubscribed", source)
 
 
-def request_subscription(email, topic, source="Preference center", language=None, *, confirmation_batch=None, subscriber_names=None):
+def request_subscription(email, topic, source="Preference center", language=None, *, confirmation_batch=None, subscriber_names=None, force=False):
 	email = normalize_email(email)
-	if language is not None and language not in LANGUAGES:
+	if language is not None and language not in languages():
 		frappe.throw(_("Unsupported subscription language"))
 	consent_metadata = {"language": language} if language else {}
 	option = _topic(topic)
@@ -161,17 +225,18 @@ def request_subscription(email, topic, source="Preference center", language=None
 		frappe.throw(_("System email types are not subscription preferences"))
 	if is_subscribed(email, topic):
 		return "Subscribed"
-	# A guest on /subscribe can type any address, so a public sign-up always needs the
-	# double opt-in. The Lead is created only in confirm(), after the person consents.
-	needs_confirmation = source == "Public registration" or (
-		option.category != "Topic" and frappe.utils.cint(option.double_opt_in)
+	# Topics are preferences only: they never block an email, so they never need a confirmation.
+	# A guest on /subscribe can type any address, so a public sign-up to a mailing type always
+	# needs the double opt-in. The Lead is created only in confirm(), after the person consents.
+	needs_confirmation = option.category != "Topic" and (
+		source == "Public registration" or frappe.utils.cint(option.double_opt_in)
 	)
 	if not needs_confirmation:
 		_save(email, topic, "Subscribed", source, **consent_metadata)
 		return "Subscribed"
 
 	existing = frappe.db.get_value(PREFERENCE_DOCTYPE, preference_name(email, topic), ["status", "requested_on"], as_dict=True)
-	if existing and existing.status == "Pending" and existing.requested_on and now_datetime() - get_datetime(existing.requested_on) < timedelta(minutes=10):
+	if not force and existing and existing.status == "Pending" and existing.requested_on and now_datetime() - get_datetime(existing.requested_on) < timedelta(minutes=10):
 		return "Pending"
 	from finbyzreach.consent import suppressed_addresses, policy_ready
 	if suppressed_addresses([email]):
@@ -185,13 +250,21 @@ def request_subscription(email, topic, source="Preference center", language=None
 	)
 	if subscriber_names:
 		remember_name(doc.name + ":" + hashlib.sha256(token.encode()).hexdigest(), **subscriber_names)
-	url = get_url(f"/confirm_subscription?preference={doc.name}&token={token}&lang={language if language in LANGUAGES else 'de'}")
+	url = get_url(f"/confirm_subscription?preference={doc.name}&token={token}&lang={clean_language(language, default_language())}")
 	subject, message = doi_message(topic, url, language)
 	if confirmation_batch is not None:
 		confirmation_batch.append((subject, message))
 		return "Pending"
 	_queue_confirmation(email, subject, message)
 	return "Pending"
+
+
+def confirmation_document(message):
+	"""A complete HTML email, sent as raw HTML so Frappe adds no "Sent via ERPNext" footer."""
+	# Raw HTML passes through Jinja; the texts are escaped already, so braces only need neutralising.
+	body = str(message or "").replace("{", "&#123;").replace("}", "&#125;")
+	return ('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+		'</head><body style="margin:0;padding:24px 16px;background:#ffffff">' + body + "</body></html>")
 
 
 def _queue_confirmation(email, subject, message):
@@ -206,7 +279,8 @@ def _queue_confirmation(email, subject, message):
 		delayed=True,
 		recipients=[email],
 		subject=subject,
-		message=message,
+		message=confirmation_document(message),
+		raw_html=True,
 	)
 	if queue and isinstance(getattr(queue, "name", None), str):
 		frappe.enqueue_doc("Email Queue", queue.name, "send", queue="short", enqueue_after_commit=True)
@@ -307,17 +381,32 @@ def email_language(campaign_name):
 	"""Language of the email that was sent, taken from its template (CS-05)."""
 	template = frappe.db.get_value("Campaign", campaign_name, "custom_email_template") if campaign_name else None
 	if template and frappe.db.has_column("Email Template", "custom_language"):
-		language = str(frappe.db.get_value("Email Template", template, "custom_language") or "").lower()[:2]
-		if language in LANGUAGES:
-			return language
+		return clean_language(frappe.db.get_value("Email Template", template, "custom_language"))
+	return None
+
+
+def recipient_language(recipient):
+	"""The person's own language for a campaign row: the Contact first, then the Lead / Customer."""
+	doctype = recipient.get("email_campaign_for") or "Lead"
+	records = []
+	if recipient.get("custom_contact"):
+		records.append(("Contact", recipient.get("custom_contact")))
+	if doctype in ("Lead", "Contact", "Customer") and recipient.get("recipient"):
+		records.append((doctype, recipient.get("recipient")))
+	for record_doctype, name in records:
+		fields = [field for field in ("custom_preferred_language", "language") if frappe.db.has_column(record_doctype, field)]
+		values = frappe.db.get_value(record_doctype, name, fields, as_dict=True) if fields else None
+		for field in fields:
+			language = clean_language((values or {}).get(field))
+			if language:
+				return language
 	return None
 
 
 def recipient_urls(recipient):
+	"""Links in a campaign email use the email's language, else the recipient's, else German."""
 	params = {"campaign_recipient": recipient.name, "email": normalize_email(recipient.custom_normalized_email or recipient.custom_recipient_email)}
-	language = email_language(recipient.get("campaign_name"))
-	if language:
-		params["lang"] = language
+	params["lang"] = email_language(recipient.get("campaign_name")) or recipient_language(recipient) or default_language()
 	signed = get_signed_params(params)
 	return {
 		"unsubscribe_url": get_url(f"/api/method/finbyzreach.email_marketing.unsubscribe_marketing?{signed}"),
@@ -326,7 +415,7 @@ def recipient_urls(recipient):
 
 
 def topic_rows(email, language="en"):
-	language = language if language in LANGUAGES else "en"
+	language = clean_language(language, default_language())
 	state = statuses(email) if email else {}
 	rows = []
 	doi_field = ["double_opt_in"] if frappe.db.has_column("Subscription Topic", "double_opt_in") else []
@@ -381,8 +470,7 @@ def get_person_preferences(doctype, name, email=None):
 
 def record_language(doc):
 	"""The person's language for consent emails: preferred, then record language, fallback German."""
-	value = str(doc.get("custom_preferred_language") or doc.get("language") or "").strip().lower()[:2]
-	return value if value in LANGUAGES else "de"
+	return clean_language(doc.get("custom_preferred_language") or doc.get("language"), default_language())
 
 
 @frappe.whitelist(methods=["POST"])
@@ -398,14 +486,14 @@ def set_person_preference(doctype, name, topic, subscribed, email=None, language
 		frappe.throw(_("This record has no email address"))
 	if frappe.utils.cint(subscribed):
 		# The confirmation email goes out in the language chosen in Desk, else the person's own.
-		language = str(language or "").strip().lower() or person.get("language") or "de"
+		language = clean_language(language) or person.get("language") or default_language()
 		return request_subscription(person["email"], topic, "Desk: " + doctype + " " + name, language=language)
 	unsubscribe(person["email"], topic, "Desk: " + doctype + " " + name)
 	return "Unsubscribed"
 
 
 def address_urls(email, email_type, language="de"):
-	params = {"consent_email": normalize_email(email), "email_type": email_type, "lang": language if language in LANGUAGES else "de"}
+	params = {"consent_email": normalize_email(email), "email_type": email_type, "lang": clean_language(language, default_language())}
 	signed = get_signed_params(params)
 	return {
 		"unsubscribe_url": get_url(f"/api/method/finbyzreach.subscription_preferences.unsubscribe_address?{signed}"),
@@ -428,17 +516,30 @@ def signed_address(signed_query_string):
 	return normalize_email(values["consent_email"][0]), values["email_type"][0], values
 
 
-def confirm_unsubscribe_page():
-	"""A scanner opening GET cannot change preferences; a person submits POST."""
-	from html import escape
+UNSUBSCRIBE_PAGE = "unsubscribe_status"
+
+
+def _unsubscribe_language(language=None):
+	return clean_language(language or frappe.form_dict.get("lang"), default_language())
+
+
+def confirm_unsubscribe_page(language=None):
+	"""A scanner opening GET cannot change preferences; a person submits POST.
+
+	Shown in the email's language (lang in the signed link) with the preference center design.
+	"""
 	from frappe.sessions import get_csrf_token
-	csrf = escape(get_csrf_token(), quote=True)
-	message = (
-		'<form method="post"><input type="hidden" name="csrf_token" value="' + csrf + '">'
-		'<p>' + escape(_("Confirm that you want to unsubscribe.")) + '</p>'
-		'<button type="submit">' + escape(_("Unsubscribe")) + '</button></form>'
-	)
-	frappe.respond_as_web_page(_("Unsubscribe"), message, indicator_color="blue")
+	language = _unsubscribe_language(language)
+	frappe.respond_as_web_page(_("Unsubscribe"), "", indicator_color="blue", template=UNSUBSCRIBE_PAGE,
+		context={"unsubscribe_mode": "confirm", "language": language, "csrf_token": get_csrf_token()})
+
+
+def unsubscribed_page(language=None, topic=None):
+	"""Result page after the unsubscribe, in the email's language and the preference center design."""
+	language = _unsubscribe_language(language)
+	frappe.respond_as_web_page(_("Unsubscribed"), "", indicator_color="green", template=UNSUBSCRIBE_PAGE,
+		context={"unsubscribe_mode": "done", "language": language,
+			"topic_label": topic_label(topic, language) if topic else ""})
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
@@ -451,7 +552,7 @@ def unsubscribe_address(**kwargs):
 	for topic in types:
 		if _topic(topic, active=False).category != "System":
 			unsubscribe(email, topic)
-	frappe.respond_as_web_page(_("Unsubscribed"), _("Your email preferences have been updated."), indicator_color="green")
+	unsubscribed_page(values.get("lang", [None])[0])
 	return "success"
 
 
@@ -463,5 +564,41 @@ def update_address_preferences(selected_topics, visible_topics, signed_query_str
 	visible = frappe.parse_json(visible_topics) if isinstance(visible_topics, str) else visible_topics
 	if not isinstance(selected, list) or not isinstance(visible, list):
 		frappe.throw(_("Invalid subscription selection"), frappe.ValidationError)
-	save_selection(email, selected, visible, language=values.get("lang", ["de"])[0])
+	save_selection(email, selected, visible, language=clean_language(values.get("lang", [None])[0], default_language()))
 	return "success"
+
+
+EXPIRED_SOURCE = "Confirmation link expired"
+
+
+def expire_pending_confirmations():
+	"""Daily: a pending double opt-in whose link ran out becomes Expired (never counts as subscribed)."""
+	rows = frappe.get_all(PREFERENCE_DOCTYPE, filters={"status": "Pending", "confirmation_expires_on": ["<", now_datetime()]},
+		fields=["name", "email", "subscription_topic"], limit_page_length=0)
+	for row in rows:
+		try:
+			_save(row.email, row.subscription_topic, "Expired", EXPIRED_SOURCE)
+		except Exception:
+			frappe.log_error(title="Could not expire pending subscription", message=row.name)
+	return len(rows)
+
+
+@frappe.whitelist(methods=["POST"])
+def resend_confirmation(name, language=None):
+	"""Desk: send a new confirmation email for a pending or expired double opt-in."""
+	doc = frappe.get_doc(PREFERENCE_DOCTYPE, name)
+	doc.check_permission("write")
+	if not (set(frappe.get_roles()) & {"Marketing Manager", "System Manager"}):
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	if doc.status not in ("Pending", "Expired"):
+		frappe.throw(_("Only a pending or expired confirmation can be sent again"))
+	language = clean_language(language) or clean_language(doc.get("language")) or default_language()
+	# A public sign-up keeps its source, so the Lead is still created when the person confirms.
+	source = doc.consent_source if doc.consent_source == "Public registration" else "Desk: resend confirmation"
+	return request_subscription(doc.email, doc.subscription_topic, source, language=language, force=True)
+
+
+@frappe.whitelist(methods=["GET"])
+def language_choices():
+	"""[(code, label)] of the configured languages, for Desk dialogs."""
+	return language_options()
