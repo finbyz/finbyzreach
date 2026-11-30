@@ -92,6 +92,7 @@
   {
    "fieldname": "exclude_email_groups_json",
    "fieldtype": "Code",
+   "hidden": 1,
    "label": "Exclude Email Groups",
    "options": "JSON",
    "read_only": 1
@@ -202,7 +203,7 @@
   }
  ],
  "links": [],
- "modified": "2026-08-18 09:53:15.984759",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Finbyzreach",
  "name": "Reach Segment",

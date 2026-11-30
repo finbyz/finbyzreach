@@ -1,4 +1,24 @@
 // Saved filters remain the authority for Active membership.
+// SEG-17: plain words for Frappe's "Like" / "Not Like" in segment filter rows.
+class ReachSegmentFilter extends frappe.ui.Filter {
+    set_conditions() {
+        super.set_conditions();
+        const words = {"like": __("contains"), "not like": __("does not contain")};
+        for (const condition of this.conditions) if (words[condition[0]]) condition[1] = words[condition[0]];
+    }
+}
+function reachFilterGroup(options) {
+    const group = new frappe.ui.FilterGroup(options);
+    group._push_new_filter = function(...args) {
+        const original = frappe.ui.Filter;
+        frappe.ui.Filter = ReachSegmentFilter;
+        try { return frappe.ui.FilterGroup.prototype._push_new_filter.apply(this, args); }
+        finally { frappe.ui.Filter = original; }
+    };
+    return group;
+}
+const REACH_LINK_LABELS = () => ({Customer:__("Linked company (Customer)"), Quotation:__("Linked quotations"), "Sales Order":__("Linked sales orders"),
+    Opportunity:__("Linked opportunities"), Address:__("Address (own or company)")});
 class ReachSegmentBuilder {
     constructor(frm) {
         this.frm = frm;
@@ -134,7 +154,7 @@ class ReachSegmentBuilder {
         const $group = $(`<div class="rs-rule"><div class="rs-rule-head"><select class="form-control rs-rule-match" aria-label="${__("Match conditions")}"><option value="AND">${__("All conditions")}</option><option value="OR">${__("Any condition")}</option></select><button type="button" class="btn btn-default btn-sm rs-remove-group">${__("Remove")}</button></div><div class="rs-rule-body"></div><div class="rs-group-specials"></div><div class="rs-children"></div>${excluded ? "" : `<div class="rs-special-actions"><button type="button" class="btn btn-primary btn-xs rs-group-pick">${__("Add condition")}</button><button type="button" class="btn btn-default btn-xs rs-group-segment">${__("Segment condition")}</button><button type="button" class="btn btn-default btn-xs rs-group-related">${__("Connected object")}</button><button type="button" class="btn btn-default btn-xs rs-group-activity">${__("Activity")}</button><button type="button" class="btn btn-default btn-xs rs-subgroup">${__("Add subgroup")}</button></div>`}</div>`);
         (parent ? parent.$group.find(".rs-children") : this.$root.find(excluded ? ".rs-exclude" : ".rs-include")).append($group);
         const item = {match, $group, children:[], specials:[], excluded};
-        item.filter = new frappe.ui.FilterGroup({parent: $group.find(".rs-rule-body"), doctype: this.doctype, on_change: () => this.changed()});
+        item.filter = reachFilterGroup({parent: $group.find(".rs-rule-body"), doctype: this.doctype, on_change: () => this.changed()});
         item.filter.update_filter_button = () => {};
         // "+ Add a Filter" opens the searchable field picker instead of a blank "ID" row (segment feedback b).
         item.filter.wrapper.find(".add-filter").off("click").on("click", () => this.canWrite && this.pickerDialog(item));
@@ -155,7 +175,7 @@ class ReachSegmentBuilder {
         const items = group ? group.specials : this.specials;
         items.push(condition);
         const escape = frappe.utils.escape_html;
-        const title = condition.kind === "subscription" ? `${condition.topic}: ${__(condition.status || "Subscribed")}` : condition.kind === "segment" ? `${condition.operator}: ${condition.segment}` : condition.kind === "related" ? `${condition.quantifier}: ${condition.doctype}` : condition.kind === "relative_date" ? this.relativeDateTitle(condition) : condition.kind === "multiselect" ? this.multiselectTitle(condition) : `${condition.event}: ${condition.days} ${__("days")}`;
+        const title = condition.kind === "subscription" ? `${condition.topic}: ${__(condition.status || "Subscribed")}` : condition.kind === "segment" ? `${condition.operator}: ${condition.segment}` : condition.kind === "related" ? this.relatedTitle(condition) : condition.kind === "relative_date" ? this.relativeDateTitle(condition) : condition.kind === "multiselect" ? this.multiselectTitle(condition) : this.activityTitle(condition);
         const $row = $(`<div class="rs-rule rs-special-rule"><strong>${escape(title)}</strong><button type="button" class="btn btn-default btn-sm">${__("Remove")}</button></div>`);
         (group ? group.$group.find(".rs-group-specials") : this.$root.find(".rs-specials")).append($row);
         $row.find("button").prop("disabled", !this.canWrite).on("click", () => { items.splice(items.indexOf(condition),1); $row.remove(); this.changed(); });
@@ -168,12 +188,49 @@ class ReachSegmentBuilder {
         ], values => this.addSpecial({kind:"segment",...values},group));
     }
     activityDialog(group=null, event="Opened") {
+        // EM-36: "opened e-mail X in the last 30 days", for campaign and workflow e-mails.
+        const emailEvents = ["Opened","Clicked","Replied","Sent","Unsubscribed","Bounced","Soft-Bounced"];
+        const isEmail = values => emailEvents.includes(values.event);
         frappe.prompt([
             {fieldname:"event",fieldtype:"Select",options:"Opened\nClicked\nReplied\nSent\nUnsubscribed\nBounced\nSoft-Bounced\nWebsite visit\nWebinar attended\nStore purchase",label:__("Event"),reqd:1,default:event},
             {fieldname:"days",fieldtype:"Int",label:__("In the last days"),default:30,reqd:1},
-            {fieldname:"campaign",fieldtype:"Link",options:"Campaign",label:__("Campaign (optional)")},
-            {fieldname:"site",fieldtype:"Int",label:__("Tracking site ID (optional)")}
-        ], values => this.addSpecial({kind:"activity",...values},group));
+            {fieldname:"email_template",fieldtype:"Link",options:"Email Template",label:__("E-mail (optional)"),depends_on:"eval:" + JSON.stringify(emailEvents) + ".includes(doc.event)",
+                description:__("Only this e-mail, whether it was sent by a campaign or a workflow.")},
+            {fieldname:"source",fieldtype:"Select",label:__("Sent by"),depends_on:"eval:" + JSON.stringify(emailEvents) + ".includes(doc.event)",
+                options:[{value:"",label:__("Any e-mail")},{value:"campaign",label:__("Campaign e-mails")},{value:"workflow",label:__("Workflow e-mails")}]},
+            {fieldname:"campaign",fieldtype:"Link",options:"Campaign",label:__("Campaign (optional)"),depends_on:"eval:doc.source !== 'workflow' && " + JSON.stringify(emailEvents) + ".includes(doc.event)"},
+            {fieldname:"site",fieldtype:"Int",label:__("Tracking site ID (optional)"),depends_on:"eval:['Website visit','Store purchase'].includes(doc.event)"}
+        ], values => {
+            const condition = {kind:"activity", event:values.event, days:cint(values.days) || 30};
+            if (isEmail(values)) {
+                if (values.email_template) condition.email_template = values.email_template;
+                if (values.source) condition.source = values.source;
+                if (values.campaign && values.source !== "workflow") condition.campaign = values.campaign;
+            } else if (values.site) condition.site = values.site;
+            this.addSpecial(condition, group);
+        }, __("Activity"));
+    }
+    activityTitle(c) {
+        const parts = [__(c.event)];
+        if (c.email_template) parts.push(__("e-mail {0}", [c.email_template]));
+        if (c.campaign) parts.push(__("campaign {0}", [c.campaign]));
+        if (c.source) parts.push(`(${c.source === "workflow" ? __("workflow e-mails") : __("campaign e-mails")})`);
+        return __("{0} in the last {1} days", [parts.join(" "), c.days]);
+    }
+    conditionText(doctype, row) {
+        const [dt, field, operator, value] = row;
+        const label = __(frappe.meta.get_docfield(dt || doctype, field)?.label || field);
+        if (operator === "is") return `${label} ${value === "set" ? __("contains data") : __("does not contain data")}`;
+        const words = {"=":__("is"), "!=":__("is not"), "like":__("contains"), "not like":__("does not contain"), "in":__("is one of"), "not in":__("is not one of"),
+            ">":__("is greater than"), "<":__("is less than"), ">=":__("is at least"), "<=":__("is at most")};
+        const shown = Array.isArray(value) ? value.join(", ") : String(value ?? "").replace(/^%|%$/g, "");
+        return `${label} ${words[operator] || operator} ${shown}`;
+    }
+    relatedTitle(c) {
+        const rows = (c.filters || []).flat().filter(Array.isArray);
+        const prefix = REACH_LINK_LABELS()[c.doctype] || __(c.doctype);
+        const quantifier = c.quantifier === "all" ? ` (${__("all linked records")})` : "";
+        return `${prefix}${quantifier}: ${rows.map(row => this.conditionText(c.doctype, row)).join(` ${__("and")} `) || __("any")}`;
     }
     fieldLabel(fieldname) {
         if (fieldname === "__last_activity") return __("Last activity");
@@ -217,28 +274,29 @@ class ReachSegmentBuilder {
             values:(values.values || []).map(v => v.value || v)}, group), __(df.label || df.fieldname));
     }
     relatedTargets() {
-        return ["Opportunity","Sales Order"].includes(this.doctype) ? ["Customer"] : this.doctype === "Lead" ? ["Customer","Quotation","Opportunity"]
-            : this.doctype === "Contact" ? ["Customer","Quotation","Opportunity","Sales Order"] : ["Quotation","Opportunity","Sales Order"];
+        return ["Opportunity","Sales Order"].includes(this.doctype) ? ["Customer"] : this.doctype === "Lead" ? ["Address","Customer","Quotation","Opportunity"]
+            : this.doctype === "Contact" ? ["Address","Customer","Quotation","Opportunity","Sales Order"] : ["Address","Quotation","Opportunity","Sales Order"];
     }
     relatedDialog(group=null, preset=null) {
         const open = ({doctype}) => {
             frappe.model.with_doctype(doctype, () => {
-                const dialog = new frappe.ui.Dialog({title:__("Connected object filters"),fields:[
-                    {fieldname:"quantifier",fieldtype:"Select",options:"any\nall",default:"any",label:__("Matching related records")},
+                const dialog = new frappe.ui.Dialog({title:REACH_LINK_LABELS()[doctype] || __(doctype),fields:[
+                    {fieldname:"quantifier",fieldtype:"Select",default:"any",label:__("Which linked records must match"),
+                        options:[{value:"any",label:__("At least one")},{value:"all",label:__("All of them")}]},
                     {fieldname:"rules",fieldtype:"HTML"}
                 ],primary_action_label:__("Add condition"),primary_action:values=>{
                     const filters = filter.get_filters();
                     if (!filters.length) return frappe.msgprint(__("Add at least one condition"));
                     this.addSpecial({kind:"related",doctype,quantifier:values.quantifier,filters:[filters]},group); dialog.hide();
                 }});
-                const filter = new frappe.ui.FilterGroup({parent:dialog.fields_dict.rules.$wrapper,doctype});
+                const filter = reachFilterGroup({parent:dialog.fields_dict.rules.$wrapper,doctype});
                 filter.update_filter_button=()=>{};
                 dialog.show();
                 if (preset?.field) filter.add_filter(doctype, preset.field);
             });
         };
         if (preset?.doctype) return open({doctype: preset.doctype});
-        frappe.prompt({fieldname:"doctype",fieldtype:"Select",options:this.relatedTargets().join("\n"),label:__("Connected object"),reqd:1}, open);
+        frappe.prompt({fieldname:"doctype",fieldtype:"Select",options:this.relatedTargets().map(dt => ({value:dt,label:REACH_LINK_LABELS()[dt] || __(dt)})),label:__("Connected object"),reqd:1}, open);
     }
     async subscriptionDialog(group, topic) {
         frappe.prompt({fieldname:"status",fieldtype:"Select",label:__("Status for {0}", [topic]),reqd:1,default:"Subscribed",
@@ -248,15 +306,20 @@ class ReachSegmentBuilder {
         // Briefing 4.6 / SEG-13: one searchable field picker, grouped like the prototype.
         const target = group || this.groups[0];
         const fieldsOf = doctype => frappe.meta.get_docfields(doctype).filter(f => f.label && !frappe.model.no_value_type.includes(f.fieldtype) && !f.hidden);
-        const linkLabel = {Customer:__("Linked company (Customer)"), Quotation:__("Linked quotations"), "Sales Order":__("Linked sales orders"), Opportunity:__("Linked opportunities")};
+        const linkLabel = REACH_LINK_LABELS();
         const targets = this.relatedTargets();
-        await Promise.all(targets.map(dt => frappe.model.with_doctype(dt).catch(() => null)));
+        // SEG-13: plain child-table fields (e-mail addresses, phone numbers, notes ...), not technical link tables.
+        const tables = frappe.meta.get_docfields(this.doctype).filter(d => d.fieldtype === "Table" && d.options && d.label && !d.hidden && d.options !== "Dynamic Link");
+        await Promise.all([...targets, ...tables.map(t => t.options)].map(dt => frappe.model.with_doctype(dt).catch(() => null)));
         let topics = [];
         if (["Lead","Contact","Customer"].includes(this.doctype)) {
             try { topics = await frappe.db.get_list("Subscription Topic", {filters:{disabled:0, category:["!=","System"]}, fields:["name","category"], limit:100}); } catch (e) { topics = []; }
         }
         const items = [];
         for (const f of fieldsOf(this.doctype)) items.push({group:__("{0} fields", [__(this.doctype)]), label:__(f.label), run:() => this.addField(target, f.fieldname)});
+        for (const t of tables) for (const f of (frappe.meta.docfield_list[t.options] ? fieldsOf(t.options) : [])) {
+            items.push({group:__("{0} (list)", [__(t.label)]), label:__(f.label), run:() => this.addField(target, f.fieldname, null, null, t.options)});
+        }
         const fieldsOnly = Boolean(group?.excluded); // exclusion rules hold plain field filters only
         if (!fieldsOnly) {
             for (const f of frappe.meta.get_docfields(this.doctype).filter(d => ["Date","Datetime"].includes(d.fieldtype) && d.label && !d.hidden)) items.push({group:__("Date rules"), label:`${__(f.label)}: ${__("in the last / more than … ago / in the next")}`, run:() => this.relativeDateDialog(group, f.fieldname)});
@@ -271,7 +334,8 @@ class ReachSegmentBuilder {
         }
         if (!fieldsOnly) {
             for (const t of topics) items.push({group:__("Subscriptions"), label:`${t.name}${t.category === "Topic" ? " · " + __("Topic") : ""}`, run:() => this.subscriptionDialog(group, t.name)});
-            for (const dt of targets) for (const f of (frappe.meta.docfield_list[dt] ? fieldsOf(dt) : [])) items.push({group:linkLabel[dt], label:__(f.label), run:() => this.relatedDialog(group, {doctype:dt, field:f.fieldname})});
+            // SEG-13: a linked field is entered right here in the picker (operator and value), no second dialog.
+            for (const dt of targets) for (const f of (frappe.meta.docfield_list[dt] ? fieldsOf(dt) : [])) items.push({group:linkLabel[dt], label:__(f.label), inline:true, run:() => this.inlineRelated(dialog, group, dt, f)});
             for (const e of ["Opened","Clicked","Replied","Sent","Unsubscribed","Bounced","Soft-Bounced"]) items.push({group:__("Email activity"), label:__("Email {0}", [__(e).toLowerCase()]), run:() => this.activityDialog(group, e)});
             for (const e of ["Website visit","Store purchase","Webinar attended"]) items.push({group:__("Website & forms"), label:__(e), run:() => this.activityDialog(group, e)});
             items.push({group:__("Segment membership"), label:__("Is member of segment"), run:() => this.segmentDialog(group, "in")});
@@ -296,16 +360,60 @@ class ReachSegmentBuilder {
             if (Object.values(counts).some(count => count > perGroup)) html += `<p class="text-muted small">${__("Type in the search box to see more fields.")}</p>`;
             $list.html(html || `<p class="text-muted">${__("No field found")}</p>`);
         };
-        $list.on("click", "[data-pick]", e => { const item = items[+$(e.currentTarget).attr("data-pick")]; dialog.hide(); item.run(); });
-        dialog.fields_dict.search.$input.on("input", render);
+        $list.on("click", "[data-pick]", e => { const item = items[+$(e.currentTarget).attr("data-pick")]; if (!item.inline) dialog.hide(); item.run(); });
+        dialog.fields_dict.search.$input.on("input", () => { dialog.$wrapper.find(".rs-inline-related").remove(); $list.show(); render(); });
         render();
         dialog.show();
         setTimeout(() => dialog.fields_dict.search.$input.trigger("focus"), 100);
     }
-    async addField(group, fieldname, condition=null, value=null) {
+    inlineRelated(dialog, group, doctype, df) {
+        // SEG-13: operator and value for a linked field, entered inside the picker.
+        const escape = frappe.utils.escape_html;
+        const $list = dialog.fields_dict.list.$wrapper;
+        dialog.$wrapper.find(".rs-inline-related").remove();
+        $list.hide();
+        const text = ["Data","Small Text","Text","Long Text","Text Editor","Read Only","Phone"].includes(df.fieldtype);
+        const ordered = ["Int","Float","Currency","Percent","Date","Datetime"].includes(df.fieldtype);
+        const operators = [{value:"=",label:__("is")},{value:"!=",label:__("is not")}];
+        if (text || ["Link","Select","Dynamic Link"].includes(df.fieldtype)) operators.push({value:"like",label:__("contains")},{value:"not like",label:__("does not contain")});
+        if (ordered) operators.push({value:">",label:__("is greater than")},{value:"<",label:__("is less than")},{value:">=",label:__("is at least")},{value:"<=",label:__("is at most")});
+        operators.push({value:"set",label:__("contains data")},{value:"not set",label:__("does not contain data")});
+        const $box = $(`<div class="rs-inline-related"><p><strong>${escape(REACH_LINK_LABELS()[doctype] || __(doctype))}: ${escape(__(df.label))}</strong></p>
+            <div class="rs-inline-operator"></div><div class="rs-inline-value"></div><div class="rs-inline-quantifier"></div>
+            <div class="rs-inline-actions"><button type="button" class="btn btn-primary btn-sm rs-inline-add">${__("Add condition")}</button>
+            <button type="button" class="btn btn-default btn-sm rs-inline-back">${__("Back")}</button></div></div>`).insertAfter($list);
+        const operator = frappe.ui.form.make_control({parent:$box.find(".rs-inline-operator"), render_input:true,
+            df:{fieldname:"operator",fieldtype:"Select",label:__("Condition"),options:operators,default:"="}});
+        operator.set_value("=");
+        const valueType = ["Check","Select","Link","Date","Datetime","Int","Float","Currency","Percent"].includes(df.fieldtype) ? df.fieldtype : "Data";
+        const value = frappe.ui.form.make_control({parent:$box.find(".rs-inline-value"), render_input:true,
+            df:{fieldname:"value",fieldtype:valueType,label:__("Value"),options:["Link","Select"].includes(valueType) ? df.options : undefined}});
+        const quantifier = frappe.ui.form.make_control({parent:$box.find(".rs-inline-quantifier"), render_input:true,
+            df:{fieldname:"quantifier",fieldtype:"Select",label:__("Which linked records must match"),
+                options:[{value:"any",label:__("At least one")},{value:"all",label:__("All of them")}],default:"any"}});
+        quantifier.set_value("any");
+        operator.$input.on("change", () => value.$wrapper.toggle(!["set","not set"].includes(operator.get_value())));
+        $box.find(".rs-inline-back").on("click", () => { $box.remove(); $list.show(); });
+        $box.find(".rs-inline-add").on("click", () => {
+            const op = operator.get_value();
+            let entered = value.get_value();
+            let row;
+            if (op === "set" || op === "not set") row = [doctype, df.fieldname, "is", op];
+            else {
+                if (entered === undefined || entered === null || entered === "") return frappe.msgprint(__("Enter a value"));
+                if (["like","not like"].includes(op) && !String(entered).includes("%")) entered = `%${entered}%`;
+                row = [doctype, df.fieldname, op, entered];
+            }
+            this.addSpecial({kind:"related", doctype, quantifier:quantifier.get_value() || "any", filters:[[row]]}, group);
+            dialog.hide();
+        });
+        setTimeout(() => value.$input?.trigger("focus"), 50);
+    }
+    async addField(group, fieldname, condition=null, value=null, doctype=null) {
         const item = group || this.groups[0] || null;
-        if (!item) { await this.addGroup([[this.doctype, fieldname, condition || "=", value ?? ""]], false); return; }
-        await item.filter.add_filter(this.doctype, fieldname, condition || undefined, value ?? undefined);
+        const dt = doctype || this.doctype;
+        if (!item) { await this.addGroup([[dt, fieldname, condition || "=", value ?? ""]], false); return; }
+        await item.filter.add_filter(dt, fieldname, condition || undefined, value ?? undefined);
         this.changed();
     }
     groupDefinition(item) {
@@ -531,21 +639,27 @@ class ReachSegmentBuilder {
     async exportDialog(format, scope="members") {
         const {message:data} = await frappe.call({method:"finbyzreach.segments.segment_columns",type:"GET",args:{segment_name:this.frm.doc.name}});
         const dialog = new frappe.ui.Dialog({title:scope === "excluded" ? __("Export excluded records") : __("Export columns"),fields:[{fieldname:"columns",fieldtype:"MultiSelectList",label:__("Columns"),reqd:1,
-            get_data:txt=>data.fields.filter(field=>(field.description || field.value).toLowerCase().includes((txt || "").toLowerCase()))},
+            // SEG-37: labels ("Mobile No"), not field names, in the options and the selection.
+            get_data:txt=>data.fields.map(field=>({value:field.value,label:__(field.label || field.description || field.value),description:""}))
+                .filter(field=>field.label.toLowerCase().includes((txt || "").toLowerCase()))},
             {fieldname:"header_language",fieldtype:"Select",label:__("Column headers"),options:[{value:"",label:__("Field names")},{value:"DE",label:"DE"},{value:"FR",label:"FR"},{value:"IT",label:"IT"},{value:"EN",label:"EN"}],default:"EN"}],
             primary_action_label:__("Export"),primary_action:async values=>{
                 await frappe.call({method:"finbyzreach.segments.request_segment_export",args:{segment_name:this.frm.doc.name,file_format:format,columns:JSON.stringify(values.columns),header_language:values.header_language || "",scope}});
                 dialog.hide();frappe.show_alert(__("Preparing export in the background"));
             }});
-        dialog.show();dialog.set_value("columns",data.columns);
+        dialog.show();
+        await dialog.fields_dict.columns.set_options();
+        dialog.set_value("columns",data.columns);
     }
     columnsDialog() {
         if (!this.canWrite) return;
         const fields = frappe.meta.get_docfields(this.doctype).filter(f => !frappe.model.no_value_type.includes(f.fieldtype));
         const current = frappe.utils.parse_json(this.frm.doc.columns_json || "[]");
         // Searchable list: doctypes have many fields (SEG-37).
-        const dialog = new frappe.ui.Dialog({title: __("Visible and exported columns"), fields: [{fieldname: "columns", fieldtype: "MultiSelectList", label: __("Columns"), get_data: txt => fields.filter(f => (f.label || f.fieldname).toLowerCase().includes((txt || "").toLowerCase())).map(f => ({value: f.fieldname, description: f.label}))}], primary_action_label: __("Save"), primary_action: async values => { await this.frm.set_value("columns_json", JSON.stringify(values.columns)); dialog.hide(); await this.frm.save(); }});
-        dialog.show(); dialog.set_value("columns", current);
+        // SEG-37: labels ("Mobile No"), not field names, in the options and the selection.
+        const options = [{value: "name", label: __("ID"), description: ""}, ...fields.filter(f => f.fieldname !== "name").map(f => ({value: f.fieldname, label: __(f.label || f.fieldname), description: ""}))];
+        const dialog = new frappe.ui.Dialog({title: __("Visible and exported columns"), fields: [{fieldname: "columns", fieldtype: "MultiSelectList", label: __("Columns"), get_data: txt => options.filter(f => f.label.toLowerCase().includes((txt || "").toLowerCase()))}], primary_action_label: __("Save"), primary_action: async values => { await this.frm.set_value("columns_json", JSON.stringify(values.columns)); dialog.hide(); await this.frm.save(); }});
+        dialog.show(); dialog.fields_dict.columns.set_options(); dialog.set_value("columns", current);
     }
     actions() {
         if (this.frm.is_new()) return;

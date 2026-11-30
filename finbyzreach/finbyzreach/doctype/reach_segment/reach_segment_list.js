@@ -16,6 +16,10 @@ frappe.listview_settings["Reach Segment"] = {
             {fieldname:"last_definition_changed_by"}, {fieldname:"owner",label:__("Created by")},
             {fieldname:"creation",label:__("Created on")}
         ]);
+        // SEG-28: "creation" is not a DocField, so Frappe printed the raw value with microseconds.
+        for (const column of list.columns || []) {
+            if (column.df?.fieldname === "creation") column.df = {...column.df, fieldtype: "Datetime"};
+        }
         list.refresh();
     }
 };

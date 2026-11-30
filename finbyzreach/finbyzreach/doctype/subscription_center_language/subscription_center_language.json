@@ -1,0 +1,34 @@
+{
+ "doctype": "DocType",
+ "name": "Subscription Center Language",
+ "module": "Finbyzreach",
+ "istable": 1,
+ "editable_grid": 1,
+ "field_order": [
+  "code",
+  "label"
+ ],
+ "fields": [
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "label": "Code",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Short language code, for example de, en, fr, it, es"
+  },
+  {
+   "fieldname": "label",
+   "fieldtype": "Data",
+   "label": "Label",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Shown in the language switch, for example Deutsch"
+  }
+ ],
+ "permissions": [],
+ "modified": "2026-11-30 12:00:00.000000",
+ "owner": "Administrator",
+ "creation": "2026-11-30 12:00:00.000000"
+}

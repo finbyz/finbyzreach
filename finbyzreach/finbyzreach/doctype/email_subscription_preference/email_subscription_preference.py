@@ -15,6 +15,6 @@ class EmailSubscriptionPreference(Document):
 	def validate(self):
 		self.email = (self.email or "").strip().lower()
 		validate_email_address(self.email, throw=True)
-		if self.status not in ("Pending", "Subscribed", "Unsubscribed"):
+		if self.status not in ("Pending", "Subscribed", "Unsubscribed", "Expired"):
 			frappe.throw("Invalid subscription status")
 		

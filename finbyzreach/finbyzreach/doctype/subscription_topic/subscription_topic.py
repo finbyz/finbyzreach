@@ -15,6 +15,13 @@ class SubscriptionTopic(Document):
 			self.consent_required = self.double_opt_in = self.deliver_while_pending = 0
 		if not self.consent_required or not self.double_opt_in:
 			self.deliver_while_pending = 0
+		from finbyzreach.subscription_preferences import clean_language
+
+		for row in self.translations or []:
+			language = clean_language(row.language)
+			if not language:
+				frappe.throw(_("Translation row {0}: language {1} is not in Subscription Center Settings > Languages").format(row.idx, row.language))
+			row.language = language
 		languages = [row.language for row in self.translations or []]
 		if len(languages) != len(set(languages)):
 			frappe.throw(_("Add only one translation per language"))
