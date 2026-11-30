@@ -51,6 +51,7 @@ export type BlockType = 'text' | 'image' | 'button' | 'divider' | 'spacer' | 'so
 
 export type BuilderBlock = {
   id: string
+  saved_component?: string
   type: BlockType
   content: Record<string, unknown>
   style: NodeStyle
@@ -77,7 +78,7 @@ export type BuilderSection = {
   id: string
   saved_component?: string
   // Header and footer: a row from a saved Header or Footer block follows the shared version until it is customised.
-  saved_component_category?: 'Header' | 'Footer' | 'CTA' | 'Social'
+  saved_component_category?: 'Header' | 'Content' | 'Footer' | 'CTA' | 'Social' | 'Other'
   component_customised?: boolean
   layout: LayoutType
   column_widths?: number[]

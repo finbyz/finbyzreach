@@ -1,9 +1,4 @@
-"""Header and footer: rows linked to a shared saved Header or Footer block.
-
-An email can use a saved block of category Header or Footer. While the row is not customised it always
-shows the current shared version, so a change to the saved block reaches the email when it is next opened
-or saved. "Customise in this email only" cuts the link for that email; "Reset" reconnects it.
-"""
+"""Resolve saved rows and blocks in editable email designs."""
 from __future__ import annotations
 
 import copy
@@ -11,64 +6,76 @@ import json
 
 import frappe
 
-SHARED_CATEGORIES = {"Header", "Footer", "CTA", "Social"}
+from .constants import COMPONENT_CATEGORIES
 
 
 def is_linked(section: dict) -> bool:
 	return bool(
 		section.get("saved_component")
-		and section.get("saved_component_category") in SHARED_CATEGORIES
+		and section.get("saved_component_category") in COMPONENT_CATEGORIES
 		and not section.get("component_customised")
 	)
 
 
-def _shared_definition(component_name: str, expected_category: str) -> dict | None:
+def _shared_definition(component_name: str, kind: str, category: str | None = None) -> dict | None:
 	row = frappe.db.get_value(
 		"Email Builder Component", component_name, ["definition_json", "category", "component_type", "enabled"], as_dict=True
 	)
-	if not row or not frappe.utils.cint(row.enabled) or row.component_type != "Section" or row.category != expected_category:
+	if not row or not frappe.utils.cint(row.enabled) or row.component_type != kind or (category and row.category != category):
 		return None
 	try:
 		payload = json.loads(row.definition_json or "{}")
 	except ValueError:
 		return None
 	definition = payload.get("definition") if isinstance(payload.get("definition"), dict) else payload
-	return definition if isinstance(definition, dict) and definition.get("columns") else None
+	return definition if isinstance(definition, dict) and definition.get("columns" if kind == "Section" else "type") else None
+
+
+def _blocks(section):
+	for column in section.get("columns") or []:
+		yield from column.get("blocks") or []
+
+
+def _uses_component(schema, component):
+	return any(
+		(is_linked(section) and section["saved_component"] == component)
+		or any(block.get("saved_component") == component for block in _blocks(section))
+		for section in schema.get("sections") or []
+	)
 
 
 def refresh_shared_sections(schema: dict) -> dict:
-	"""Replace every linked Header or Footer row by the current shared version. Returns the schema to use."""
+	"""Load the current library content while preserving each email's instance IDs."""
 	from .schema import validate_schema
 
-	changed = False
-	sections = []
-	for section in schema.get("sections") or []:
+	resolved = copy.deepcopy(schema)
+	for section in resolved.get("sections") or []:
 		if is_linked(section):
-			definition = _shared_definition(section["saved_component"], section["saved_component_category"])
+			definition = _shared_definition(section["saved_component"], "Section", section["saved_component_category"])
 			if definition:
-				fresh = copy.deepcopy(definition)
-				fresh["id"] = section.get("id")
-				fresh["saved_component"] = section["saved_component"]
-				fresh["saved_component_category"] = section["saved_component_category"]
-				fresh["component_customised"] = False
-				if fresh != section:
-					changed = True
-				sections.append(fresh)
+				reference = {key: section[key] for key in ("id", "saved_component", "saved_component_category")}
+				section.clear()
+				section.update(copy.deepcopy(definition), **reference, component_customised=False)
+		for block in _blocks(section):
+			component = block.get("saved_component")
+			if not component:
 				continue
-		sections.append(section)
-	if not changed:
-		return schema
-	return validate_schema({**schema, "sections": sections})
+			definition = _shared_definition(component, "Block")
+			if definition:
+				block_id = block["id"]
+				block.clear()
+				block.update(copy.deepcopy(definition), id=block_id, saved_component=component)
+	return validate_schema(resolved) if resolved != schema else schema
 
 
 def propagate_component_change(doc, method=None) -> None:
-	"""EM-17: a changed shared Header/Footer/CTA/Social reaches every unsent e-mail still linked to it.
+	"""EM-17: a changed saved row or block reaches every unsent e-mail still linked to it.
 
 	Without this, linked rows refreshed only when an e-mail was opened in the builder, so an
 	e-mail scheduled or used in a workflow kept sending the old section. Sent campaigns keep
 	their frozen snapshot and do not change.
 	"""
-	if doc.get("component_type") != "Section" or doc.get("category") not in SHARED_CATEGORIES:
+	if doc.get("component_type") not in ("Section", "Block") or doc.get("category") not in COMPONENT_CATEGORIES:
 		return
 	before = doc.get_doc_before_save()
 	if before and before.get("definition_json") == doc.get("definition_json") and before.get("enabled") == doc.get("enabled"):
@@ -96,14 +103,21 @@ def recompile_linked_templates(component: str | None = None) -> list[str]:
 	from .schema import validate_schema
 
 	updated = []
-	needle = json.dumps(component) if component else ""
+	needles = {component} if component else set()
+	if component:
+		needles.update(frappe.get_all(
+			"Email Builder Component",
+			filters={"component_type": "Section", "enabled": 1, "definition_json": ["like", f"%{json.dumps(component)}%"]},
+			pluck="name",
+		))
 	for doctype in sorted(BUILDER_TARGET_DOCTYPES):
 		meta = frappe.get_meta(doctype)
 		if not meta.has_field("custom_builder_schema"):
 			continue
 		names = frappe.get_all(
 			doctype,
-			filters={"custom_builder_mode": "Visual", **({"custom_builder_schema": ["like", f"%{needle}%"]} if component else {})},
+			filters={"custom_builder_mode": "Visual"},
+			or_filters=[["custom_builder_schema", "like", f"%{json.dumps(name)}%"] for name in sorted(needles)],
 			pluck="name",
 			limit_page_length=0,
 		)
@@ -111,7 +125,7 @@ def recompile_linked_templates(component: str | None = None) -> list[str]:
 			doc = frappe.get_doc(doctype, name, for_update=True)
 			try:
 				schema = validate_schema(doc.get("custom_builder_schema"))
-				if component and not any(is_linked(section) and section.get("saved_component") == component for section in schema.get("sections") or []):
+				if needles and not any(_uses_component(schema, name) for name in needles):
 					continue
 				compiled = compile_schema(refresh_shared_sections(schema), doc.get("custom_preheader_text") or "", normalized=True)
 				if compiled["html"] == doc.get("response_html"):

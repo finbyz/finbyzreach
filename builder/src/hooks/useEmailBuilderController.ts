@@ -646,7 +646,12 @@ export function useEmailBuilderController() {
       const response = await sdk.saveComponent.call({ component: JSON.stringify({ component_name: componentName.trim(), category: componentCategory, component_type: selection.kind === 'section' ? 'Section' : 'Block', definition: node }) })
       await sdk.components.mutate()
       // Stamp the row so it is recognised as a saved component and offers per-row AI editing.
-      if (selection.kind === 'section') {
+      if (selection.kind === 'block') {
+        commit((next) => {
+          const found = findBlock(next.schema, selection.id)
+          if (found) found.block.saved_component = response.message?.name || componentName.trim()
+        }, false)
+      } else {
         const savedName = response.message?.name || componentName.trim()
         commit((next) => {
           const found = findSection(next.schema, selection.id)
@@ -714,6 +719,8 @@ export function useEmailBuilderController() {
       if (kind === 'section') {
         (copy as BuilderSection).saved_component = componentNameToInsert
         if (SHARED_CATEGORIES.includes(String(doc.category))) { (copy as BuilderSection).saved_component_category = doc.category as BuilderSection['saved_component_category']; (copy as BuilderSection).component_customised = false }
+      } else {
+        (copy as BuilderBlock).saved_component = componentNameToInsert
       }
       commit((next) => {
         if (kind === 'section') next.schema.sections.push(copy as BuilderSection)

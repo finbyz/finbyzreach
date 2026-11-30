@@ -278,6 +278,8 @@ def _validate_block(block):
 		"visibility": _visibility(block.get("visibility")),
 		"content": {},
 	}
+	if isinstance(block.get("saved_component"), str) and block["saved_component"]:
+		normalized["saved_component"] = block["saved_component"][:140]
 	out = normalized["content"]
 
 	if type_ == "text":
@@ -465,8 +467,8 @@ def _validate_section(section, seen_ids):
 	saved_component = section.get("saved_component")
 	if saved_component and isinstance(saved_component, str):
 		normalized["saved_component"] = saved_component[:140]
-		# Shared Header or Footer rows keep their link and whether this email has its own version.
-		if section.get("saved_component_category") in ("Header", "Footer", "CTA", "Social"):
+		# Shared rows keep their link and whether this email has its own version.
+		if section.get("saved_component_category") in COMPONENT_CATEGORIES:
 			normalized["saved_component_category"] = section["saved_component_category"]
 			normalized["component_customised"] = bool(section.get("component_customised"))
 	return normalized
@@ -564,6 +566,9 @@ def validate_component(value) -> dict:
 		"category": component["category"],
 		"definition": definition,
 	}
+	# A library item owns its definition. Its top-level link belongs to an email instance.
+	for key in ("saved_component", "saved_component_category", "component_customised"):
+		definition.pop(key, None)
 	if len(json.dumps(normalized, separators=(",", ":")).encode()) > MAX_COMPONENT_BYTES:
 		frappe.throw(_("Component is too large"))
 	return normalized

@@ -29,11 +29,11 @@ def _texts(schema):
 
 
 class SharedSectionsTest(IntegrationTestCase):
-	def test_the_link_and_the_customised_flag_survive_validation_only_for_header_and_footer(self):
+	def test_the_link_and_the_customised_flag_survive_validation(self):
 		section = _email()["sections"][0]
 		self.assertEqual((section["saved_component_category"], section["component_customised"]), ("Header", False))
 		plain = _email(saved_component_category="Content")["sections"][0]
-		self.assertNotIn("saved_component_category", plain)
+		self.assertEqual(plain["saved_component_category"], "Content")
 		self.assertTrue(_email(component_customised=True)["sections"][0]["component_customised"])
 
 	def test_a_linked_row_shows_the_current_shared_version(self):
@@ -66,10 +66,25 @@ class SharedSectionsTest(IntegrationTestCase):
 		ids = [node["id"] for section in result["sections"] for node in [section] + section["columns"]]
 		self.assertEqual(len(ids), len(set(ids)))
 
-	def test_call_to_action_and_social_blocks_are_shared_too_but_content_is_not(self):
-		for category in ("CTA", "Social"):
+	def test_each_library_category_can_be_linked(self):
+		for category in ("CTA", "Social", "Content", "Other"):
 			schema = _email(saved_component_category=category)
 			self.assertEqual(schema["sections"][0]["saved_component_category"], category)
 			with patch.object(frappe.db, "get_value", return_value=_component(category=category)):
 				self.assertIn("Shared header v2", _texts(shared_sections.refresh_shared_sections(schema))[0])
-		self.assertNotIn("saved_component_category", _email(saved_component_category="Other")["sections"][0])
+
+
+	def test_linked_block_updates_until_its_reference_is_removed(self):
+		schema = _schema("1", "text")
+		block = schema["sections"][0]["columns"][0]["blocks"][0]
+		block["saved_component"] = "Reusable text"
+		schema = validate_schema(schema)
+		row = _component(component_type="Block", category="Content",
+			definition_json=json.dumps({"definition": {"id": "other", "type": "text", "content": {"html": "<p>Latest text</p>"}}}))
+		with patch.object(frappe.db, "get_value", return_value=row):
+			result = shared_sections.refresh_shared_sections(schema)
+			self.assertIn("Latest text", _texts(result)[0])
+			refreshed = result["sections"][0]["columns"][0]["blocks"][0]
+			self.assertEqual(refreshed["id"], block["id"])
+			self.assertEqual(refreshed.pop("saved_component"), "Reusable text")
+			self.assertEqual(shared_sections.refresh_shared_sections(result), result)

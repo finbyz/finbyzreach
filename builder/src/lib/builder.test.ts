@@ -445,15 +445,11 @@ test('button action values are checked for every action type', () => {
   assert.equal(buttonActionIssue('sms', ''), '')
 })
 
-test('EM-17: saved rows of shared categories are linked, other saved content is copied', async () => {
-  const { isLinkedComponent, SAVED_CONTENT_HELP } = await import('./builder.ts')
-  assert.equal(isLinkedComponent({ component_type: 'Section', category: 'Footer' }), true)
-  assert.equal(isLinkedComponent({ component_type: 'Section', category: 'Header' }), true)
-  assert.equal(isLinkedComponent({ component_type: 'Section', category: 'Content' }), false)
-  assert.equal(isLinkedComponent({ component_type: 'Block', category: 'Footer' }), false)
-  assert.ok(!SAVED_CONTENT_HELP.includes('Reusable blocks are copied'))
-  assert.ok(SAVED_CONTENT_HELP.includes('Sent emails keep their content'))
-  assert.ok(SAVED_CONTENT_HELP.includes('Customise in this email only'))
+test('EM-17 explains linked rows, local edits and sent email snapshots', async () => {
+  const { SAVED_CONTENT_HELP, SHARED_CATEGORIES } = await import('./builder.ts')
+  assert.ok(SHARED_CATEGORIES.includes('Content'))
+  assert.match(SAVED_CONTENT_HELP, /rows and blocks stay linked/)
+  assert.match(SAVED_CONTENT_HELP, /Sent emails keep their content/)
 })
 
 test('EM-06: only public file addresses are accepted, file names are readable', async () => {
@@ -463,4 +459,21 @@ test('EM-06: only public file addresses are accepted, file names are readable', 
   assert.equal(isPublicFileUrl('/private/files/a.pdf'), false)
   assert.equal(isPublicFileUrl(''), false)
   assert.equal(fileNameFromUrl('/files/Megasol%20Datasheet.pdf?v=1'), 'Megasol Datasheet.pdf')
+})
+
+test('library references survive insertion and detach when an existing saved block changes', () => {
+  const beforeRow = createSection('1')
+  const before = emptyDocument().schema
+  before.sections = [beforeRow]
+  const linked = structuredClone(before)
+  linked.sections[0].saved_component = 'Saved row'
+  linked.sections[0].saved_component_category = 'Content'
+  const block = createBlock('text')
+  block.saved_component = 'Saved block'
+  linked.sections[0].columns[0].blocks.push(block)
+  assert.deepEqual(markCustomisedSharedSections(before, linked), [])
+  const changed = structuredClone(linked)
+  changed.sections[0].columns[0].blocks[0].content.html = '<p>Local edit</p>'
+  assert.deepEqual(markCustomisedSharedSections(linked, changed), [beforeRow.id])
+  assert.equal(changed.sections[0].columns[0].blocks[0].saved_component, undefined)
 })

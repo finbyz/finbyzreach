@@ -230,32 +230,40 @@ export const BUTTON_ACTION_PLACEHOLDERS: Record<string, string> = {
   sms: '+41 79 123 45 67',
 }
 
-export const SHARED_CATEGORIES = ['Header', 'Footer', 'CTA', 'Social']
+export const SHARED_CATEGORIES = ['Header', 'Content', 'Footer', 'CTA', 'Social', 'Other']
 
-/** EM-17: a saved row of category Header, Footer, CTA or Social stays linked; everything else is copied. */
-export function isLinkedComponent(component: { component_type?: string; category?: string }) {
-  return String(component.component_type || '').toLowerCase() === 'section' && SHARED_CATEGORIES.includes(String(component.category || ''))
-}
+export const SAVED_CONTENT_HELP = 'Saved rows and blocks stay linked in unsent emails. Edit a block or use “Customise in this email only” on a row to make changes for this email. Sent emails keep their content.'
 
-/** EM-17: the text shown above the saved content list. It describes what really happens. */
-export const SAVED_CONTENT_HELP = 'Saved header, footer, CTA and social rows stay linked. Changes reach new emails and emails not sent yet. Sent emails keep their content. Use "Customise in this email only" to unlink a row. Other saved content is copied into this email.'
-
-/** Header and footer: is this row linked to a shared saved Header or Footer block? */
+/** Return the library reference for a saved row. */
 export function sharedSectionState(section: { saved_component?: string; saved_component_category?: string; component_customised?: boolean }) {
   if (!section.saved_component || !SHARED_CATEGORIES.includes(String(section.saved_component_category))) return null
   return { name: section.saved_component, category: section.saved_component_category as NonNullable<BuilderSection['saved_component_category']>, customised: Boolean(section.component_customised) }
 }
 
-/** Header and footer: a change to a linked row means this email now has its own version; return the rows that changed. */
+/** Keep edits to existing linked content local to this email. */
 export function markCustomisedSharedSections(before: BuilderSchema, next: BuilderSchema) {
   const content = (section: BuilderSection) => JSON.stringify({ ...section, component_customised: undefined })
   const previous = new Map(before.sections.map((section) => [section.id, section]))
+  const linkedBlocks = new Map(before.sections.flatMap(section =>
+    section.columns.flatMap(column => column.blocks.filter(block => block.saved_component).map(block => [block.id, block] as const)),
+  ))
   const marked: string[] = []
   for (const section of next.sections) {
     const old = previous.get(section.id)
     const state = sharedSectionState(section)
-    if (!old || !state || state.customised || sharedSectionState(old)?.customised) continue
-    if (content(old) !== content(section)) { section.component_customised = true; marked.push(section.id) }
+    const oldState = old && sharedSectionState(old)
+    if (old && state && oldState?.name === state.name && oldState.category === state.category && !state.customised && !oldState.customised && content(old) !== content(section)) {
+      section.component_customised = true
+      marked.push(section.id)
+    }
+    for (const column of section.columns) {
+      for (const block of column.blocks) {
+        const previousBlock = linkedBlocks.get(block.id)
+        if (previousBlock && block.saved_component === previousBlock.saved_component && safeJson(block) !== safeJson(previousBlock)) {
+          delete block.saved_component
+        }
+      }
+    }
   }
   return marked
 }
