@@ -38,7 +38,7 @@ export function collectBuilderSuggestions(document: BuilderDocument, mergeFields
       severity: 'error',
       category: 'Inbox',
       title: 'Subject line is required',
-      message: 'Add a clear subject before previewing or sending this template.',
+      message: 'Add a clear subject before previewing or sending this email.',
     })
   }
 
@@ -60,7 +60,7 @@ export function collectBuilderSuggestions(document: BuilderDocument, mergeFields
       severity: 'error',
       category: 'Dynamic fields',
       title: metadata.reference_doctype ? `Fields not valid for ${metadata.reference_doctype}` : 'Choose a Reference DocType',
-      message: 'Remove these fields, choose another Reference DocType, or turn off validation for a generic template.',
+      message: 'Remove these fields, choose another Reference DocType, or turn off validation for a generic email.',
       fields: dynamicValidation.invalidFields,
     })
   }
@@ -70,7 +70,7 @@ export function collectBuilderSuggestions(document: BuilderDocument, mergeFields
       id: 'content:empty-template',
       severity: 'info',
       category: 'Content',
-      title: 'Template is empty',
+      title: 'Email is empty',
       message: 'Add a row and content block to start building the email.',
     })
   }

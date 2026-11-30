@@ -80,3 +80,16 @@ export function removeReferenceDependentContent(document: BuilderDocument): Buil
 
   return next
 }
+
+// EM-04: personalisation needs no technical first step. An email without a Reference DocType uses
+// its audience: the "audience" or "reference_doctype" link parameter, otherwise Lead.
+export const DEFAULT_REFERENCE_DOCTYPE = 'Lead'
+const AUDIENCE_DOCTYPES = ['Lead', 'Contact', 'Customer']
+
+export function defaultReferenceDoctype(saved: unknown, search = ''): string {
+  const current = String(saved || '').trim()
+  if (current) return current
+  const params = new URLSearchParams(search)
+  const requested = String(params.get('audience') || params.get('reference_doctype') || '').trim()
+  return AUDIENCE_DOCTYPES.includes(requested) ? requested : DEFAULT_REFERENCE_DOCTYPE
+}

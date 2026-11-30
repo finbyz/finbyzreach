@@ -444,3 +444,23 @@ test('button action values are checked for every action type', () => {
   assert.equal(buttonActionIssue('sms', '{{ mobile_no }}'), '', 'a merge field is checked when the email is sent')
   assert.equal(buttonActionIssue('sms', ''), '')
 })
+
+test('EM-17: saved rows of shared categories are linked, other saved content is copied', async () => {
+  const { isLinkedComponent, SAVED_CONTENT_HELP } = await import('./builder.ts')
+  assert.equal(isLinkedComponent({ component_type: 'Section', category: 'Footer' }), true)
+  assert.equal(isLinkedComponent({ component_type: 'Section', category: 'Header' }), true)
+  assert.equal(isLinkedComponent({ component_type: 'Section', category: 'Content' }), false)
+  assert.equal(isLinkedComponent({ component_type: 'Block', category: 'Footer' }), false)
+  assert.ok(!SAVED_CONTENT_HELP.includes('Reusable blocks are copied'))
+  assert.ok(SAVED_CONTENT_HELP.includes('Sent emails keep their content'))
+  assert.ok(SAVED_CONTENT_HELP.includes('Customise in this email only'))
+})
+
+test('EM-06: only public file addresses are accepted, file names are readable', async () => {
+  const { isPublicFileUrl, fileNameFromUrl } = await import('./builder.ts')
+  assert.equal(isPublicFileUrl('/files/datasheet.pdf'), true)
+  assert.equal(isPublicFileUrl('https://megasol.ch/files/a.pdf'), true)
+  assert.equal(isPublicFileUrl('/private/files/a.pdf'), false)
+  assert.equal(isPublicFileUrl(''), false)
+  assert.equal(fileNameFromUrl('/files/Megasol%20Datasheet.pdf?v=1'), 'Megasol Datasheet.pdf')
+})

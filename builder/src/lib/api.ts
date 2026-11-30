@@ -12,6 +12,7 @@ export const API_METHODS = {
   restoreRevision: 'finbyzreach.email_template_builder.api.restore_revision',
   revisionPreview: 'finbyzreach.email_template_builder.api.render_revision_preview',
   listImages: 'finbyzreach.email_template_builder.api.list_builder_images',
+  listFiles: 'finbyzreach.email_template_builder.api.list_builder_files',
   attachImage: 'finbyzreach.email_template_builder.api.attach_builder_image',
   listThemes: 'finbyzreach.email_template_builder.api.list_themes',
   saveTheme: 'finbyzreach.email_template_builder.api.save_theme',

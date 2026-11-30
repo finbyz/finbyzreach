@@ -115,7 +115,7 @@ function validateStringTokens(value: string, issues: TokenValidationIssue[]) {
   if (JINJA_BLOCK_RE.test(value)) {
     pushIssue(issues, {
       code: 'unsupported_jinja',
-      message: 'Visual templates support merge fields only. Use {{ field_name }} here, or switch this template to Raw HTML for custom Jinja blocks.',
+      message: 'Visual emails support merge fields only. Use {{ field_name }} here, or switch this email to Raw HTML for custom Jinja blocks.',
     })
   }
 
@@ -166,7 +166,7 @@ export function getDynamicFieldValidation(document: BuilderDocument, mergeFields
   if (!metadata.reference_doctype) {
     pushIssue(issues, {
       code: 'missing_reference_doctype',
-      message: 'Choose a Reference DocType before validating dynamic fields, or turn validation off for a generic template.',
+      message: 'Choose a Reference DocType before validating dynamic fields, or turn validation off for a generic email.',
       fields: Array.from(usedFields).sort(),
     })
     return { invalidFields: Array.from(usedFields).sort(), issues, usedFields: Array.from(usedFields).sort() }

@@ -5,7 +5,7 @@ const statusMessages: Record<number, string> = {
   401: 'Your session has expired. Sign in again.',
   403: 'You do not have permission to complete this action.',
   404: 'The requested record was not found.',
-  409: 'This template changed elsewhere. Reload and try again.',
+  409: 'This email changed elsewhere. Reload and try again.',
   413: 'The submitted email design is too large.',
   417: 'A builder validation rule failed.',
   429: 'Too many requests were made. Wait and try again.',

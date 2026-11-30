@@ -210,6 +210,18 @@ export function buttonActionIssue(action: string, value: unknown) {
   }
 }
 
+/** EM-06: only public files (/files/... or a full web address) can be opened by recipients. */
+export function isPublicFileUrl(url: unknown) {
+  const text = String(url || '').trim()
+  return Boolean(text) && !/\/private\//i.test(text) && /^(?:\/files\/|https?:\/\/)/i.test(text)
+}
+
+export function fileNameFromUrl(url: unknown) {
+  const path = String(url || '').split(/[?#]/, 1)[0].replace(/\/+$/, '')
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  try { return decodeURIComponent(name) } catch { return name }
+}
+
 export const BUTTON_ACTION_PLACEHOLDERS: Record<string, string> = {
   url: 'https://example.com',
   email: 'name@company.ch',
@@ -219,6 +231,14 @@ export const BUTTON_ACTION_PLACEHOLDERS: Record<string, string> = {
 }
 
 export const SHARED_CATEGORIES = ['Header', 'Footer', 'CTA', 'Social']
+
+/** EM-17: a saved row of category Header, Footer, CTA or Social stays linked; everything else is copied. */
+export function isLinkedComponent(component: { component_type?: string; category?: string }) {
+  return String(component.component_type || '').toLowerCase() === 'section' && SHARED_CATEGORIES.includes(String(component.category || ''))
+}
+
+/** EM-17: the text shown above the saved content list. It describes what really happens. */
+export const SAVED_CONTENT_HELP = 'Saved header, footer, CTA and social rows stay linked. Changes reach new emails and emails not sent yet. Sent emails keep their content. Use "Customise in this email only" to unlink a row. Other saved content is copied into this email.'
 
 /** Header and footer: is this row linked to a shared saved Header or Footer block? */
 export function sharedSectionState(section: { saved_component?: string; saved_component_category?: string; component_customised?: boolean }) {

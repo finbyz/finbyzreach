@@ -75,3 +75,13 @@ test('removeReferenceDependentContent strips tokens and clears visibility condit
 
   assert.equal(document.schema.sections[0].visibility.conditions.length, 1)
 })
+
+test('EM-04: an email without a Reference DocType uses its audience, Lead by default', async () => {
+  const { defaultReferenceDoctype } = await import('./referenceDoctype.ts')
+  assert.equal(defaultReferenceDoctype('', ''), 'Lead')
+  assert.equal(defaultReferenceDoctype(undefined, '?template=X'), 'Lead')
+  assert.equal(defaultReferenceDoctype('', '?audience=Contact'), 'Contact')
+  assert.equal(defaultReferenceDoctype('', '?reference_doctype=Customer'), 'Customer')
+  assert.equal(defaultReferenceDoctype('', '?audience=User'), 'Lead')
+  assert.equal(defaultReferenceDoctype('Customer', '?audience=Contact'), 'Customer')
+})
