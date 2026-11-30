@@ -185,7 +185,8 @@ def segment_columns(segment_name):
     doc = _segment(segment_name)
     meta = frappe.get_meta(doc.audience_doctype)
     allowed = get_permitted_fields(doc.audience_doctype)
-    fields = [{'value':field,'description':meta.get_field(field).label if meta.get_field(field) else field}
+    # SEG-37: show labels such as "Mobile No", never technical names such as mobile_no.
+    fields = [{'value':field,'label':_('ID') if field == 'name' else _(meta.get_field(field).label or field),'description':''}
               for field in allowed if field == 'name' or (meta.get_field(field) and meta.get_field(field).fieldtype not in ('Table','Table MultiSelect'))]
     return dict(columns=effective_columns(doc),fields=fields)
 
@@ -234,8 +235,7 @@ def preview_segment_page(segment_name=None, definition=None, after=None, page_le
     query = member_query(doc)
     search_condition = None
     if search:
-        label = {'Lead': 'lead_name', 'Contact': 'full_name', 'Customer': 'customer_name', 'Opportunity':'title','Sales Order':'customer_name'}[doctype]
-        search_condition = table.name.like('%'+str(search)[:140]+'%') | table[label].like('%'+str(search)[:140]+'%')
+        search_condition = search_condition_for(doctype, table, search)
         query = query.where(search_condition)
     total = None
     if cint(include_count):
@@ -359,14 +359,28 @@ def excluded_query(doc, search=None):
         .where(table.name.isin(visible)).where(table.name.notin(included))
         .where(table.name.isin(candidates) | table.name.isin(manual_names)))
     if search:
-        needle = '%' + str(search)[:140] + '%'
-        query = query.where(table.name.like(needle) | table[_label_field(doc.audience_doctype)].like(needle))
+        query = query.where(search_condition_for(doc.audience_doctype, table, search))
     return query.orderby(table.name)
 
 
 def _label_field(doctype):
     return {'Lead': 'lead_name', 'Contact': 'full_name', 'Customer': 'customer_name',
             'Opportunity': 'title', 'Sales Order': 'customer_name'}[doctype]
+
+
+def _email_field(doctype):
+    return {'Lead': 'email_id', 'Contact': 'email_id', 'Customer': 'email_id',
+            'Opportunity': 'contact_email', 'Sales Order': 'contact_email'}.get(doctype)
+
+
+def search_condition_for(doctype, table, search):
+    """SEG-22: member search by ID, name or e-mail address."""
+    needle = '%' + str(search)[:140] + '%'
+    condition = table.name.like(needle) | table[_label_field(doctype)].like(needle)
+    email = _email_field(doctype)
+    if email and frappe.get_meta(doctype).has_field(email):
+        condition |= table[email].like(needle)
+    return condition
 
 
 def _exclusion_reasons(doc, names, detailed=True):

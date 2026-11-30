@@ -112,6 +112,23 @@ def capture_customer_change(doc, method=None):
                        queue='short',enqueue_after_commit=True)
 
 
+def capture_address_change(doc, method=None):
+    """SEG-13: an address change can move its Lead, Contact or Customer (and that customer's contacts)."""
+    if not frappe.db.table_exists('Reach Segment'):
+        return
+    seen = set()
+    for value in (doc, doc.get_doc_before_save() if hasattr(doc, 'get_doc_before_save') else None):
+        for row in (value.get('links') or []) if value else []:
+            key = (row.get('link_doctype'), row.get('link_name'))
+            if key in seen or key[0] not in ('Lead', 'Contact', 'Customer'):
+                continue
+            seen.add(key)
+            queue_identity(*key)
+            if key[0] == 'Customer' and key[1]:
+                frappe.enqueue('finbyzreach.segment_automation.queue_customer_contacts', customer=key[1], doctype='Contact',
+                               queue='short', enqueue_after_commit=True)
+
+
 def queue_customer_contacts(customer, after=None, doctype='Contact'):
     if doctype not in ('Contact','Opportunity','Sales Order'):
         frappe.throw('Unsupported customer dependency')
@@ -467,6 +484,12 @@ def schedule_dependents(changed):
 def capture_activity(doc, method=None):
     queue_identity('Lead',doc.get('lead') or doc.get('linked_lead'))
     queue_identity('Contact',doc.get('contact') or doc.get('linked_contact'))
+    communication = doc.get('communication')
+    if communication:
+        # Workflow e-mails reach their record through the Communication reference (EM-36).
+        reference = frappe.db.get_value('Communication', communication, ['reference_doctype','reference_name'], as_dict=True)
+        if reference:
+            queue_identity(reference.reference_doctype, reference.reference_name)
     recipient = doc.get('marketing_campaign_recipient')
     if recipient and not doc.get('lead'):
         reference = frappe.db.get_value('Email Campaign',recipient,['email_campaign_for','recipient'],as_dict=True)

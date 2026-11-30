@@ -136,11 +136,53 @@ def expression_condition(doctype, expression, seen=()):
     return visit(expression)
 
 
+ADDRESS_AUDIENCES = ('Lead', 'Contact', 'Customer')
+
+
+def _has_address_in(doctype, table, addresses):
+    """The record has one of ``addresses``: linked to it, set as its address, or (Contact) its main customer's.
+
+    Every branch is false, never NULL, for a record without that link, so the result can be negated.
+    """
+    link = frappe.qb.DocType('Dynamic Link')
+    def linked_to(link_doctype):
+        return (frappe.qb.from_(link).select(link.link_name)
+                .where((link.parenttype == 'Address') & (link.link_doctype == link_doctype))
+                .where(link.link_name.isnotnull()).where(link.parent.isin(addresses)))
+    branches = [table.name.isin(linked_to(doctype))]
+    meta = frappe.get_meta(doctype)
+    if doctype == 'Contact' and meta.has_field('address'):
+        branches.append(table.address.isnotnull() & table.address.isin(addresses))
+    if doctype == 'Contact' and meta.has_field('custom_reach_main_customer'):
+        # SEG-13: "the linked company's country" is the main customer's address.
+        branches.append(table.custom_reach_main_customer.isnotnull()
+                        & table.custom_reach_main_customer.isin(linked_to('Customer')))
+    if doctype == 'Customer' and meta.has_field('customer_primary_address'):
+        branches.append(table.customer_primary_address.isnotnull() & table.customer_primary_address.isin(addresses))
+    return Criterion.any(branches)
+
+
+def address_condition(doctype, node):
+    """SEG-13: filter by the record's addresses (country, city, postal code ...)."""
+    if doctype not in ADDRESS_AUDIENCES:
+        frappe.throw(_('Address filters are available for Lead, Contact and Customer segments'))
+    table = frappe.qb.DocType(doctype)
+    address = frappe.qb.DocType('Address')
+    match = _group_condition('Address', node.get('filters'))
+    base = frappe.qb.from_(address).select(address.name).where(address.name.isin(_permitted('Address')))
+    if node.get('quantifier', 'any') == 'all':
+        return (_has_address_in(doctype, table, base)
+                & ~_has_address_in(doctype, table, base.where(~match)))
+    return _has_address_in(doctype, table, base.where(match))
+
+
 def related_condition(doctype, node):
     target = node.get('doctype')
-    if target not in ('Customer', 'Opportunity', 'Sales Order', 'Quotation'):
+    if target not in ('Customer', 'Opportunity', 'Sales Order', 'Quotation', 'Address'):
         frappe.throw(_('Unsupported connected object'))
     _require_read(target)
+    if target == 'Address':
+        return address_condition(doctype, node)
     table = frappe.qb.DocType(doctype)
     related = frappe.qb.DocType(target)
     match = _group_condition(target, node.get('filters'))
@@ -270,13 +312,43 @@ def activity_condition(doctype, node):
              .where(tracking.event_time >= add_days(now_datetime(), -days)))
     if node.get('campaign'):
         query = query.where(tracking.marketing_email_campaign == node['campaign'])
+    communication = frappe.qb.DocType('Communication')
+    source = str(node.get('source') or '')
+    if source not in ('', 'campaign', 'workflow'):
+        frappe.throw(_('Choose any e-mail, campaign e-mails or workflow e-mails'))
+    if source == 'campaign':
+        query = query.where(tracking.marketing_email_campaign.isnotnull() & (tracking.marketing_email_campaign != ''))
+    elif source == 'workflow':
+        # EM-36: workflow e-mails are Automated Message Communications, not campaign sends.
+        automated = (frappe.qb.from_(communication).select(communication.name)
+                     .where(communication.communication_type == 'Automated Message'))
+        query = (query.where(tracking.marketing_email_campaign.isnull() | (tracking.marketing_email_campaign == ''))
+                 .where(tracking.communication.isin(automated)))
+    template = str(node.get('email_template') or '').strip()
+    if template:
+        # EM-36: "opened e-mail X": the template of a campaign, or of a workflow / single e-mail.
+        if not frappe.db.exists('Email Template', template):
+            frappe.throw(_('E-mail {0} does not exist').format(template))
+        by_template = tracking.communication.isin(frappe.qb.from_(communication).select(communication.name)
+                                                  .where(communication.email_template == template))
+        if frappe.db.has_column('Campaign', 'custom_email_template'):
+            campaign = frappe.qb.DocType('Campaign')
+            by_template |= tracking.marketing_email_campaign.isin(
+                frappe.qb.from_(campaign).select(campaign.name).where(campaign.custom_email_template == template))
+        query = query.where(by_template)
+    if doctype in ('Lead','Contact','Customer'):
+        # Workflow e-mails are linked through their Communication's reference record.
+        referenced = (query.join(communication).on(communication.name == tracking.communication)
+                      .where(communication.reference_doctype == doctype).select(communication.reference_name))
     if doctype in ('Lead','Contact'):
-        return table.name.isin(query.select(tracking.lead if doctype == 'Lead' else tracking.contact))
+        return (table.name.isin(query.select(tracking.lead if doctype == 'Lead' else tracking.contact))
+                | table.name.isin(referenced))
     if doctype in ('Opportunity','Sales Order'):
         return table.contact_person.isin(query.select(tracking.contact))
     recipient = frappe.qb.DocType('Email Campaign')
-    return table.name.isin(query.join(recipient).on(recipient.name == tracking.marketing_campaign_recipient)
-                          .where(recipient.email_campaign_for == 'Customer').select(recipient.recipient))
+    return (table.name.isin(query.join(recipient).on(recipient.name == tracking.marketing_campaign_recipient)
+                           .where(recipient.email_campaign_for == 'Customer').select(recipient.recipient))
+            | table.name.isin(referenced))
 
 
 def visitor_activity_condition(doctype, node):

@@ -57,9 +57,13 @@ def _special(doctype, node):
     if kind == 'segment':
         return _('{0} segment {1}').format(_('Is member of') if node.get('operator') != 'not in' else _('Is not member of'), node.get('segment'))
     if kind == 'related':
-        return _('Connected {0} ({1})').format(node.get('doctype'), _(node.get('quantifier') or 'any'))
+        target = node.get('doctype')
+        rules = '; '.join(line for line in _tree(target, node.get('filters') or []))
+        if rules:
+            return _('{0} ({1}): {2}').format(_(target), _(node.get('quantifier') or 'any'), rules)
+        return _('Connected {0} ({1})').format(target, _(node.get('quantifier') or 'any'))
     if kind == 'activity':
-        return _('{0} in the last {1} days').format(node.get('event'), node.get('days'))
+        return activity_text(node)
     if kind == 'relative_date':
         unit = _(node.get('unit') or 'days')
         rule = {'older_than': _('more than {0} {1} ago'), 'within_next': _('in the next {0} {1}')}.get(node.get('comparison'), _('in the last {0} {1}'))
@@ -68,6 +72,19 @@ def _special(doctype, node):
         mode = {'any': _('has any of'), 'all': _('has all of'), 'none': _('has none of')}.get(node.get('mode'), node.get('mode'))
         return '{0} {1}: {2}'.format(_label(doctype, node.get('field')), mode, _value(node.get('values') or []))
     return str(kind)
+
+
+def activity_text(node):
+    """EM-36: "Opened e-mail Welcome (workflow e-mails) in the last 30 days"."""
+    parts = [_(node.get('event') or '')]
+    if node.get('email_template'):
+        parts.append(_('e-mail {0}').format(node['email_template']))
+    if node.get('campaign'):
+        parts.append(_('campaign {0}').format(node['campaign']))
+    source = {'campaign': _('campaign e-mails'), 'workflow': _('workflow e-mails')}.get(node.get('source'))
+    if source:
+        parts.append('({0})'.format(source))
+    return _('{0} in the last {1} days').format(' '.join(parts), node.get('days'))
 
 
 def _tree(doctype, node, prefix=''):
