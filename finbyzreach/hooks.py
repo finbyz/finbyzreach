@@ -24,7 +24,7 @@ add_to_apps_screen = [
 # include js, css files in header of desk.html
 app_include_css = [
     "/assets/finbyzreach/css/subscription_preferences.css?v=20261119.1",
-    "/assets/finbyzreach/css/segments.css?v=20261119.1",
+    "/assets/finbyzreach/css/segments.css?v=20261130.1",
     "/assets/finbyzreach/css/folder_sidebar.css?v=20261126.3",
     "/assets/finbyzreach/css/email_workspace.css?v=20261114.1",
 ]
@@ -36,9 +36,9 @@ app_include_js = [
     "/assets/finbyzreach/js/subscription_preferences.js?v=20261117.1",
     "/assets/finbyzreach/js/email_builder_composer.js?v=20261119.1",
     "/assets/finbyzreach/js/email_template_library.js?v=20261114.1",
-    "/assets/finbyzreach/js/email_template_quick_entry.js?v=20261119.1",
-    "/assets/finbyzreach/js/segment_membership.js?v=20261117.2",
-    "/assets/finbyzreach/js/segment_library.js?v=20261119.1",
+    "/assets/finbyzreach/js/email_template_quick_entry.js?v=20261130.1",
+    "/assets/finbyzreach/js/segment_membership.js?v=20261130.1",
+    "/assets/finbyzreach/js/segment_library.js?v=20261130.1",
     "/assets/finbyzreach/js/folder_sidebar.js?v=20261114.3",
     "/assets/finbyzreach/js/email_workspace.js?v=20261114.1",
 ]
@@ -229,6 +229,11 @@ doc_events = {
         "after_delete": ["finbyzreach.segment_automation.capture_related_change"],
         "on_cancel": ["finbyzreach.segment_automation.capture_related_change"],
     },
+    # SEG-13: address fields (country ...) are segment filters for Lead, Contact and Customer.
+    "Address": {
+        "on_update": ["finbyzreach.segment_automation.capture_address_change"],
+        "after_delete": ["finbyzreach.segment_automation.capture_address_change"],
+    },
     "Email Tracking Event": {
         "after_insert": ["finbyzreach.segment_automation.capture_activity", "finbyzreach.record_timeline.log_email_event"],
     },
@@ -261,6 +266,7 @@ scheduler_events = {
     "daily": [
         "finbyzreach.segment_automation.refresh_time_segments",
         "finbyzreach.segment_history.sample_all",
+        "finbyzreach.subscription_preferences.expire_pending_confirmations",
     ],
     # "hourly": [
     # 	"finbyzreach.tasks.hourly"
