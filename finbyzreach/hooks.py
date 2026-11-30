@@ -31,7 +31,7 @@ app_include_css = [
 after_request = ["finbyzreach.subscription_embed.set_subscription_embed_policy"]
 app_include_js = [
     "/assets/finbyzreach/js/form_route_guard.js?v=20261117.1",
-    "/assets/finbyzreach/js/manual_workflow_start.js?v=20261118.2",
+    "/assets/finbyzreach/js/manual_workflow_start.js?v=20261130.2",
     "/assets/finbyzreach/js/builder_list_navigation.js?v=20261117.2",
     "/assets/finbyzreach/js/subscription_preferences.js?v=20261117.1",
     "/assets/finbyzreach/js/email_builder_composer.js?v=20261119.1",
@@ -71,9 +71,9 @@ doctype_list_js = {
     "Automation Workflow": "public/js/doctype_list_js/automation_workflow_list.js",
     "Email Template": "public/js/doctype_list_js/email_template_list.js",
     "Email Template Master": "public/js/doctype_list_js/email_template_master_list.js",
-    "Lead": ["public/js/segment_list.js", "public/js/opt_in_list.js"],
-    "Contact": ["public/js/segment_list.js", "public/js/opt_in_list.js"],
-    "Customer": ["public/js/segment_list.js", "public/js/opt_in_list.js"],
+    "Lead": ["public/js/segment_list.js", "public/js/opt_in_list.js", "public/js/workflow_start_list.js"],
+    "Contact": ["public/js/segment_list.js", "public/js/opt_in_list.js", "public/js/workflow_start_list.js"],
+    "Customer": ["public/js/segment_list.js", "public/js/opt_in_list.js", "public/js/workflow_start_list.js"],
     "Opportunity": "public/js/segment_list.js",
     "Sales Order": "public/js/segment_list.js",
     "Campaign": "public/js/doctype_list_js/campaign_list.js",

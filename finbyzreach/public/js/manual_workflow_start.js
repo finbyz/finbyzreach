@@ -71,7 +71,20 @@ frappe.provide("frappe.manual_workflow_start");
         });
     }
 
-    // A list view has no per-DocType hook that survives other apps' list settings, so look at the page that opened.
+    // WF-04: called from workflow_start_list.js (doctype_list_js), which runs after the DocType's own
+    // list settings, so the action is added on every load, including a fresh page load.
+    frappe.manual_workflow_start.setup_list = function (doctype) {
+        const settings = frappe.listview_settings[doctype] = frappe.listview_settings[doctype] || {};
+        if (settings._manualWorkflowStart) return;
+        settings._manualWorkflowStart = true;
+        const previous = settings.onload;
+        settings.onload = function (listview) {
+            previous?.call(this, listview);
+            addAction(listview);
+        };
+    };
+
+    // Fallback for lists opened before the list settings above existed: look at the page that opened.
     function watch(attempt = 0) {
         // Empty before the first route is set (app_ready fires first), so never index a null.
         const route = frappe.get_route() || [];
