@@ -27,3 +27,13 @@
 .body-sidebar[data-title="Megasol Marketing Sidebar"] .sidebar-item-container:is([item-name="Campaign Studio"], [item-name="Email statistics"], [item-name="Email templates"]) {
     display: none !important;
 }
+
+.list-row-col.mm-email-send-time {
+    flex: 0 0 9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.list-row-col.mm-email-menu {
+    flex: 0 0 36px;
+    text-align: right;
+}

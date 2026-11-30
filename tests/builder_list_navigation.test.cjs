@@ -10,7 +10,7 @@ function environment() {
     let failSave = false, messages = 0;
     const frappe = {
         builder_list_navigation: {}, listview_settings: {},
-        email_template_builder: {}, provide() {},
+        email_template_builder: {}, megasol_marketing: {}, provide() {},
         user: {has_role: () => true},
         app: {sidebar: {current_module: 'Marketing'}},
         router: {slug: value => value.toLowerCase().replaceAll(' ', '-')},
@@ -136,5 +136,5 @@ test('Emails list fills the Status and Used in columns and leaves the row layout
     assert.ok(cells.custom_builder_mode.content.includes('In workflow'));
     assert.ok(cells.response.content.includes('WF &lt;A&gt;') || cells.response.content.includes('WF &lt;A>'));
     assert.ok(cells.response.tip.includes('WF B'));
-    assert.ok(cells.response.tip.includes('2026-11-16 08:00'));
+    assert.ok(!cells.response.tip.includes('2026-11-16 08:00'));
 });

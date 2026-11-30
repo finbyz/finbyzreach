@@ -17,84 +17,6 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 		frappe.email_template_library.open_builder(template_name);
 	}
 
-	function show_new_visual_template_dialog() {
-		let should_autofill_subject = true;
-		const dialog = new frappe.ui.Dialog({
-			title: __("New visual email template"),
-			fields: [
-				{
-					fieldname: "template_name",
-					fieldtype: "Data",
-					label: __("Template name"),
-					reqd: 1,
-					description: __("This becomes the Email Template document name."),
-				},
-				{
-					fieldname: "subject",
-					fieldtype: "Data",
-					label: __("Subject"),
-					reqd: 1,
-				},
-				// EM-16: the email type, language and folder are chosen here, not only in the Studio.
-				{
-					fieldname: "email_type",
-					fieldtype: "Link",
-					options: "Subscription Topic",
-					label: __("Email type"),
-					description: __("Decides who may receive this email. Transactional ignores marketing opt-outs."),
-					get_query: () => ({ filters: { disabled: 0, category: ["in", ["Mailing Type", "System"]] } }),
-				},
-				{
-					fieldname: "language",
-					fieldtype: "Select",
-					label: __("Language"),
-					options: ["", "de", "fr", "it", "en"].join("\n"),
-					default: "de",
-				},
-				{
-					fieldname: "folder",
-					fieldtype: "Link",
-					options: "Email Folder",
-					label: __("Folder"),
-				},
-			],
-			primary_action_label: __("Create and open builder"),
-			primary_action() {
-				const values = dialog.get_values();
-				if (!values) return;
-
-				frappe.call({
-					method: "finbyzreach.email_template_builder.api.create_visual_template",
-					args: {
-						template_name: values.template_name,
-						subject: values.subject,
-						email_type: values.email_type || "",
-						language: values.language || "",
-						folder: values.folder || "",
-					},
-					freeze: true,
-					freeze_message: __("Creating visual template..."),
-					callback(response) {
-						const message = response.message || {};
-						if (!message.name) return;
-						dialog.hide();
-						open_builder(message.name);
-					},
-				});
-			},
-		});
-
-		dialog.show();
-		dialog.fields_dict.subject.$input.on("input", () => {
-			should_autofill_subject = !dialog.fields_dict.subject.get_value();
-		});
-		dialog.fields_dict.template_name.$input.on("input", () => {
-			if (should_autofill_subject) {
-				dialog.set_value("subject", dialog.fields_dict.template_name.get_value() || "");
-			}
-		});
-	}
-
 	function show_ai_create_dialog(template_doctype) {
 		// Frappe passes the click event to a button handler, so a bare reference
 		// would arrive here as an Event rather than a doctype name. Sending that
@@ -142,7 +64,7 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 				{
 					fieldname: "template_name",
 					fieldtype: "Data",
-					label: __("Template name"),
+					label: template_doctype === "Email Template Master" ? __("Template name") : __("Email name"),
 					description: __("Leave blank to auto-generate from your prompt."),
 				},
 				{
@@ -166,7 +88,7 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 						template_doctype,
 					},
 					freeze: true,
-					freeze_message: __("AI is designing your email template from scratch..."),
+					freeze_message: __("Generating your design…"),
 					callback(response) {
 						const message = response.message || {};
 						if (!message.name || !message.route) return;
@@ -200,9 +122,7 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 	frappe.provide("frappe.email_template_builder");
 	frappe.email_template_builder.show_ai_create_dialog = show_ai_create_dialog;
 
-	// The list's main button creates an email template. Campaigns start from the
-	// Campaign list, the Marketing start page or a segment (Email Campaign Studio).
-	// EM-40: status, where used and send time of the emails on screen. They describe the campaigns and
+	// EM-40: status and where used of the emails on screen. They describe the campaigns and
 	// workflows that use an email, so they are fetched once per page and added to each row.
 	const STATUS_COLOURS = {Draft: "gray", Scheduled: "blue", "Preparing Audience": "blue", Sending: "orange", Paused: "orange",
 		Completed: "green", Failed: "red", Cancelled: "gray", "In workflow": "purple"};
@@ -230,15 +150,61 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 					? `<span class="indicator-pill ${STATUS_COLOURS[usage.status] || "gray"}">${frappe.utils.escape_html(__(usage.status))}</span>`
 					: `<span class="text-muted">${__("Not used yet")}</span>`;
 				const titles = usage.used_in.map((u) => u.title);
-				const time = usage.send_time ? frappe.datetime.str_to_user(usage.send_time.slice(0, 16)) : "";
-				const used = titles.join(", ") + (time ? (titles.length ? " · " : "") + time : "");
+				const used = titles.join(", ");
 				el.find(`.list-row-col[data-fieldname="${STATUS_COLUMN}"]`).html(status);
 				el.find(`.list-row-col[data-fieldname="${USED_COLUMN}"]`)
 					.html(`<span class="text-muted">${frappe.utils.escape_html(used)}</span>`).attr("title", used);
 			});
 		});
 	}
-	frappe.listview_settings["Email Template"].refresh = show_usage;
+	function show_sendings(listview) {
+		const marketing = frappe.megasol_marketing;
+		if (!marketing?.menu_button || !listview.$result) return;
+		const column = (type, value) => $("<div>").addClass("list-row-col " + type).append(value);
+		listview.$result.find(".list-row-head .list-header-subject").each((_index, header) => {
+			if ($(header).children(".mm-email-send-time").length) return;
+			$(header).append(column("mm-email-send-time", $("<span>").text(__("Send time"))), column("mm-email-menu"));
+		});
+		const rows = listview.$result.find(".list-row-container").toArray().map(element => {
+			const $element = $(element);
+			return {name: $element.find(".list-row-checkbox").attr("data-name"), $row: $element.find(".list-row .level-left").first()};
+		}).filter(({name, $row}) => name && $row.length);
+		if (!rows.length) return;
+		for (const {$row} of rows) {
+			$row.children(".mm-email-send-time,.mm-email-menu").remove();
+			$row.append(column("mm-email-send-time", $("<span>").text("—")), column("mm-email-menu"));
+		}
+		return frappe.call({method: "finbyzreach.marketing_actions.email_sendings", type: "POST", args: {
+			template_names: JSON.stringify(rows.map(row => row.name)),
+		}}).then(({message}) => {
+			for (const {name, $row} of rows) {
+				const sending = message?.[name];
+				if (!$row[0].isConnected) continue;
+				const time = sending?.send_time ? frappe.datetime.str_to_user(sending.send_time.slice(0, 16)) : "—";
+				$row.children(".mm-email-send-time").text(time);
+				const actions = [{label: __("Open email"), action: () => {
+					window.location.href = frappe.listview_settings["Email Template"].get_form_link({name});
+				}}];
+				if (sending) actions.push({label: __("Open sending"), action: () => marketing.go(marketing.studio_url(sending.campaign))});
+				if (sending?.can_duplicate) actions.push({label: __("Duplicate sending"), action: () => marketing.duplicate_campaign(sending.campaign)});
+				const labels = marketing.campaign_action_labels();
+				for (const action of sending?.actions || []) {
+					actions.push({label: labels[action], danger: action === "cancel", action: () => marketing.campaign_action(sending.campaign, action, () => listview.refresh())});
+				}
+				const $button = $(marketing.menu_button(__("Sending actions")));
+				$button.on("click", event => {
+					event.preventDefault();
+					event.stopPropagation();
+					marketing.row_menu(event.currentTarget, actions);
+				});
+				$row.children(".mm-email-menu").empty().append($button);
+			}
+		});
+	}
+	frappe.listview_settings["Email Template"].refresh = function (listview) {
+		show_usage(listview);
+		show_sendings(listview);
+	};
 
 	function selected_emails(listview) {
 		const names = listview.get_checked_items().map((row) => row.name);
@@ -247,8 +213,9 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 	}
 
 	frappe.listview_settings["Email Template"].primary_action = function () {
-		if (can_design_email()) show_new_visual_template_dialog();
-		else frappe.new_doc("Email Template");
+		const open = () => frappe.megasol_marketing.go(frappe.megasol_marketing.studio_url());
+		if (frappe.megasol_marketing?.studio_url) return open();
+		return frappe.require("/assets/finbyzreach/js/email_workspace.js", open);
 	};
 
 	function set_create_button(listview) {
@@ -273,9 +240,12 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 		frappe.require([
 			"/assets/finbyzreach/css/email_workspace.css",
 			"/assets/finbyzreach/js/email_workspace.js",
-		], () => frappe.email_workspace?.mount(listview.page, "emails"));
+		], () => {
+			frappe.email_workspace?.mount(listview.page, "emails");
+			if (listview.$result) show_sendings(listview);
+		});
 		// EM-40: sending status (draft, scheduled, sending, sent) as a filter and a badge.
-		if (!listview._sending_status_filter) {
+		if (!listview._sending_status_filter && typeof listview.page.add_inner_button === "function") {
 			listview._sending_status_filter = true;
 			let request_id = 0;
 			const apply = async status => {
@@ -322,16 +292,10 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 		}
 		if (!can_design_email() || listview._visual_builder_actions_added) return;
 
-		listview.page.add_button(__("Build with AI ✨"), () => show_ai_create_dialog("Email Template"));
-		listview.page.add_button(__("Choose Template"), () => frappe.email_template_library.choose_master());
-		listview.page.add_inner_button(__("Choose from Library"), () => frappe.email_template_library.choose_master(), __("Builder"));
-		listview.page.add_inner_button(__("Manage Master Templates"), () => frappe.set_route("List", "Email Template Master"), __("Builder"));
-		listview.page.add_inner_button(__("Build with AI ✨"), () => show_ai_create_dialog("Email Template"), __("Builder"));
-		listview.page.add_inner_button(__("New Visual Email"), show_new_visual_template_dialog, __("Builder"));
 		listview.page.add_action_item(__("Open Visual Builder"), () => {
 			const selected = listview.get_checked_items();
 			if (!selected.length) {
-				frappe.msgprint(__("Select an Email Template first."));
+				frappe.msgprint(__("Select an email first."));
 				return;
 			}
 			open_builder(selected[0].name);
@@ -339,7 +303,7 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 		listview.page.add_action_item(__("Create Master from Email"), () => {
 			const selected = listview.get_checked_items();
 			if (!selected.length) {
-				frappe.msgprint(__("Select an Email Template first."));
+				frappe.msgprint(__("Select an email first."));
 				return;
 			}
 			frappe.email_template_library.create_master_from_email(selected[0].name);

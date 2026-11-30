@@ -5,8 +5,9 @@ frappe.provide("frappe.megasol_marketing");
 // One place: a Desk URL that names the sidebar on screen, so Megasol Marketing pages (Studio, report,
 // lists) open inside the Megasol Marketing sidebar, also after a reload. The sidebar lists them.
 frappe.megasol_marketing.url = function (path) {
-    const shell = frappe.app?.sidebar?.current_module;
-    return shell && frappe.boot?.module_sidebars?.[shell] && frappe.router?.shell_slug
+    const sidebars = frappe.boot?.module_sidebars || {};
+    const shell = ["Megasol Marketing Sidebar", "Megasol Marketing", frappe.app?.sidebar?.current_module].find(name => name && sidebars[name]);
+    return shell && frappe.router?.shell_slug
         ? `/desk/${frappe.router.shell_slug(shell)}/${path}` : `/desk/${path}`;
 };
 frappe.megasol_marketing.go = function (url) {

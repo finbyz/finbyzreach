@@ -26,7 +26,7 @@ app_include_css = [
     "/assets/finbyzreach/css/subscription_preferences.css?v=20261119.1",
     "/assets/finbyzreach/css/segments.css?v=20261130.1",
     "/assets/finbyzreach/css/folder_sidebar.css?v=20261126.3",
-    "/assets/finbyzreach/css/email_workspace.css?v=20261114.1",
+    "/assets/finbyzreach/css/email_workspace.css?v=20261130.2",
 ]
 after_request = ["finbyzreach.subscription_embed.set_subscription_embed_policy"]
 app_include_js = [
@@ -40,7 +40,7 @@ app_include_js = [
     "/assets/finbyzreach/js/segment_membership.js?v=20261130.1",
     "/assets/finbyzreach/js/segment_library.js?v=20261130.1",
     "/assets/finbyzreach/js/folder_sidebar.js?v=20261114.3",
-    "/assets/finbyzreach/js/email_workspace.js?v=20261114.1",
+    "/assets/finbyzreach/js/email_workspace.js?v=20261130.2",
 ]
 
 # include js, css files in header of web template

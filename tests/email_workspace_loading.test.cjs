@@ -45,7 +45,7 @@ test('statistics waits for navigation assets before mounting', () => {
     const code = fs.readFileSync(path.join(base, 'finbyzreach/page/email_campaign_report/email_campaign_report.js'), 'utf8');
     const context = {frappe, __: x => x};
     vm.runInNewContext(code + '\nglobalThis.Report = EmailCampaignReport;', context);
-    for (const method of ['render', 'makeControls', 'bind', 'applyRoute']) context.Report.prototype[method] = () => {};
+    for (const method of ['render', 'makeControls', 'bind', 'applyRoute', 'loadWorkflowUsage']) context.Report.prototype[method] = () => {};
     assert.doesNotThrow(() => new context.Report({}));
     frappe.email_workspace = {mount(p, tab) { mounted = {p, tab}; }};
     callback();

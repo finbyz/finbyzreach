@@ -46,9 +46,7 @@ def get_start_data():
         "first_name": frappe.get_cached_value("User", frappe.session.user, "first_name") or "",
         "timezone": "Europe/Zurich",
         "actions": {
-            "email": _allowed("Campaign", "create") and (
-                _allowed("Lead") or (_allowed("Customer") and _allowed("Contact"))
-            ),
+            "email": _allowed("Campaign", "create") and any(_allowed(doctype) for doctype in ("Lead", "Contact")),
             "segment": _allowed("Reach Segment", "create"),
             "workflow": _allowed("Automation Workflow", "create") and bool(
                 {"Automation Builder", "Automation Publisher", "System Manager"}.intersection(frappe.get_roles())
@@ -66,12 +64,19 @@ def get_start_data():
     filters = {"custom_email_template": ["is", "set"]}
     upcoming = frappe.get_list(
         "Campaign", fields=list(CAMPAIGN_FIELDS),
-        filters={**filters, "custom_broadcast_status": ["in", UPCOMING_STATUSES]},
+        filters={"custom_broadcast_status": ["in", UPCOMING_STATUSES]},
+        # A Studio draft gets a step before it has a design. Native CRM campaigns don't.
+        or_filters=[["custom_studio_step", "is", "set"], ["custom_email_template", "is", "set"]],
         order_by="custom_broadcast_status desc, custom_start_on asc, modified desc", limit_page_length=UPCOMING_LIMIT,
     )
-    can_act = _allowed("Campaign", "write") and _allowed("Campaign", "email")
-    result["can_duplicate"] = _allowed("Campaign", "create") and can_duplicate_campaign()
-    result["upcoming"] = [_campaign_row(row, can_act) for row in upcoming]
+    result["can_duplicate"] = can_duplicate_campaign()
+    for row in upcoming:
+        can_act = (
+            not row.custom_queued and bool(actions_for_status(row.custom_broadcast_status))
+            and frappe.has_permission("Campaign", "write", doc=row.name)
+            and frappe.has_permission("Campaign", "email", doc=row.name)
+        )
+        result["upcoming"].append(_campaign_row(row, can_act))
     if not result["can_read_statistics"]:
         return result
     recent = frappe.get_list(
