@@ -30,3 +30,8 @@ finbyzreach.patches.v1_0.recompile_visual_emails
 
 finbyzreach.patches.v1_0.index_soft_bounce_recipients
 finbyzreach.patches.v1_0.drop_soft_bounce_lookup_index
+finbyzreach.patches.v1_0.rename_campaign_topic_skip_reason
+finbyzreach.patches.v1_0.backfill_segment_definition_change
+finbyzreach.patches.v1_0.backfill_email_type_language
+finbyzreach.patches.v1_0.subscription_center_languages
+finbyzreach.patches.v1_0.expire_pending_subscriptions
