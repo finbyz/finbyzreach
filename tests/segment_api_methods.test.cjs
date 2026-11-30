@@ -11,10 +11,11 @@ test('record membership form actions send GET to the read-only endpoint', async 
         ui: { form: { on: (doctype, handlers) => { forms[doctype] = handlers; } } },
         model: { can_read: () => true, can_write: () => false },
         listview_settings: {}, realtime: { on: () => {} },
-        call: options => { calls.push(options); return Promise.resolve({ message: [] }); }
+        call: options => { calls.push(options); return Promise.resolve({ message: {segments: []} }); }
     };
     const source = fs.readFileSync(path.join(__dirname, '../finbyzreach/public/js/segment_membership.js'), 'utf8');
     vm.runInNewContext(source, { frappe, __: text => text });
+    frappe.reach_segment_membership.render_section = () => {};
     for (const doctype of ['Lead', 'Contact', 'Customer']) {
         forms[doctype].refresh({ is_new: () => false, doc: {name:'TEST-RECORD'}, add_custom_button: () => {} });
     }
@@ -60,6 +61,7 @@ test('saved record forms offer Static add-to-segment, use POST and reload only m
         async call(options) { calls.push(options); return {message: {segments: []}}; },
     };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../finbyzreach/public/js/segment_membership.js'), 'utf8'), {frappe, __: text => text});
+    frappe.reach_segment_membership.render_section = () => {};
     for (const doctype of ['Lead', 'Contact', 'Customer', 'Opportunity', 'Sales Order']) {
         calls.length = 0;
         const doc = {name: 'RECORD-1'};

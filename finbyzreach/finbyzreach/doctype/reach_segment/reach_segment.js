@@ -1,19 +1,19 @@
 // Saved filters remain the authority for Active membership.
 // SEG-17: plain words for Frappe's "Like" / "Not Like" in segment filter rows.
-class ReachSegmentFilter extends frappe.ui.Filter {
-    set_conditions() {
-        super.set_conditions();
-        const words = {"like": __("contains"), "not like": __("does not contain")};
-        for (const condition of this.conditions) if (words[condition[0]]) condition[1] = words[condition[0]];
-    }
-}
 function reachFilterGroup(options) {
     const group = new frappe.ui.FilterGroup(options);
-    group._push_new_filter = function(...args) {
-        const original = frappe.ui.Filter;
-        frappe.ui.Filter = ReachSegmentFilter;
-        try { return frappe.ui.FilterGroup.prototype._push_new_filter.apply(this, args); }
-        finally { frappe.ui.Filter = original; }
+    const pushFilter = group._push_new_filter;
+    group._push_new_filter = function (...args) {
+        const result = pushFilter.apply(this, args);
+        const filter = result || this.filters?.at(-1);
+        if (filter?.conditions) {
+            const words = {like: __("contains"), "not like": __("does not contain")};
+            filter.conditions = filter.conditions.map(condition => [condition[0], words[condition[0]] || condition[1]]);
+            for (const [value, word] of Object.entries(words)) {
+                filter.filter_edit_area?.find(".condition option").filter((_index, option) => option.value === value).text(word);
+            }
+        }
+        return result;
     };
     return group;
 }
@@ -40,11 +40,11 @@ class ReachSegmentBuilder {
         this.frm.toggle_display("exclude_filters_json", false);
         this.$root = this.frm.get_field("filter_groups_json").$wrapper.empty();
         this.$root.html(`<div class="rs-layout">
-            <section class="rs-filters"><h4>${__("Filters")}</h4>
+            <section class="rs-filters"><h4>${__("Include")}</h4>
                 <div class="rs-match-control"><label for="rs-match">${__("Match groups")}</label><select id="rs-match" class="form-control rs-match"><option value="OR">${__("Any")}</option><option value="AND">${__("All")}</option></select></div>
                 <div class="rs-include"></div><button type="button" class="btn btn-default btn-sm rs-add">${__("Add group")}</button>
                 <div class="rs-special-actions"><button type="button" class="btn btn-primary btn-sm rs-add-pick">${__("Add condition")}</button><button type="button" class="btn btn-default btn-sm rs-add-segment">${__("Segment condition")}</button><button type="button" class="btn btn-default btn-sm rs-add-related">${__("Connected object")}</button><button type="button" class="btn btn-default btn-sm rs-add-activity">${__("Activity")}</button></div><div class="rs-specials"></div>
-                <h4>${__("Exclusions")}</h4><p class="text-muted">${__("Exclusions always take precedence, including over manual additions.")}</p>
+                <h4>${__("Exclude")}</h4><p class="text-muted">${__("Exclusions always take precedence, including over manual additions.")}</p>
                 <div class="rs-exclude"></div><button type="button" class="btn btn-default btn-sm rs-add-exclude">${__("Add exclusion group")}</button>
                 <div class="rs-excluded-segments"></div>
             </section>

@@ -23,8 +23,8 @@ function library({ writable = true, readable = true } = {}) {
         reach_segment_library: {}, provide() {},
         email_template_library: { ensure_styles() { styleCalls++; } },
         utils: { escape_html: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'), icon: () => '' },
-        model: { can_read: () => readable, can_create: () => writable, can_write: () => writable },
-        ui: { Dialog: class { constructor() { this.fields_dict = {browser: {$wrapper: root}}; } show() {} } },
+        model: { can_read: () => readable, can_create: () => writable, can_write: () => writable, can_delete: () => writable },
+        ui: { form: {}, Dialog: class { constructor() { this.fields_dict = {browser: {$wrapper: root}}; } show() {} } },
         msgprint() {}, show_alert() {},
         call: async options => {
             calls.push(JSON.parse(JSON.stringify(options)));

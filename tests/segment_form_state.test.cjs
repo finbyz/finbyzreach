@@ -10,7 +10,7 @@ function form({ legacy = false, expression = null } = {}) {
     class Element {
         constructor() { this.children = new Map(); this.value = undefined; }
         empty() { this.children.clear(); return this; }
-        html() { return this; } on() { return this; } append() { return this; }
+        html() { return this; } on() { return this; } off() { return this; } append() { return this; }
         prop() { return this; } remove() { return this; }
         find(selector) {
             if (!this.children.has(selector)) this.children.set(selector, new Element());
@@ -23,10 +23,11 @@ function form({ legacy = false, expression = null } = {}) {
     const root = new Element();
     const frappe = {
         model: { with_doctype: () => Promise.resolve() },
+        meta: {get_docfield: () => null},
         utils: { escape_html: value => String(value), parse_json: JSON.parse },
         ui: {
             FilterGroup: class {
-                constructor(options) { this.options = options; this.filters = []; }
+                constructor(options) { this.options = options; this.filters = []; this.wrapper = options.parent; }
                 add_filters(filters) {
                     return new Promise(resolve => pending.push(() => {
                         this.filters = JSON.parse(JSON.stringify(filters));
