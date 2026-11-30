@@ -75,7 +75,15 @@ export function collectBuilderSuggestions(document: BuilderDocument, mergeFields
     })
   }
 
+  let hasUnsubscribeLink = false
   walkBlocks(document, (block) => {
+    if (
+      block.type === 'unsubscribe_link'
+      || block.type === 'compliance_links'
+      || (block.type === 'code' && textValue(block.content.html).includes('unsubscribe_url'))
+    ) {
+      hasUnsubscribeLink = true
+    }
     if (block.type === 'image') {
       const src = textValue(block.content.src)
       const alt = textValue(block.content.alt)
@@ -128,6 +136,19 @@ export function collectBuilderSuggestions(document: BuilderDocument, mergeFields
       })
     }
   })
+
+  // EM-11: the system adds no unsubscribe link of its own, and a marketing email
+  // without one is refused at sending. The builder does not know the email type,
+  // so this is a warning; transactional emails do not need the link.
+  if (document.schema.sections.length && !hasUnsubscribeLink) {
+    pushUnique(suggestions, {
+      id: 'links:missing-unsubscribe',
+      severity: 'warning',
+      category: 'Links',
+      title: 'No unsubscribe link',
+      message: 'Add an Unsubscribe link block. Marketing emails without one cannot be sent or used in a workflow; transactional emails do not need it.',
+    })
+  }
 
   const severityOrder = { error: 0, warning: 1, info: 2 }
   return suggestions.sort((left, right) => severityOrder[left.severity] - severityOrder[right.severity] || left.category.localeCompare(right.category) || left.title.localeCompare(right.title))

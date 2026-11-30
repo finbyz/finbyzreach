@@ -4,7 +4,6 @@ import hashlib
 import hmac
 import json
 import re
-from html import escape
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from email.utils import formataddr
@@ -1506,9 +1505,6 @@ def _dispatch_recipient(recipient, campaign):
 		f"/view_email?{get_signed_params({'campaign_recipient': recipient.name})}"
 	)
 	compliance_urls = recipient_urls(recipient)
-	from finbyzreach.consent import FOOTER_LABELS
-	from finbyzreach.subscription_preferences import email_language
-	footer_labels = FOOTER_LABELS.get(email_language(campaign.name)) or (_("Unsubscribe"), _("Email preference center"))
 	from finbyzreach.ab_test import variant_content
 	snapshot_subject, snapshot_html = variant_content(campaign, recipient)
 	rendered = render_campaign_snapshot(
@@ -1517,22 +1513,11 @@ def _dispatch_recipient(recipient, campaign):
 		template_doc,
 		extra_context={"email_preview_url": preview_url, "customer": party if audience_doctype == "Customer" else None, "contact": contact, **compliance_urls},
 	)
-	present_links = {str(link.get("href") or "") for link in BeautifulSoup(rendered.html, "html.parser").find_all("a")}
 	html = decorate_campaign_links(rendered.html, campaign, recipient.name)
-	missing_links = []
-	if campaign.custom_subscription_topic != "Transactional" and compliance_urls["unsubscribe_url"] not in present_links:
-		missing_links.append(
-			f'<a href="{escape(compliance_urls["unsubscribe_url"], quote=True)}">'
-			f'{escape(campaign.get("custom_unsubscribe_label") or footer_labels[0])}</a>'
-		)
-	if campaign.custom_subscription_topic != "Transactional" and compliance_urls["email_preference_center_url"] not in present_links:
-		missing_links.append(
-			f'<a href="{escape(compliance_urls["email_preference_center_url"], quote=True)}">'
-			f'{escape(campaign.get("custom_preference_label") or footer_labels[1])}</a>'
-		)
-	if missing_links:
-		footer = f'<div class="email-preferences" style="padding:20px;text-align:center;font-size:12px">{" &nbsp;|&nbsp; ".join(missing_links)}</div>'
-		html = _insert_email_footer(html, footer)
+	# EM-11: Megasol places the unsubscribe and preference links in the email itself.
+	# Sending is refused without an unsubscribe link (validate_schedule_preflight), so
+	# the system adds no links of its own; an extra footer gave every email two
+	# unsubscribe links, in English even in German emails.
 	delivery_html = (																																	
 		_ensure_raw_html_delivery_markers(html)
 		if campaign.custom_template_mode == "Visual"

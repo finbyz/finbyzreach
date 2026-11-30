@@ -1179,12 +1179,6 @@ def send_test(payload=None, recipient=None, sample_lead=None, recipients=None):
 				test_params["contact"] = sample_context["contact"].name
 	preview_url = get_url(f"/view_email?{get_signed_params(test_params)}")
 
-	rendered = render_campaign_snapshot(
-		snapshot.subject,
-		snapshot.html,
-		lead,
-		extra_context={"email_preview_url": preview_url, **sample_context},
-	)
 	tracking_context = frappe._dict(
 		custom_enable_click_tracking=0,
 		custom_utm_source=str(
@@ -1199,9 +1193,6 @@ def send_test(payload=None, recipient=None, sample_lead=None, recipients=None):
 			if frozen
 			else slug(_required(payload, "campaign_title", _("Campaign Title")))
 		),
-	)
-	html = email_marketing.decorate_campaign_links(
-		rendered.html, tracking_context, "studio-test", track_clicks=0
 	)
 	reply_to = str(
 		(campaign.custom_reply_to if frozen else payload.get("reply_to")) or ""
@@ -1222,20 +1213,57 @@ def send_test(payload=None, recipient=None, sample_lead=None, recipients=None):
 			payload.get("attachments") or [], campaign.name if campaign else None
 		)
 	test_attachments = [{"fid": row.name} for row in attachment_rows]
-	queue = frappe.sendmail(
-		recipients=allowed,
-		sender=sender,
-		reply_to=reply_to or None,
-		subject=f"[TEST] {rendered.subject}",
-		content=html,
-		reference_doctype=lead.doctype,
-		reference_name=lead.name,
-		raw_html=snapshot.mode == "Visual",
-		add_css=snapshot.mode != "Visual",
-		add_unsubscribe_link=0,
-		attachments=test_attachments or None,
-	)
-	return {"status": "queued", "email_queue": queue.name if queue else None, "recipients": allowed, "blocked": blocked}
+	# EM-11: the unsubscribe and preference links of the template must work in the
+	# test too. Each tester gets the links of their own address, so a click can
+	# only ever change the tester's own subscription (after a confirmation page).
+	from finbyzreach.subscription_preferences import address_urls
+
+	marketing = bool(test_topic) and test_topic != "Transactional"
+	language = _test_email_language(campaign, payload) if marketing else None
+	queues = []
+	for batch in ([[email] for email in allowed] if marketing else [allowed]):
+		compliance_urls = address_urls(batch[0], test_topic, language=language) if marketing else {}
+		rendered = render_campaign_snapshot(
+			snapshot.subject,
+			snapshot.html,
+			lead,
+			extra_context={"email_preview_url": preview_url, **sample_context, **compliance_urls},
+		)
+		html = email_marketing.decorate_campaign_links(
+			rendered.html, tracking_context, "studio-test", track_clicks=0
+		)
+		queue = frappe.sendmail(
+			recipients=batch,
+			sender=sender,
+			reply_to=reply_to or None,
+			subject=f"[TEST] {rendered.subject}",
+			content=html,
+			reference_doctype=lead.doctype,
+			reference_name=lead.name,
+			raw_html=snapshot.mode == "Visual",
+			add_css=snapshot.mode != "Visual",
+			add_unsubscribe_link=0,
+			attachments=test_attachments or None,
+		)
+		if queue:
+			queues.append(queue.name)
+	return {
+		"status": "queued",
+		"email_queue": queues[0] if queues else None,
+		"email_queues": queues,
+		"recipients": allowed,
+		"blocked": blocked,
+	}
+
+
+def _test_email_language(campaign, payload):
+	"""Language of the tested email, so its links open the matching pages."""
+	template = campaign.custom_email_template if campaign else payload.get("email_template")
+	if template and frappe.db.has_column("Email Template", "custom_language"):
+		language = str(frappe.db.get_value("Email Template", template, "custom_language") or "").lower()[:2]
+		if language:
+			return language
+	return "de"
 																														
 
 

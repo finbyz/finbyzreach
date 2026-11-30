@@ -47,6 +47,45 @@ class StudioTestSendTest(TestCase):
 		self.assertEqual(result["blocked"], [{"email": "bounced@example.com", "reason": "Hard bounce"}])
 
 
+	def test_marketing_test_gives_each_tester_the_links_of_their_own_address(self):
+		"""EM-11: the template's unsubscribe link works in the test and only touches the tester."""
+		sends, contexts = [], []
+		def fake_sendmail(**kwargs):
+			sends.append(kwargs)
+			return frappe._dict(name=f"EQ-{len(sends)}")
+		def fake_render(subject, html, lead, extra_context=None):
+			contexts.append(extra_context or {})
+			return frappe._dict(subject=subject, html=f'<a href="{extra_context.get("unsubscribe_url")}">Abmelden</a>')
+		def fake_urls(email, topic, language=None):
+			return {"unsubscribe_url": f"https://example.com/u/{email}/{topic}/{language}",
+				"email_preference_center_url": f"https://example.com/p/{email}"}
+		account = frappe._dict(email_id="marketing@megasol.ch", enable_outgoing=1, check_permission=lambda *_: None)
+		lead = frappe._dict(doctype="Lead", name="LEAD-1")
+		with patch.object(studio, "_check_permission"), \
+				patch.object(studio.email_marketing, "test_recipient_exclusion", return_value=None), \
+				patch.object(studio, "_check_test_email_rate_limit"), \
+				patch.object(frappe, "get_doc", return_value=account), \
+				patch.object(studio, "_sample_document", return_value=(lead, {})), \
+				patch.object(studio, "get_campaign_snapshot", return_value=frappe._dict(mode="Visual", subject="S", html="x", reference_doctype=None)), \
+				patch.object(studio, "render_campaign_snapshot", side_effect=fake_render), \
+				patch.object(studio.email_marketing, "decorate_campaign_links", side_effect=lambda html, *a, **k: html), \
+				patch.object(studio, "_test_email_language", return_value="de"), \
+				patch("finbyzreach.subscription_preferences.address_urls", side_effect=fake_urls), \
+				patch.object(studio, "get_url", return_value="https://example.com/view"), \
+				patch.object(frappe, "sendmail", side_effect=fake_sendmail):
+			result = studio.send_test(
+				payload={"email_account": "Marketing", "email_template": "T", "campaign_title": "Test",
+					"audience_doctype": "Lead", "subscription_topic": "Stammtisch Newsletter"},
+				recipients='["a@example.com", "b@example.com"]', sample_lead="LEAD-1",
+			)
+		self.assertEqual([send["recipients"] for send in sends], [["a@example.com"], ["b@example.com"]])
+		self.assertIn("https://example.com/u/a@example.com/Stammtisch Newsletter/de", sends[0]["content"])
+		self.assertIn("https://example.com/u/b@example.com/Stammtisch Newsletter/de", sends[1]["content"])
+		self.assertEqual(contexts[1]["email_preference_center_url"], "https://example.com/p/b@example.com")
+		self.assertEqual(result["email_queues"], ["EQ-1", "EQ-2"])
+		self.assertEqual(result["email_queue"], "EQ-1")
+
+
 class StudioTimezoneTest(TestCase):
 	def test_studio_times_are_europe_zurich_unless_site_config_overrides(self):
 		with patch.object(frappe, "conf", frappe._dict()):

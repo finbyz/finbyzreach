@@ -9,6 +9,14 @@ from finbyzreach import email_marketing as mail
 from finbyzreach import campaign_preparation as preparation
 
 
+def fake_queue():
+    """An Email Queue stand-in: the send path also stores List-Unsubscribe headers on it."""
+    queue = MagicMock()
+    queue.name = 'QUEUE-1'
+    queue.message = ''
+    return queue
+
+
 class BulkDeliveryTest(TestCase):
     def setUp(self):
         frappe.local.db = MagicMock()
@@ -40,16 +48,50 @@ class BulkDeliveryTest(TestCase):
             render = context.enter_context(patch.object(mail, 'render_campaign_snapshot', return_value=frappe._dict(subject='Hello Ada', html='<p>Hello Ada</p>')))
             context.enter_context(patch.object(mail, 'decorate_campaign_links', side_effect=lambda html,*args:html))
             context.enter_context(patch.object(mail, '_sender', return_value='test@example.invalid'))
+            context.enter_context(patch.object(mail, '_mail_attachments', return_value=[]))
             context.enter_context(patch.object(mail, 'make', return_value={'name':communication.name}))
             context.enter_context(patch.object(mail, '_log_event'))
             context.enter_context(patch.object(mail, 'now_datetime', return_value=datetime(2026,11,6)))
-            send = context.enter_context(patch.object(frappe, 'sendmail', return_value=frappe._dict(name='QUEUE-1')))
+            send = context.enter_context(patch.object(frappe, 'sendmail', return_value=fake_queue()))
             mail._dispatch_recipient(recipient, self.campaign)
         self.assertIs(render.call_args.args[2], contact)
         self.assertIs(render.call_args.kwargs['extra_context']['contact'], contact)
         self.assertEqual(send.call_args.kwargs['reference_doctype'], 'Contact')
         self.assertEqual(send.call_args.kwargs['send_priority'], 0)
         communication.append.assert_called_once_with('timeline_links', {'link_doctype':'Campaign','link_name':self.campaign.name})
+    def test_marketing_send_adds_no_unsubscribe_footer_of_its_own(self):
+        """EM-11: the email carries Megasol's own links; the system adds none (no double link)."""
+        from contextlib import ExitStack
+        lead = frappe._dict(name='LEAD-1', first_name='Ada')
+        communication = MagicMock()
+        communication.name = 'COMM-1'
+        recipient = frappe._dict(name='REC-1', email_campaign_for='Lead', recipient=lead.name,
+            custom_recipient_email='ada@example.invalid')
+        rendered = '<p>Hallo Ada</p><p><a href="https://example.invalid/unsubscribe">Abmelden</a></p>'
+        self.campaign.update(custom_snapshot_subject='Hallo', custom_snapshot_html='<p>Hallo</p>',
+            custom_template_mode='Standard', custom_subscription_topic='Stammtisch Newsletter')
+        for html in (rendered, '<p>Hallo Ada</p>'):
+            with ExitStack() as context:
+                context.enter_context(patch.object(frappe, 'get_doc', side_effect=[lead, communication]))
+                context.enter_context(patch.object(mail, 'get_signed_params', return_value='signed'))
+                context.enter_context(patch.object(mail, 'get_url', return_value='https://example.invalid/view_email'))
+                context.enter_context(patch.object(mail, 'recipient_urls', return_value={
+                    'unsubscribe_url':'https://example.invalid/unsubscribe',
+                    'email_preference_center_url':'https://example.invalid/preferences'}))
+                context.enter_context(patch.object(mail, 'render_campaign_snapshot', return_value=frappe._dict(subject='Hallo Ada', html=html)))
+                context.enter_context(patch.object(mail, 'decorate_campaign_links', side_effect=lambda html,*args:html))
+                context.enter_context(patch.object(mail, '_sender', return_value='test@example.invalid'))
+                context.enter_context(patch.object(mail, '_mail_attachments', return_value=[]))
+                context.enter_context(patch.object(mail, 'make', return_value={'name':communication.name}))
+                context.enter_context(patch.object(mail, '_log_event'))
+                context.enter_context(patch('finbyzreach.consent.add_list_headers'))
+                context.enter_context(patch.object(mail, 'now_datetime', return_value=datetime(2026,11,30)))
+                send = context.enter_context(patch.object(frappe, 'sendmail', return_value=fake_queue()))
+                mail._dispatch_recipient(recipient, self.campaign)
+            content = send.call_args.kwargs['content']
+            self.assertEqual(content, html)
+            self.assertNotIn('email-preferences', content)
+            self.assertLessEqual(content.count('https://example.invalid/unsubscribe'), 1)
     def dispatch_context(self, recipients, fail=False):
         from contextlib import ExitStack
         context = ExitStack()
