@@ -42,14 +42,24 @@ frappe.pages["email-template-builder"].on_page_load = function (wrapper) {
 	}
 };
 
+// The route is email-template-builder/<name>/<doctype>/<sidebar>. An email name may itself
+// contain "/" (e.g. "Newsletter 18/11"), which the router splits into extra segments, so the
+// doctype segment is located and everything before it is the name.
+function parseBuilderRoute(route) {
+	const parts = route.slice(1);
+	const index = parts.findIndex((part, position) => position > 0 && (part === "Email Template" || part === "Email Template Master"));
+	if (index === -1) return {name: parts.join("/"), doctype: "Email Template", sidebar: undefined};
+	return {name: parts.slice(0, index).join("/"), doctype: parts[index], sidebar: parts[index + 1]};
+}
+
 frappe.pages["email-template-builder"].on_page_show = function (wrapper) {
-	const route = frappe.get_route();
-	const name = route[1];
+	const parsed = parseBuilderRoute(frappe.get_route());
+	const name = parsed.name;
 	// A Page belongs to its own module; restore the launching workspace using the native sidebar API.
 	// EM-01: a direct link without a sidebar segment opens in the Megasol Marketing sidebar.
-	const sidebar = builderSidebar(route[3]);
+	const sidebar = builderSidebar(parsed.sidebar);
 	if (sidebar) frappe.app?.sidebar?.select_shell(sidebar);
-	const doctype = route[2] === "Email Template Master" ? "Email Template Master" : "Email Template";
+	const doctype = parsed.doctype === "Email Template Master" ? "Email Template Master" : "Email Template";
 	if (!name) {
 		frappe.set_route("List", doctype);
 		return;
