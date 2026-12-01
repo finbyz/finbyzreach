@@ -49,8 +49,9 @@
 .cc-types { table-layout: fixed; width: 100%; }
 .cc-types td, .cc-types th { vertical-align: top; }
 .cc-types td:first-child { min-width: 0; max-width: none; }
-.cc-col-name { width: 34%; } .cc-col-labels { width: 20%; } .cc-col-consent { width: 16%; }
-.cc-col-num { width: 8.5%; } .cc-col-menu { width: 4.5%; }
+/* Four count columns (Subscribed, Pending, Unsubscribed, Expired): widths add up to 100%. */
+.cc-col-name { width: 25%; } .cc-col-labels { width: 18%; } .cc-col-consent { width: 15%; }
+.cc-col-num { width: 9.5%; } .cc-col-menu { width: 4%; }
 @media (max-width: 900px) { .cc-types-wrap { overflow-x: auto; } .cc-types { table-layout: auto; min-width: 760px; } }
 .cc-label-line { font-size: var(--text-sm); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-lang { display: inline-block; width: 24px; font-size: var(--text-xs); color: var(--text-muted); }
@@ -84,3 +85,6 @@ details.pc-panel[open] > summary { margin-bottom: var(--margin-sm); }
 .cc-address-row #cc-email .frappe-control { margin-bottom: 0; }
 .cc-address-row .btn { flex: none; height: 32px; }
 #cc-preview:not(:empty) { margin-top: var(--margin-md); }
+
+/* Count columns keep their own width, so "Unsubscribed" and "Expired" never run together. */
+.cc-table th.text-right { white-space: nowrap; }

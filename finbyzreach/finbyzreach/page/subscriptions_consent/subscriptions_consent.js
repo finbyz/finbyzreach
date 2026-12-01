@@ -204,6 +204,35 @@ class ConsentCenter {
 		await this.load();
 	}
 
+	/* Languages of the consent pages, managed by marketing (client feedback 24.11.2026). */
+	editLanguages() {
+		const rows = PC_LANGS.map(code => ({code, label: this.pcLabels?.[code] || code.toUpperCase()}));
+		const dialog = new frappe.ui.Dialog({
+			title: __("Languages"),
+			fields: [
+				{fieldtype: "HTML", options: `<p class="text-muted small">${__("Every page and email can be translated into these languages. Use a two-letter code, for example de, fr, it or en. Texts of a removed language are kept and come back when you add it again.")}</p>`},
+				{fieldname: "languages", fieldtype: "Table", cannot_add_rows: false, in_place_edit: true, data: rows, fields: [
+					{fieldname: "code", label: __("Code"), fieldtype: "Data", in_list_view: 1, reqd: 1, columns: 2},
+					{fieldname: "label", label: __("Name shown to visitors"), fieldtype: "Data", in_list_view: 1, columns: 6},
+				]},
+			],
+			primary_action_label: __("Save"),
+			primary_action: async (values) => {
+				const {message} = await frappe.call({method: "finbyzreach.finbyzreach.page.subscriptions_consent.subscriptions_consent.save_languages", type: "POST",
+					args: {languages: JSON.stringify((values.languages || []).map(({code, label}) => ({code, label})))}, freeze: true});
+				dialog.hide();
+				if (message?.languages?.length) {
+					PC_LANGS = message.languages.map(([code]) => code);
+					this.pcLabels = Object.fromEntries(message.languages);
+					this.data.languages = message.languages;
+				}
+				frappe.show_alert({message: __("Languages saved"), indicator: "green"});
+				this.preferenceCenter();
+			},
+		});
+		dialog.show();
+	}
+
 	/* ---------------- Preference center: page editor (CS-05, CS-06) ---------------- */
 	async preferenceCenter() {
 		const $body = this.$root.find(".cc-body");
@@ -245,6 +274,7 @@ class ConsentCenter {
 			</div>
 			<div class="pc-subbar">
 				<div class="pc-seg pc-seg-sm" role="group" aria-label="${__("Editing language")}">${PC_LANGS.map(l => `<button class="${l === this.pcLang ? "active" : ""}" data-pc-lang="${e(l)}" title="${e(this.pcLabels?.[l] || l)}">${e(l.toUpperCase())}</button>`).join("")}</div>
+				${this.data.can_design ? `<button class="btn btn-default btn-xs" data-pc-languages title="${__("Add, rename or remove languages")}">${__("Languages")}</button>` : ""}
 				<span class="pc-status"></span><span class="text-muted small pc-save-state"></span>
 				<span class="text-muted small pc-hint">${__("Click a text in the preview to edit it and its style.")}</span>
 			</div>
@@ -315,6 +345,7 @@ class ConsentCenter {
 		$ed[0]?.addEventListener("toggle", ev => { const key = ev.target.dataset?.pcPanel; if (key) (this.panels = this.panels || {})[key] = ev.target.open; }, true);
 		$ed.on("click.pc", "[data-pc-page]", e => { this.pcPage = $(e.currentTarget).attr("data-pc-page"); this.selected = null; this.renderEditor(); });
 		$ed.on("click.pc", "[data-pc-lang]", e => { this.pcLang = $(e.currentTarget).attr("data-pc-lang"); this.renderEditor(); });
+		$ed.on("click.pc", "[data-pc-languages]", () => this.editLanguages());
 		$ed.on("click.pc", "[data-pc-preset]", e => { Object.assign(this.config.theme, this.pc.presets[$(e.currentTarget).attr("data-pc-preset")]); this.changed(true, true); });
 		$ed.on("change.pc", "[data-pc-theme]", e => { const k = $(e.currentTarget).attr("data-pc-theme"); const v = e.currentTarget.value; this.config.theme[k] = ["width", "radius"].includes(k) ? Number(v) : v; this.changed(true, true); });
 		$ed.on("change.pc", "[data-pc-flag]", e => { this.config[$(e.currentTarget).attr("data-pc-flag")] = e.currentTarget.checked ? 1 : 0; this.changed(true); });

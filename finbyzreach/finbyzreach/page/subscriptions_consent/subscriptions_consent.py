@@ -97,3 +97,41 @@ def export_consent_log(search=None, status=None, topic=None, source=None):
 	frappe.response["filecontent"] = to_csv(data)
 	frappe.response["type"] = "download"
 	frappe.response["filename"] = "consent_log.csv"
+
+
+@frappe.whitelist(methods=["POST"])
+def save_languages(languages):
+	"""CS: marketing manages the languages of the consent pages here, without a developer.
+
+	Each row is {code, label}; codes are ISO style ("de", "fr", "de-ch"). Existing translations of
+	removed languages are kept, so adding a language back brings its texts back.
+	"""
+	frappe.has_permission("Subscription Center Settings", "write", throw=True)
+	from finbyzreach.subscription_preferences import LANGUAGE_CODE, SETTINGS, clear_language_cache, language_options
+
+	rows = frappe.parse_json(languages) if isinstance(languages, str) else languages
+	if not isinstance(rows, list):
+		frappe.throw(frappe._("Invalid language list"))
+	cleaned, seen = [], set()
+	for row in rows[:30]:
+		if not isinstance(row, dict):
+			continue
+		code = str(row.get("code") or "").strip().lower()
+		label = str(row.get("label") or "").strip()[:60]
+		if not code and not label:
+			continue
+		if not LANGUAGE_CODE.match(code):
+			frappe.throw(frappe._("{0} is not a language code. Use two letters, for example de, fr, it or en.").format(frappe.bold(code or label)))
+		if code in seen:
+			frappe.throw(frappe._("The language {0} is in the list twice.").format(frappe.bold(code)))
+		seen.add(code)
+		cleaned.append({"code": code, "label": label or code.upper()})
+	if not cleaned:
+		frappe.throw(frappe._("Keep at least one language."))
+	settings = frappe.get_doc(SETTINGS)
+	settings.set("languages", [])
+	for row in cleaned:
+		settings.append("languages", row)
+	settings.save()
+	clear_language_cache()
+	return {"languages": language_options()}
