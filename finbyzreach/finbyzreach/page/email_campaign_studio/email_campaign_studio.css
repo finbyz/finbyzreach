@@ -139,8 +139,7 @@
     .ecs-wizard-position { flex-basis: 100%; }
 }
 
-.ecs-version-tabs,
-.ecs-manual-exclusions [aria-live] {
+.ecs-version-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
@@ -152,16 +151,50 @@
 }
 
 .ecs-version-tabs .btn,
-.ecs-manual-exclusions .btn,
-.ecs-manual-exclusions .form-control,
 #ecs-checklist .btn {
     min-height: 36px;
     border-radius: 0;
 }
 
-.ecs-manual-exclusions [aria-live] {
-    margin-top: 8px;
+.ecs-manual-exclusions {
+	padding: var(--padding-md);
+	border-top: 1px solid var(--border-color);
 }
+
+.ecs-recipient-status:not(:empty) { margin-top: var(--margin-sm); }
+
+.ecs-recipient-results {
+	max-height: 16rem;
+	overflow-y: auto;
+	margin: var(--margin-xs) 0 0;
+	padding: var(--padding-xs);
+	background: var(--fg-color);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius);
+}
+
+.ecs-recipient-results .dropdown-item {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.ecs-recipient-results .dropdown-item:focus-visible {
+	outline: 1px solid var(--text-color);
+	outline-offset: -1px;
+}
+
+.ecs-excluded-recipients { margin-bottom: var(--margin-sm); }
+
+.ecs-excluded-recipients li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--margin-sm);
+	padding: var(--padding-xs) 0;
+	overflow-wrap: anywhere;
+}
+
+.ecs-excluded-recipients .btn { flex-shrink: 0; }
 
 /* EM-16: the three questions of step What read as titles, as in the prototype. */
 #ecs-step-2 .ecs-what-title,

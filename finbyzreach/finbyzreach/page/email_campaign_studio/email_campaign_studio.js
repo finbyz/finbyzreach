@@ -1175,48 +1175,88 @@ class EmailCampaignStudio {
 		dialog.show();
 	}
 
-	renderManualExclusions() {
+	renderManualExclusions({ focusSearch = false } = {}) {
 		const $card = this.$root.find("#ecs-step-1 .ecs-card-body").first();
 		let $panel = $card.children(".ecs-manual-exclusions");
 		if (!$panel.length) $panel = $("<section class='ecs-manual-exclusions'>").appendTo($card);
-		$panel.empty().append($("<h4>").text(__("Exclude individual recipients")));
-		const list = $("<ul>").appendTo($panel);
-		this.manualExclusions.forEach((person, index) => {
-			const $item = $("<li>").text([person.label || person.name, person.email].filter(Boolean).join(" · ")).appendTo(list);
-			if (this.editable) $("<button type='button' class='btn btn-default'>").text(__("Remove")).appendTo($item).on("click", () => {
-				this.manualExclusions.splice(index, 1);
-				this.renderManualExclusions();
-				this.markDirty();
-				this.queuePreview();
+		const $title = this.editable
+			? $("<label class='control-label bold' for='ecs-recipient-search'>")
+			: $("<div class='control-label bold'>");
+		$panel.empty().append($title.text(__("Exclude individual recipients")));
+
+		const update = () => {
+			this.renderManualExclusions({ focusSearch: true });
+			this.markDirty();
+			this.queuePreview();
+		};
+		if (this.manualExclusions.length) {
+			const $list = $("<ul class='list-unstyled ecs-excluded-recipients'>").appendTo($panel);
+			this.manualExclusions.forEach((person, index) => {
+				const label = person.label || person.name;
+				const $item = $("<li>").appendTo($list);
+				$("<span>").text([label, person.email].filter(Boolean).join(" · ")).appendTo($item);
+				if (this.editable) {
+					$("<button type='button' class='btn btn-default btn-xs'>").text(__("Remove"))
+						.attr("aria-label", __("Remove {0} from exclusions", [label]))
+						.appendTo($item).on("click", () => {
+							this.manualExclusions.splice(index, 1);
+							update();
+						});
+				}
 			});
-		});
+		}
 		if (!this.editable) return;
+
 		const routeKey = this.routeKey;
-		const $search = $("<input type='search' class='form-control'>").attr("aria-label", __("Search by name or email")).attr("placeholder", __("Search by name or email")).appendTo($panel);
-		const $results = $("<div aria-live='polite'>").appendTo($panel);
-		const search = frappe.utils.debounce(async () => {
-			const txt = String($search.val() || "").trim();
-			const audience = this.audienceDoctype();
-			if (txt.length < 2) return;
+		const $search = $("<input id='ecs-recipient-search' type='search' class='form-control'>")
+			.attr({ placeholder: __("Search by name or email"), autocomplete: "off", "aria-controls": "ecs-recipient-results" })
+			.appendTo($panel);
+		const $status = $("<div class='small text-muted ecs-recipient-status' role='status'>").appendTo($panel);
+		const $results = $("<ul id='ecs-recipient-results' class='list-unstyled ecs-recipient-results' hidden>")
+			.attr("aria-label", __("Matching recipients")).appendTo($panel);
+		let request = 0;
+		const search = frappe.utils.debounce(async (txt, audience, id) => {
+			const isCurrent = () => id === request && routeKey === this.routeKey
+				&& audience === this.audienceDoctype() && $search[0].isConnected;
+			if (!isCurrent()) return;
 			try {
-				const {message} = await frappe.call({method: this.method + "search_people", type: "GET", args: {audience_doctype: audience, txt}});
-				if (routeKey !== this.routeKey || audience !== this.audienceDoctype() || txt !== String($search.val() || "").trim()) return;
-				$results.empty();
-				for (const person of message || []) {
+				const { message } = await frappe.call({
+					method: this.method + "search_people", type: "GET", args: { audience_doctype: audience, txt },
+				});
+				if (!isCurrent()) return;
+				const people = message || [];
+				$status.text(people.length ? "" : __("No matching recipients."));
+				$results.prop("hidden", !people.length);
+
+				for (const person of people) {
+					const label = person.label || person.name;
+					const sharedLabel = people.some(other => other !== person
+						&& other.label === person.label && other.description === person.description);
+					const detail = [person.description, sharedLabel || !person.description ? person.name : ""]
+						.filter(Boolean).join(" · ");
 					const chosen = this.manualExclusions.some(row => row.doctype === person.doctype && row.name === person.name);
-					$("<button type='button' class='btn btn-default'>").text([person.label, person.description].filter(Boolean).join(" · ")).prop("disabled", chosen).appendTo($results).on("click", () => {
+					const $row = $("<button type='button' class='dropdown-item'>")
+						.prop("disabled", chosen).appendTo($("<li>").appendTo($results));
+					$("<span class='d-block bold'>").text(label).appendTo($row);
+					$("<span class='d-block small text-muted'>")
+						.text([detail, chosen ? __("Excluded") : ""].filter(Boolean).join(" · ")).appendTo($row);
+					$row.on("click", () => {
 						this.manualExclusions.push(person);
-						this.renderManualExclusions();
-						this.markDirty();
-						this.queuePreview();
+						update();
 					});
 				}
-				if (!message?.length) $results.text(__("No matching recipients."));
 			} catch (error) {
-				if (routeKey === this.routeKey) $results.text(__("Recipient search could not load."));
+				if (isCurrent()) $status.text(__("Recipient search could not load."));
 			}
 		}, 250);
-		$search.on("input", () => { $results.empty(); search(); });
+		$search.on("input", () => {
+			const id = ++request;
+			const txt = String($search.val() || "").trim();
+			$results.empty().prop("hidden", true);
+			$status.text("");
+			if (txt.length >= 2) search(txt, this.audienceDoctype(), id);
+		});
+		if (focusSearch) $search.trigger("focus");
 	}
 
 	runDeliveryAction(action) {
