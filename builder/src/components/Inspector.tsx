@@ -1098,7 +1098,7 @@ function RecordConditionsEditor({ selection, visibility, props }: { selection: N
   return <Group title="Record conditions">
     <p className="helper-text">Show this {selection.kind === 'section' ? 'row' : 'block'} only when the selected record matches your rules. Up to five rules are compiled into safe Jinja.</p>
     <Field label="Rule matching"><SelectInput value={visibility.match} onChange={setMatch} options={[['all', 'Match all rules'], ['any', 'Match any rule']]} /></Field>
-    {!referenceDoctype && <div className="condition-empty-state">Choose a <strong>Reference DocType</strong> in Template settings before adding record conditions.</div>}
+    {!referenceDoctype && <div className="condition-empty-state">Choose a <strong>Reference DocType</strong> in Email settings before adding record conditions.</div>}
     {referenceDoctype && Boolean(props.mergeFieldsError) && <div className="condition-empty-state is-error">Could not load readable fields from <strong>{referenceDoctype}</strong>. {getErrorMessage(props.mergeFieldsError, 'Please retry.')}</div>}
     {referenceDoctype && props.mergeFieldsLoading && <div className="condition-empty-state">Loading readable fields from <strong>{referenceDoctype}</strong>…</div>}
     {referenceDoctype && !props.mergeFieldsLoading && !Boolean(props.mergeFieldsError) && readableFields.length === 0 && <div className="condition-empty-state">No readable scalar fields are available for <strong>{referenceDoctype}</strong>.</div>}

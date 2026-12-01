@@ -50,6 +50,8 @@ export const BuilderHeader = memo(function BuilderHeader() {
   const isMaster = templateDoctype === 'Email Template Master'
   const formRoute = isMaster ? 'email-template-master' : 'email-template'
 
+  // Naming: an email is an "Email"; only master templates are "Templates".
+  const saveLabel = templateDoctype === 'Email Template Master' ? 'Save template' : 'Save email'
   return (
     <>
       <header className="builder-header">
@@ -92,7 +94,7 @@ export const BuilderHeader = memo(function BuilderHeader() {
             {aiEnabled && <button type="button" className="button button--secondary button--ai" data-action="ai-rewrite" onClick={openAiRewrite} disabled={isReadOnly} title="Rewrite this email with AI" aria-label="AI rewrite"><Sparkles size={15} /><span>AI Rewrite</span></button>}
             <button type="button" className="button button--secondary" data-action="preview" onClick={retryPreview} disabled={sdk.preview.loading} title="Preview" aria-label="Preview"><Eye size={15} /><span>Preview</span></button>
             <button type="button" className="button button--secondary" data-action="test" onClick={openTestDialog} title="Send test email" aria-label="Send test email"><Send size={15} /><span>Test email</span></button>
-            <button type="button" className="button button--primary" data-action="save" onClick={saveTemplate} disabled={isReadOnly || saving || !dirty} title="Save template" aria-label="Save template"><Save size={15} /><span>{saving ? 'Saving' : 'Save'}</span></button>
+            <button type="button" className="button button--primary" data-action="save" onClick={saveTemplate} disabled={isReadOnly || saving || !dirty} title={saveLabel} aria-label={saveLabel}><Save size={15} /><span>{saving ? 'Saving' : 'Save'}</span></button>
           </div>
         </div>
       </header>
