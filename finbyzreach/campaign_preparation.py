@@ -36,10 +36,7 @@ def stage(campaign):
         }
         # EM-31: every version after A keeps its own frozen copy of subject and email.
         for letter in letters[1:]:
-            snapshot_b = mail.get_campaign_snapshot(
-                campaign.get(ab_test._field('template', letter)) or campaign.custom_email_template,
-                campaign.get(ab_test._field('subject', letter)) or campaign.custom_subject_override,
-                preheader_override=campaign.get('custom_preheader_override'))
+            snapshot_b = mail.get_validated_variant_snapshot(campaign, letter)
             ab_values[ab_test._field('snapshot_subject', letter)] = snapshot_b.subject
             ab_values[ab_test._field('snapshot_html', letter)] = snapshot_b.html
 

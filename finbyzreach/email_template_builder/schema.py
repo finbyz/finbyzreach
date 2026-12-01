@@ -558,6 +558,10 @@ def validate_component(value) -> dict:
 		frappe.throw(_("Invalid component category"))
 	definition = component.get("definition")
 	if component["component_type"] == "Block":
+		# An email quietly turns an unknown block into an empty text block; a library
+		# item must not be saved as such a placeholder.
+		if not isinstance(definition, dict) or definition.get("type") not in BLOCK_TYPES:
+			frappe.throw(_("Invalid block type"))
 		definition = _validate_block(definition)
 	else:
 		definition = _validate_section(definition, set())

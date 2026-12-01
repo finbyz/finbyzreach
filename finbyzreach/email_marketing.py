@@ -1253,12 +1253,32 @@ def validate_schedule_preflight(campaign, eligible_count=None):
 	personalization_doctype = campaign.get("custom_personalization_doctype") or audience_doctype
 	if snapshot.reference_doctype and snapshot.reference_doctype != personalization_doctype:
 		frappe.throw(_("Campaign templates must use {0} personalization").format(personalization_doctype))
-	from finbyzreach.consent import UNSUBSCRIBE_MISSING, email_has_unsubscribe
-	if campaign.custom_subscription_topic != "Transactional" and not email_has_unsubscribe(snapshot.html):
-		frappe.throw(_(UNSUBSCRIBE_MISSING), title=_("Unsubscribe link missing"))
+	validate_unsubscribe_template(campaign, snapshot.html)
 	check_attachment_limit(campaign_attachment_files(campaign.name))
 	from finbyzreach import ab_test
 	ab_test.validate(campaign)
+	if ab_test.enabled(campaign):
+		for letter in ab_test.variants(campaign)[1:]:
+			get_validated_variant_snapshot(campaign, letter)
+	return snapshot
+
+
+def validate_unsubscribe_template(campaign, html, variant="A"):
+	from finbyzreach.consent import UNSUBSCRIBE_MISSING, email_has_unsubscribe
+
+	if campaign.custom_subscription_topic != "Transactional" and not email_has_unsubscribe(html):
+		frappe.throw(_(UNSUBSCRIBE_MISSING), title=_("Unsubscribe link missing in version {0}").format(variant))
+
+
+def get_validated_variant_snapshot(campaign, letter):
+	from finbyzreach import ab_test
+
+	snapshot = get_campaign_snapshot(
+		campaign.get(ab_test._field("template", letter)) or campaign.custom_email_template,
+		campaign.get(ab_test._field("subject", letter)) or campaign.custom_subject_override,
+		preheader_override=campaign.get("custom_preheader_override"),
+	)
+	validate_unsubscribe_template(campaign, snapshot.html, letter)
 	return snapshot
 
 
@@ -1567,12 +1587,14 @@ def _dispatch_recipient(recipient, campaign):
 		template_doc,
 		extra_context={"email_preview_url": preview_url, "customer": party if audience_doctype == "Customer" else None, "contact": contact, **compliance_urls},
 	)
+	if campaign.custom_subscription_topic != "Transactional":
+		from finbyzreach.consent import UNSUBSCRIBE_MISSING
+
+		links = BeautifulSoup(rendered.html, "html.parser").find_all("a", href=True)
+		if not any(link["href"] == compliance_urls["unsubscribe_url"] for link in links):
+			frappe.throw(_(UNSUBSCRIBE_MISSING), title=_("Unsubscribe link missing"))
 	html = decorate_campaign_links(rendered.html, campaign, recipient.name)
-	# EM-11: Megasol places the unsubscribe and preference links in the email itself.
-	# Sending is refused without an unsubscribe link (validate_schedule_preflight), so
-	# the system adds no links of its own; an extra footer gave every email two
-	# unsubscribe links, in English even in German emails.
-	delivery_html = (																																	
+	delivery_html = (
 		_ensure_raw_html_delivery_markers(html)
 		if campaign.custom_template_mode == "Visual"
 		else html
