@@ -38,12 +38,16 @@ class TestEmailStatusRegression(TestCase):
 			frappe._dict(name="newer-created", campaign_name="New campaign", custom_email_template="Email",
 				custom_broadcast_status="Completed", custom_start_on=None),
 		]
+		# The list badges read through permission-aware get_list; the filter through get_all.
+		def get_list(doctype, **kwargs):
+			return ["Email"] if doctype == "Email Template" else rows
 		with patch.object(frappe, "get_all", return_value=rows) as get_all, \
+			patch.object(frappe, "get_list", side_effect=get_list) as get_list_mock, \
 			patch.object(frappe, "has_permission", side_effect=lambda dt, *a, **kw: dt != "Automation Workflow"):
 			self.assertEqual(email_status.emails_by_sending_status("Sending"), ["Email"])
 			self.assertEqual(email_status.emails_by_sending_status("Completed"), [])
 			self.assertEqual(email_usage('["Email"]')["Email"]["status"], "Sending")
-			for call in get_all.call_args_list:
+			for call in get_all.call_args_list + [c for c in get_list_mock.call_args_list if c.args[0] == "Campaign"]:
 				self.assertEqual(call.kwargs["order_by"], "modified desc, name desc")
 				self.assertEqual(call.kwargs["limit_page_length"], 0)
 

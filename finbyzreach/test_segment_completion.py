@@ -86,7 +86,9 @@ class SegmentCompletionSQLTest(TestCase):
         sql.database.connection.execute('ALTER TABLE tabLead ADD COLUMN lead_name TEXT')
         sql.insert('A');sql.insert('B')
         sql.database.connection.execute('INSERT INTO "tabReach Segment Exclusion" (name,segment,record_name) VALUES ("EX","Bern","A")')
-        with patch.object(segments,'_segment',return_value=sql.segment()),patch.object(segments,'effective_columns',return_value=['name']),patch.object(frappe,'get_list',return_value=[{'name':'B'}]):
+        # SEG-22: the search also covers the e-mail column, which tabLead has here.
+        with patch.object(segments,'_segment',return_value=sql.segment()),patch.object(segments,'effective_columns',return_value=['name']),patch.object(frappe,'get_list',return_value=[{'name':'B'}]), \
+                patch.object(segments.frappe,'get_meta',return_value=frappe._dict(has_field=lambda fieldname: fieldname=='email_id')):
             result=segments.preview_segment_page('Bern',search='B')
         self.assertEqual(result['count'],1)
         self.assertEqual(result['excluded_count'],0)

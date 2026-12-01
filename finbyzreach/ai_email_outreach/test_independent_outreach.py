@@ -34,8 +34,11 @@ class TestIndependentOutreach(unittest.TestCase):
 		with patch.object(approval, "frappe", MagicMock()) as framework, patch.object(
 			approval, "_", side_effect=lambda value: value
 		):
-			framework.get_doc.return_value = SimpleNamespace(communication_email=rows)
+			outbound = MagicMock(communication_email=rows)
+			outbound.get.return_value = "Prepared"
+			framework.get_doc.return_value = outbound
 			result = approval.approve_emails("OUT-1", rows=["later", "already-sent"])
+		outbound.check_permission.assert_called_once_with("write")
 		self.assertEqual(result["released"], 1)
 		framework.only_for.assert_called_once_with("System Manager")
 		framework.db.set_value.assert_called_once_with(

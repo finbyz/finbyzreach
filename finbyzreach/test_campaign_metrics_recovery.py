@@ -61,8 +61,8 @@ class CampaignSummaryRecoveryTest(TestCase):
         self.db.connection.execute('CREATE TABLE "tabCampaign" (name TEXT PRIMARY KEY, custom_broadcast_status TEXT, custom_queued INTEGER DEFAULT 0, custom_email_template TEXT, modified TEXT,'+
                                    ','.join(f'{field} INTEGER DEFAULT 0' for field in counters.split(','))+')')
         self.db.connection.execute('CREATE TABLE "tabEmail Campaign" (name TEXT PRIMARY KEY, campaign_name TEXT, custom_delivery_status TEXT, custom_opened INTEGER DEFAULT 0, custom_clicked INTEGER DEFAULT 0, custom_replied INTEGER DEFAULT 0, custom_unsubscribed INTEGER DEFAULT 0)')
-        for item in (patch.object(frappe.local, 'db', self.db, create=True),
-                     patch.object(frappe.local, 'qb', MariaDB, create=True)):
+        for item in (patch.object(frappe.local, 'db', self.db),
+                     patch.object(frappe.local, 'qb', MariaDB)):
             item.start()
             self.addCleanup(item.stop)
 

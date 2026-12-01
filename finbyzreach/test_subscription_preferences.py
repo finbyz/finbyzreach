@@ -11,6 +11,25 @@ from finbyzreach import legacy_subscription_reconfirmation as legacy
 
 
 class TestSubscriptionPreferences(unittest.TestCase):
+	def test_renewed_confirmation_is_not_expired(self):
+		now = datetime(2026, 11, 30, 12)
+		doc = SimpleNamespace(
+			status="Pending",
+			confirmation_expires_on=now + timedelta(days=2),
+			confirmation_hash="new-hash",
+			is_new=lambda: False,
+		)
+		with (
+			patch.object(preferences, "now_datetime", return_value=now),
+			patch.object(preferences, "_topic"),
+			patch.object(frappe, "db", new=SimpleNamespace(exists=lambda *args: True)),
+			patch.object(frappe, "get_doc", return_value=doc) as get_doc,
+		):
+			self.assertIsNone(preferences._save("person@example.com", "News", "Expired", "Scheduler"))
+			self.assertTrue(get_doc.call_args.kwargs["for_update"])
+		self.assertEqual(doc.confirmation_hash, "new-hash")
+		self.assertEqual(doc.status, "Pending")
+
 	def test_compliance_footer_stays_inside_visual_email(self):
 		html = email_marketing._insert_email_footer("<html><body>Hello</body></html>", "<a>Preferences</a>")
 		self.assertIn("Hello<a>Preferences</a></body>", html)
@@ -126,17 +145,18 @@ class TestSubscriptionPreferences(unittest.TestCase):
 	@patch.object(preferences, "_save", return_value=SimpleNamespace(name="pref-1"))
 	@patch.object(preferences, "is_subscribed", return_value=False)
 	@patch.object(preferences, "_topic", return_value=SimpleNamespace(category="Topic", double_opt_in=0))
-	def test_public_topic_sign_up_waits_for_double_opt_in(self, topic, subscribed, save, ensure_lead, sendmail):
+	def test_public_topic_sign_up_needs_no_double_opt_in(self, topic, subscribed, save, ensure_lead, sendmail):
+		"""Topics are interests only and never block an email, so even /subscribe needs no confirmation (25.11)."""
 		with patch.object(preferences.frappe, "db", new=MagicMock(get_value=MagicMock(return_value=None))), \
 				patch("finbyzreach.consent.suppressed_addresses", return_value=[]), \
 				patch("finbyzreach.consent.policy_ready", return_value=False), \
 				patch.object(preferences, "now_datetime", return_value=datetime(2026, 11, 18, 12, 0)), \
 				patch.object(preferences, "get_url", side_effect=lambda path: "https://example.com" + path):
 			result = preferences.request_subscription("person@example.com", "News", "Public registration")
-		self.assertEqual(result, "Pending")
-		self.assertEqual(save.call_args.args[2], "Pending")
+		self.assertEqual(result, "Subscribed")
+		self.assertEqual(save.call_args.args[2], "Subscribed")
 		ensure_lead.assert_not_called()
-		sendmail.assert_called_once()
+		sendmail.assert_not_called()
 
 	@patch.object(preferences, "_ensure_public_subscriber_lead")
 	@patch.object(preferences, "_save")

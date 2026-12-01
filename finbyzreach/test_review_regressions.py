@@ -153,7 +153,8 @@ class AdditionalBoundaryRegressions(TestCase):
 
     def test_public_names_are_bound_to_the_new_confirmation_token(self):
         import hashlib
-        option = frappe._dict(category='Topic', double_opt_in=0)
+        # A public sign-up to a mailing type always needs the double opt-in (topics never do).
+        option = frappe._dict(category='Mailing Type', double_opt_in=0)
         with patch.object(preferences, '_topic', return_value=option), \
                 patch.object(preferences, 'is_subscribed', return_value=False), \
                 patch.object(frappe.db, 'get_value', return_value=None), \

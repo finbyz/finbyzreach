@@ -103,11 +103,17 @@ class SubscribeAndConfirmPagesTest(TestCase):
 
 
 class ReadableButtonColourTest(TestCase):
-	def test_white_button_falls_back_to_primary(self):
-		self.assertEqual(pc.readable_button_colour({"button": "#ffffff", "primary": "#0f2f4f"}), "#0f2f4f")
+	"""The chosen Button colour is kept; only the text colour adapts for contrast (client feedback 25.11)."""
 
-	def test_dark_button_is_kept(self):
-		self.assertEqual(pc.readable_button_colour({"button": "#0f2f4f", "primary": "#171717"}), "#0f2f4f")
+	def test_white_button_keeps_its_colour_and_gets_dark_text(self):
+		self.assertEqual(pc.readable_text_colour("#ffffff"), pc.INK)
 
-	def test_light_button_and_primary_fall_back_to_navy(self):
-		self.assertEqual(pc.readable_button_colour({"button": "#fff", "primary": "#fdf6ea"}), "#0f2f4f")
+	def test_dark_button_gets_white_text(self):
+		self.assertEqual(pc.readable_text_colour("#0f2f4f"), "#ffffff")
+
+	def test_white_button_gets_an_outline_but_a_coloured_one_does_not(self):
+		self.assertNotEqual(pc.button_border("#ffffff"), "0")
+		self.assertEqual(pc.button_border("#d98d0c"), "0")
+
+	def test_megasol_amber_button_keeps_readable_text(self):
+		self.assertIn(pc.readable_text_colour("#d98d0c"), ("#ffffff", pc.INK))

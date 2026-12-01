@@ -107,7 +107,8 @@ class TestConsentPolicy(TestCase):
 
 	def test_doi_on_schedules_confirmation_only_after_transaction_commit(self):
 		option = policy()
-		with patch.object(preferences, "_topic", return_value=option), patch.object(preferences, "is_subscribed", return_value=False), patch.object(frappe.db, "get_value", return_value=None), patch.object(preferences, "_save", return_value=frappe._dict(name="PREF-1")) as save, patch.object(frappe, "sendmail", return_value=SimpleNamespace(name="QUEUE-1")) as send, patch.object(frappe, "enqueue_doc") as enqueue, patch.object(preferences, "get_url", side_effect=lambda value: "https://example.com" + value), patch.object(consent, "suppressed_addresses", return_value={}), patch.object(consent, "policy_ready", return_value=True):
+		with patch.object(preferences, "_topic", return_value=option), patch.object(preferences, "is_subscribed", return_value=False), patch.object(frappe.db, "get_value", return_value=None), patch.object(preferences, "_save", return_value=frappe._dict(name="PREF-1")) as save, patch.object(frappe, "sendmail", return_value=SimpleNamespace(name="QUEUE-1")) as send, patch.object(frappe, "enqueue_doc") as enqueue, patch.object(preferences, "get_url", side_effect=lambda value: "https://example.com" + value), patch.object(consent, "suppressed_addresses", return_value={}), patch.object(consent, "policy_ready", return_value=True), \
+				patch("finbyzreach.preference_center.published_config", side_effect=lambda: __import__("finbyzreach.preference_center", fromlist=["x"]).default_config()):
 			self.assertEqual(preferences.request_subscription("person@example.com", "Updates"), "Pending")
 			self.assertEqual(save.call_args.args[2], "Pending")
 			self.assertEqual(len(save.call_args.kwargs["token_hash"]), 64)

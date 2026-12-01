@@ -29,7 +29,10 @@ class TestEmailCampaignPreflight(TestCase):
 
         campaign.check_permission.assert_any_call("email")
         slots.assert_called_once_with(campaign, 1)
-        snapshot.assert_called_once_with("Template-1", "")
+        # EM-26: the per-campaign preview text is part of the snapshot.
+        snapshot.assert_called_once_with(
+            "Template-1", "", preheader_override=campaign.get("custom_preheader_override")
+        )
 
     @patch.object(studio.email_marketing, "validate_schedule_preflight", side_effect=ValueError("Invalid template"))
     @patch.object(studio.frappe, "enqueue")

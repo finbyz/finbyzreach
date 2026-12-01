@@ -38,7 +38,7 @@ class SegmentFolderTest(TestCase):
         rows = [frappe._dict(name='Existing', parent_reach_segment_folder=None, lft=0, rgt=0, is_group=0),
                 frappe._dict(name='Child', parent_reach_segment_folder='Existing', lft=2, rgt=3, is_group=1)]
         database = MagicMock()
-        with patch.object(frappe.local, 'db', database, create=True), patch.object(frappe, 'get_all', return_value=rows), patch.object(frappe, 'get_doc') as get_doc, patch.object(folders, 'rebuild_tree') as rebuild:
+        with patch.object(frappe.local, 'db', database), patch.object(frappe, 'get_all', return_value=rows), patch.object(frappe, 'get_doc') as get_doc, patch.object(folders, 'rebuild_tree') as rebuild:
             folders.setup_segment_folders()
         database.set_value.assert_called_once_with('Reach Segment Folder', 'Existing', {
             folders.PARENT_FIELD: folders.ROOT_FOLDER, 'old_parent': folders.ROOT_FOLDER, 'is_group': 1,
@@ -50,7 +50,7 @@ class SegmentFolderTest(TestCase):
         rows = [frappe._dict(name=folders.ROOT_FOLDER, parent_reach_segment_folder='', lft=1, rgt=4, is_group=1),
                 frappe._dict(name='Existing', parent_reach_segment_folder=folders.ROOT_FOLDER, lft=2, rgt=3, is_group=1)]
         database = MagicMock()
-        with patch.object(frappe.local, 'db', database, create=True), patch.object(frappe, 'get_all', return_value=rows), patch.object(frappe, 'get_doc') as get_doc, patch.object(folders, 'rebuild_tree') as rebuild:
+        with patch.object(frappe.local, 'db', database), patch.object(frappe, 'get_all', return_value=rows), patch.object(frappe, 'get_doc') as get_doc, patch.object(folders, 'rebuild_tree') as rebuild:
             folders.setup_segment_folders()
         get_doc.assert_not_called()
         database.set_value.assert_not_called()

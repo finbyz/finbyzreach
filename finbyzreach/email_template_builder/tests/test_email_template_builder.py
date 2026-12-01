@@ -581,7 +581,10 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 			with self.subTest(href=href):
 				schema = _schema("1", "button")
 				schema["sections"][0]["columns"][0]["blocks"][0]["content"]["href"] = href
-				self.assertRaises(frappe.ValidationError, validate_schema, schema)
+				# The unsafe link is replaced, never written into the email.
+				cleaned = validate_schema(schema)
+				self.assertEqual(cleaned["sections"][0]["columns"][0]["blocks"][0]["content"]["href"], "#")
+				self.assertNotIn(href.split(":")[0] + ":", compile_schema(cleaned)["html"])
 
 	def test_full_dynamic_link_is_filtered_to_safe_runtime_urls(self):
 		schema = _schema("1", "button")
@@ -593,9 +596,12 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 		self.assertIn('href="#"', frappe.render_template(html, {"website": "javascript:alert(1)"}))
 
 	def test_dynamic_image_source_remains_rejected(self):
+		# A dynamic image source is never kept: the saved email gets no template code in src.
 		schema = _schema("1", "image")
 		schema["sections"][0]["columns"][0]["blocks"][0]["content"]["src"] = "{{ image_url }}"
-		self.assertRaises(frappe.ValidationError, validate_schema, schema)
+		src = validate_schema(schema)["sections"][0]["columns"][0]["blocks"][0]["content"]["src"]
+		self.assertNotIn("{{", src)
+		self.assertNotIn("image_url", compile_schema(validate_schema(schema))["html"])
 
 	def test_dynamic_url_path_fragment_is_encoded(self):
 		schema = _schema("1", "button")
@@ -887,13 +893,18 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 		self.assertEqual(component.schema_version, 1)
 
 	def test_node_ids_and_css_values_cannot_inject_markup(self):
+		# Unsafe ids and CSS values are cleaned, never written into the email.
 		schema = _schema("1", "text")
 		schema["sections"][0]["id"] = 'bad" onclick="alert(1)'
-		self.assertRaises(frappe.ValidationError, validate_schema, schema)
+		cleaned = validate_schema(schema)
+		self.assertRegex(cleaned["sections"][0]["id"], r"^[A-Za-z0-9_-]+$")
+		self.assertNotIn("onclick", compile_schema(cleaned)["html"])
 
 		schema = _schema("1", "text")
 		schema["sections"][0]["columns"][0]["blocks"][0]["style"] = {"font_family": "Arial; background:url(javascript:1)"}
-		self.assertRaises(frappe.ValidationError, validate_schema, schema)
+		cleaned = validate_schema(schema)
+		self.assertNotIn("javascript", json.dumps(cleaned))
+		self.assertNotIn("javascript", compile_schema(cleaned)["html"])
 
 	def test_image_library_lists_and_attaches_public_images_only(self):
 		name = f"_Test Builder Images {frappe.generate_hash(length=8)}"

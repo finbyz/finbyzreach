@@ -19,6 +19,18 @@ def fake_queue():
 
 class BulkDeliveryTest(TestCase):
     def setUp(self):
+        # Put the real site objects back afterwards: without this every later test module in
+        # the same run lost its database ("object is not bound").
+        missing = object()
+        saved = {key: getattr(frappe.local, key, missing) for key in ('db', 'conf', 'qb', 'flags', 'session')}
+        def restore():
+            for key, value in saved.items():
+                if value is missing:
+                    if hasattr(frappe.local, key):
+                        delattr(frappe.local, key)
+                else:
+                    setattr(frappe.local, key, value)
+        self.addCleanup(restore)
         frappe.local.db = MagicMock()
         frappe.local.db.get_default.return_value = 0
         frappe.local.db.count.return_value = 0
@@ -37,7 +49,7 @@ class BulkDeliveryTest(TestCase):
         recipient = frappe._dict(name='REC-1', email_campaign_for='Contact', recipient=contact.name,
             custom_recipient_email='ada@example.invalid')
         self.campaign.update(custom_snapshot_subject='Hello', custom_snapshot_html='<p>Hello</p>',
-            custom_template_mode='Visual', custom_enable_open_tracking=1)
+            custom_template_mode='Visual', custom_enable_open_tracking=1, custom_subscription_topic='Transactional')
         with ExitStack() as context:
             context.enter_context(patch.object(frappe, 'get_doc', side_effect=[contact, communication]))
             context.enter_context(patch.object(mail, 'get_signed_params', return_value='signed'))
@@ -59,7 +71,7 @@ class BulkDeliveryTest(TestCase):
         self.assertEqual(send.call_args.kwargs['reference_doctype'], 'Contact')
         self.assertEqual(send.call_args.kwargs['send_priority'], 0)
         communication.append.assert_called_once_with('timeline_links', {'link_doctype':'Campaign','link_name':self.campaign.name})
-    def test_marketing_send_adds_no_unsubscribe_footer_of_its_own(self):
+    def test_marketing_send_keeps_one_unsubscribe_link_and_refuses_missing_link(self):
         """EM-11: the email carries Megasol's own links; the system adds none (no double link)."""
         from contextlib import ExitStack
         lead = frappe._dict(name='LEAD-1', first_name='Ada')
@@ -87,6 +99,11 @@ class BulkDeliveryTest(TestCase):
                 context.enter_context(patch('finbyzreach.consent.add_list_headers'))
                 context.enter_context(patch.object(mail, 'now_datetime', return_value=datetime(2026,11,30)))
                 send = context.enter_context(patch.object(frappe, 'sendmail', return_value=fake_queue()))
+                if html != rendered:
+                    with self.assertRaises(frappe.ValidationError):
+                        mail._dispatch_recipient(recipient, self.campaign)
+                    send.assert_not_called()
+                    continue
                 mail._dispatch_recipient(recipient, self.campaign)
             content = send.call_args.kwargs['content']
             self.assertEqual(content, html)
@@ -164,7 +181,7 @@ class BulkDeliveryTest(TestCase):
         frappe.db.after_rollback = CallbackManager()
         cache = MagicMock()
         cache.spop.side_effect = [b'FIRST', b'SECOND']
-        with patch.object(frappe.local, 'site', 'test.local', create=True), patch.object(frappe, 'cache', cache), patch.object(mail, 'refresh_campaign_metrics', side_effect=[None, RuntimeError('later failure')]):
+        with patch.object(frappe.local, 'site', 'test.local'), patch.object(frappe, 'cache', cache), patch.object(mail, 'refresh_campaign_metrics', side_effect=[None, RuntimeError('later failure')]):
             with self.assertRaises(RuntimeError):
                 mail.flush_dirty_campaign_metrics()
             frappe.db.after_rollback.run()

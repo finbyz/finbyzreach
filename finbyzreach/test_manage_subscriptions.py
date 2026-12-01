@@ -10,10 +10,10 @@ from finbyzreach.www import manage_subscriptions
 class TestManageSubscriptions(TestCase):
 	def setUp(self):
 		self.database = MagicMock()
-		patcher = patch.object(frappe.local, "db", self.database, create=True)
+		patcher = patch.object(frappe.local, "db", self.database)
 		patcher.start()
 		self.addCleanup(patcher.stop)
-		flags = patch.object(frappe.local, "flags", frappe._dict(mute_messages=True), create=True)
+		flags = patch.object(frappe.local, "flags", frappe._dict(mute_messages=True))
 		flags.start()
 		self.addCleanup(flags.stop)
 

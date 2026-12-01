@@ -221,10 +221,12 @@ class SegmentSQLTest(TestCase):
 
     def test_email_activity_honors_source_record_permissions(self):
         self.insert('A')
-        self.database.connection.execute('CREATE TABLE "tabEmail Tracking Event" (name TEXT, event_type TEXT, event_time TEXT, lead TEXT, contact TEXT)')
-        self.database.connection.execute("INSERT INTO `tabEmail Tracking Event` VALUES ('HIDDEN','Opened','2099-01-01','A',NULL)")
+        self.database.connection.execute('CREATE TABLE "tabEmail Tracking Event" (name TEXT, event_type TEXT, event_time TEXT, lead TEXT, contact TEXT, communication TEXT, marketing_email_campaign TEXT)')
+        # EM-36: workflow e-mails are matched through their Communication's reference record.
+        self.database.connection.execute('CREATE TABLE "tabCommunication" (name TEXT, reference_doctype TEXT, reference_name TEXT, communication_type TEXT, email_template TEXT)')
+        self.database.connection.execute("INSERT INTO `tabEmail Tracking Event` VALUES ('HIDDEN','Opened','2099-01-01','A',NULL,NULL,NULL)")
         segment = self.segment(filter_expression_json=json.dumps({'kind':'activity','event':'Opened','days':30}))
         with patch('frappe.utils.now_datetime', return_value=datetime(2026,11,4)), patch.object(frappe, 'has_permission', return_value=True), patch.object(self.database, 'table_exists', return_value=True, create=True):
             self.assertEqual(service.member_names(segment), [])
-            self.database.connection.execute("INSERT INTO `tabEmail Tracking Event` VALUES ('VISIBLE','Opened','2099-01-01','A',NULL)")
+            self.database.connection.execute("INSERT INTO `tabEmail Tracking Event` VALUES ('VISIBLE','Opened','2099-01-01','A',NULL,NULL,NULL)")
             self.assertEqual(service.member_names(segment), ['A'])

@@ -14,9 +14,16 @@ class EmailListActionsTest(TestCase):
 			frappe._dict(name="C-1", campaign_name="Old", custom_email_template="Mail A", custom_broadcast_status="Completed", custom_start_on="2026-10-01 08:00:00", modified="2026-10-02"),
 		]
 		def get_all(doctype, **kwargs):
-			return campaigns if doctype == "Campaign" else [frappe._dict(workflow="WF-1")]
+			return [frappe._dict(workflow="WF-1")]
+		def get_list(doctype, **kwargs):
+			# Lists are permission-aware: only readable emails, campaigns and workflows count.
+			if doctype == "Email Template":
+				return ["Mail A", "Mail B"]
+			if doctype == "Campaign":
+				return campaigns
+			return [frappe._dict(name="WF-1", title="Trade fair follow-up")]
 		with patch.object(frappe, "has_permission", return_value=True), patch.object(frappe, "get_all", side_effect=get_all), \
-				patch.object(frappe.db, "exists", return_value=True), patch.object(frappe.db, "get_value", return_value="Trade fair follow-up"):
+				patch.object(frappe, "get_list", side_effect=get_list), patch.object(frappe.db, "exists", return_value=True):
 			result = languages.email_usage('["Mail A", "Mail B"]')
 		self.assertEqual(result["Mail A"]["status"], "Sending")
 		self.assertEqual(result["Mail A"]["send_time"], "2026-11-16 08:00:00")

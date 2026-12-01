@@ -228,7 +228,7 @@ class ExportAndSegmentTest(TestCase):
     @patch.object(report.frappe, "has_permission", return_value=True)
     @patch.object(report.frappe.db, "sql")
     def test_export_neutralises_spreadsheet_formulas(self, sql, has_permission, names):
-        self.enterContext(patch.object(frappe.local, "response", frappe._dict(), create=True))
+        self.enterContext(patch.object(frappe.local, "response", frappe._dict()))
         sql.return_value = [frappe._dict(email="=HYPERLINK(1)", audience="Lead", record="LEAD-1", campaign="Campaign-1", action_time=None, reason="")]
         report.export_metric("campaign", "Campaign-1", "sent")
         text = frappe.response["filecontent"].decode("utf-8-sig")
@@ -309,7 +309,7 @@ class HistoricalSendTimeTest(TestCase):
         # Execute the actual report SQL against a small relational fixture.
         import sqlite3
 
-        self.enterContext(patch.object(frappe.local, "response", frappe._dict(), create=True))
+        self.enterContext(patch.object(frappe.local, "response", frappe._dict()))
         connection = sqlite3.connect(":memory:")
         self.addCleanup(connection.close)
         connection.row_factory = sqlite3.Row

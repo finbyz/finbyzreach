@@ -19,8 +19,8 @@ class PendingRecordCaptureTest(TestCase):
         self.db.get_value.side_effect = lambda doctype, name, *a, **k: name
         self.db.delete.side_effect = lambda doctype, filters: self.connection.execute(
             'DELETE FROM pending WHERE name=?', (filters['name'],))
-        for item in (patch.object(frappe.local, 'db', self.db, create=True),
-                     patch.object(frappe.local, 'session', frappe._dict(user='Administrator'), create=True),
+        for item in (patch.object(frappe.local, 'db', self.db),
+                     patch.object(frappe.local, 'session', frappe._dict(user='Administrator')),
                      patch.object(automation, 'enqueue_changes'),
                      patch.object(frappe.utils, 'now_datetime', return_value=datetime(2026, 11, 26, 12))):
             item.start()

@@ -12,7 +12,7 @@ class NativeSegmentPermissionTest(TestCase):
         doc.get.return_value = None
         with patch.object(frappe, 'get_doc', return_value=doc), patch.object(frappe, 'has_permission', return_value=True), \
              patch.object(segments, 'effective_columns',return_value=['name']), \
-             patch.object(frappe.local, 'session', frappe._dict(user='reader@example.invalid'), create=True), \
+             patch.object(frappe.local, 'session', frappe._dict(user='reader@example.invalid')), \
              patch.object(frappe, 'enqueue') as enqueue:
             result = segments.request_segment_export('SEGMENT')
         self.assertEqual([call.args for call in doc.check_permission.call_args_list], [('read',), ('export',)])

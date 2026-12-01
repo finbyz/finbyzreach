@@ -7,6 +7,14 @@ from finbyzreach.finbyzreach.page.megasol_marketing_start import megasol_marketi
 
 
 class TestMarketingStart(unittest.TestCase):
+    def setUp(self):
+        # "Duplicate" needs create rights; decided by roles, not by these query tests.
+        patcher = patch.object(start, "can_duplicate_campaign", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        has_permission = patch.object(frappe, "has_permission", return_value=True)
+        has_permission.start()
+        self.addCleanup(has_permission.stop)
     def test_no_campaign_access_does_not_query_activity_or_metrics(self):
         with patch.object(start, "_allowed", return_value=False), patch.object(start, "_can_build_forms", return_value=False), \
                 patch.object(frappe, "get_cached_value", return_value="Aman"), patch.object(frappe, "get_list") as query, \
