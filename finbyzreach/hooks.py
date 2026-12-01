@@ -24,7 +24,7 @@ add_to_apps_screen = [
 # include js, css files in header of desk.html
 app_include_css = [
     "/assets/finbyzreach/css/subscription_preferences.css?v=20261119.1",
-    "/assets/finbyzreach/css/segments.css?v=20261130.1",
+    "/assets/finbyzreach/css/segments.css?v=20261201.1",
     "/assets/finbyzreach/css/folder_sidebar.css?v=20261126.3",
     "/assets/finbyzreach/css/email_workspace.css?v=20261130.2",
 ]
