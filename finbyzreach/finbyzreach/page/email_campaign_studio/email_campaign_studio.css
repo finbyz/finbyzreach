@@ -1,7 +1,7 @@
 /* Guided composer uses Desk theme tokens; the existing controls stay mounted. */
 .email-campaign-studio.ecs-wizard {
 	background: var(--page-bg);
-	padding-top: var(--padding-md);
+	padding-block: var(--padding-md);
 	/* Clipping must not create a separate scroll container for the footer. */
 	overflow-x: clip;
 	overflow-y: visible;
@@ -50,7 +50,6 @@
 }
 .ecs-wizard .ecs-main { grid-area: main; }
 .ecs-wizard .ecs-side { grid-area: side; position: static; height: auto; padding: 0; }
-.ecs-wizard-footer { display: flex; justify-content: space-between; gap: var(--margin-md); }
 .ecs-wizard .ecs-card,
 .ecs-wizard .ecs-days-wrap,
 .ecs-wizard .ecs-target-panel {
@@ -102,7 +101,6 @@
 .ecs-wizard .ecs-card .frappe-control { margin-bottom: 16px; }
 .ecs-wizard .ecs-summary-row { padding-top: 10px; padding-bottom: 10px; gap: 12px; }
 .ecs-wizard .ecs-summary-row strong { overflow-wrap: anywhere; }
-.ecs-wizard-footer { padding: 0 0 8px; align-items: center; }
 .ecs-wizard .ecs-title-invalid .help-box { color: var(--red-600); }
 .ecs-wizard .ecs-title-invalid .input-with-feedback { border-color: var(--red-500); }
 @media (max-width: 600px) {
@@ -114,30 +112,32 @@
 	.ecs-wizard .ecs-wizard-nav button { transition: none; }
 }
 
-/* Keep step actions together and reachable while editing a long form. */
+/* Keep step actions reachable while editing a long form. */
 .ecs-wizard-footer {
-    position: sticky;
-    bottom: 0;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 16px;
-    padding: 12px 24px;
-    border-top: 1px solid var(--border-color);
-    background: var(--card-bg);
+	position: sticky;
+	bottom: var(--margin-sm);
+	z-index: 20;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--margin-sm);
+	margin-top: var(--margin-md);
+	padding: var(--padding-sm) var(--padding-md);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-lg);
+	background: var(--card-bg);
 }
-.ecs-wizard-position { color: var(--text-muted); font-size: var(--text-sm); }
-.ecs-wizard-actions { display: flex; gap: 12px; margin-left: auto; }
-.ecs-wizard-actions .btn { min-height: 36px; border-radius: 0; padding: 0 16px; }
+
+.ecs-wizard-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--margin-xs);
+	margin-inline-start: auto;
+}
+
 .ecs-design-unsubscribe-warning:empty { display: none; }
 .ecs-design-unsubscribe-warning { padding: 16px 24px; }
-@media (max-width: 600px) {
-    .ecs-wizard-footer { padding: 12px; }
-    .ecs-wizard-position { flex-basis: 100%; }
-}
 
 .ecs-version-tabs {
     display: flex;

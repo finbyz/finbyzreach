@@ -644,8 +644,15 @@ class EmailCampaignStudio {
 		const escape = frappe.utils.escape_html;
 		this.$wizardNav = $("<nav class='ecs-wizard-nav' aria-label='" + escape(__("Email steps")) + "'></nav>")
 			.insertBefore(this.$root.find(".ecs-state-banner"));
-		this.$wizardFooter = $("<nav class='ecs-wizard-footer' aria-label='" + escape(__("Step navigation")) + "'><span class='ecs-wizard-position' aria-live='polite'></span><div class='ecs-wizard-actions'><button type='button' class='btn btn-default' data-wizard-back>" + __("Back") + "</button><button type='button' class='btn btn-primary' data-wizard-next>" + __("Next") + "</button></div></nav>")
-			.insertAfter(this.$root.find(".ecs-grid"));
+		this.$wizardFooter = $(`
+			<nav class="ecs-wizard-footer" aria-label="${escape(__("Step navigation"))}">
+				<span class="ecs-wizard-position small text-muted" aria-live="polite"></span>
+				<div class="ecs-wizard-actions">
+					<button type="button" class="btn btn-default btn-sm" data-wizard-back>${escape(__("Back"))}</button>
+					<button type="button" class="btn btn-primary btn-sm" data-wizard-next>${escape(__("Next"))}</button>
+				</div>
+			</nav>
+		`).insertAfter(this.$root.find(".ecs-grid"));
 		this.$root.find(".ecs-main").append(this.card("design", __("Design"), __("Edit the email in the visual builder. Changes are saved before continuing."), "<div class='ecs-design-unsubscribe-warning'></div><div id='ecs-design-top'></div><div id='ecs-version-tabs' class='ecs-version-tabs'></div><div id='ecs-wizard-design'></div><div id='ecs-design-bottom'></div>"));
 		this.$root.find(".ecs-main").append(this.card("check", __("Check"), __("Everything below must be in place before you can schedule."), "<div id='ecs-checklist'></div>"));
 		this.$root.find("#ecs-step-2 .ecs-card-body").prepend("<h4 class='ecs-what-title'>" + __("How will this email be sent?") + "</h4><div id='ecs-wizard-usage'></div><div id='ecs-design-audience'></div>");
