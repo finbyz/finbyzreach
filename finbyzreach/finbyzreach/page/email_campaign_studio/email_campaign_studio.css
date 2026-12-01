@@ -128,6 +128,14 @@
 	background: var(--card-bg);
 }
 
+.ecs-schedule-status {
+	flex: 1 1 20rem;
+	min-width: 0;
+	padding: var(--padding-xs) var(--padding-sm);
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
 .ecs-wizard-actions {
 	display: flex;
 	flex-wrap: wrap;
@@ -140,17 +148,22 @@
 .ecs-design-unsubscribe-warning { padding: 16px 24px; }
 
 .ecs-version-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
 }
 
-.ecs-version-tabs button[aria-pressed="true"] {
-    border-color: #C9A452;
-    box-shadow: inset 0 -2px #C9A452;
+.ecs-version-tabs:empty { display: none; }
+.ecs-version-tabs .form-tabs { min-width: 0; }
+
+.ecs-version-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--margin-xs);
+	margin-inline-start: auto;
+	padding: var(--padding-xs) var(--padding-md);
 }
 
-.ecs-version-tabs .btn,
 #ecs-checklist .btn {
     min-height: 36px;
     border-radius: 0;

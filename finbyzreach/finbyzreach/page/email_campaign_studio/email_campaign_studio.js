@@ -54,7 +54,7 @@ class EmailCampaignStudio {
 		this.editable = true;
 		this.manualExclusions = [];
 		this.activeVersion = "A";
-		this.checklistBlocked = false;
+		this.checklistReasons = [];
 		this.autosaveTimer = null;
 		this.autosaveInFlight = null;
 		this.dirty = false;
@@ -647,13 +647,14 @@ class EmailCampaignStudio {
 		this.$wizardFooter = $(`
 			<nav class="ecs-wizard-footer" aria-label="${escape(__("Step navigation"))}">
 				<span class="ecs-wizard-position small text-muted" aria-live="polite"></span>
+				<div id="ecs-schedule-status" class="ecs-schedule-status alert alert-warning small mb-0" role="status" hidden></div>
 				<div class="ecs-wizard-actions">
 					<button type="button" class="btn btn-default btn-sm" data-wizard-back>${escape(__("Back"))}</button>
 					<button type="button" class="btn btn-primary btn-sm" data-wizard-next>${escape(__("Next"))}</button>
 				</div>
 			</nav>
 		`).insertAfter(this.$root.find(".ecs-grid"));
-		this.$root.find(".ecs-main").append(this.card("design", __("Design"), __("Edit the email in the visual builder. Changes are saved before continuing."), "<div class='ecs-design-unsubscribe-warning'></div><div id='ecs-design-top'></div><div id='ecs-version-tabs' class='ecs-version-tabs'></div><div id='ecs-wizard-design'></div><div id='ecs-design-bottom'></div>"));
+		this.$root.find(".ecs-main").append(this.card("design", __("Design"), __("Edit the email in the visual builder. Changes are saved before continuing."), "<div class='ecs-design-unsubscribe-warning'></div><div id='ecs-design-top'></div><div id='ecs-version-tabs' class='ecs-version-tabs form-tabs-list'></div><div id='ecs-wizard-design'></div><div id='ecs-design-bottom'></div>"));
 		this.$root.find(".ecs-main").append(this.card("check", __("Check"), __("Everything below must be in place before you can schedule."), "<div id='ecs-checklist'></div>"));
 		this.$root.find("#ecs-step-2 .ecs-card-body").prepend("<h4 class='ecs-what-title'>" + __("How will this email be sent?") + "</h4><div id='ecs-wizard-usage'></div><div id='ecs-design-audience'></div>");
 		this.$audiencePosition = $("<div>").insertBefore(this.$root.find("#ecs-audience-form"));
@@ -741,9 +742,16 @@ class EmailCampaignStudio {
 		this.$root.find("#ecs-test-btn,#ecs-email-preview-btn").toggle(this.wizardUsage !== "workflow" && this.wizardStep === "check");
 		this.$wizardFooter.find(".ecs-wizard-position").text(__("Step {0} of {1}: {2}", [index + 1, steps.length, labels[this.wizardStep]]));
 		this.$root.find("[data-wizard-back]").prop("disabled", index === 0 || navigating);
-		const checkBlocked = this.wizardStep === "check" && this.wizardUsage !== "workflow" && this.checklistBlocked;
+		const checkingCampaign = this.wizardStep === "check" && this.wizardUsage !== "workflow";
+		const checkBlocked = checkingCampaign && this.checklistReasons.length > 0;
+		const reasons = checkBlocked ? this.checklistReasons : [__("Please wait while Campaign Studio finishes the current action.")];
+		const showReasons = this.editable && checkingCampaign && (checkBlocked || navigating);
+		const $status = this.$wizardFooter.find("#ecs-schedule-status").prop("hidden", !showReasons);
+		const reasonText = showReasons ? reasons.join("\n") : "";
+		if ($status.text() !== reasonText) $status.text(reasonText);
 		this.$root.find("#ecs-launch-btn").prop("disabled", checkBlocked || navigating);
-		this.$root.find("[data-wizard-next]").toggle(this.editable).prop("disabled", this.wizardMoving || this.wizardAdvancing || this.routeLoading || this.busy || checkBlocked)
+		this.$root.find("[data-wizard-next]").toggle(this.editable).prop("disabled", navigating || checkBlocked)
+			.attr("aria-describedby", showReasons ? "ecs-schedule-status" : null)
 			.text(this.wizardStep === "check" ? (this.wizardUsage === "workflow" ? __("Save email") : __("Review & Schedule")) : __("Next"));
 		// The page header must not offer scheduling before the final review step.
 		this.page.btn_primary.hide();
@@ -1045,16 +1053,22 @@ class EmailCampaignStudio {
 		const versions = ["A", "B", "C", "D"].filter(letter => letter === "A" || this.versionTemplate(letter));
 		const active = this.activeVersion || "A";
 		if (!this.$root) return;
-		const $tabs = this.$root.find("#ecs-version-tabs").empty();
+		const $bar = this.$root.find("#ecs-version-tabs").empty();
 		if (this.wizardUsage === "workflow" || !this.versionTemplate("A")) return;
+		const $tabs = $("<ul class='nav form-tabs'>").attr("aria-label", __("Email versions")).appendTo($bar);
 		for (const letter of versions) {
-			$("<button type='button' class='btn btn-default'>").attr({
+			$("<button type='button' class='nav-link'>").toggleClass("active", letter === active).attr({
 				"data-version-tab": letter, "aria-pressed": String(letter === active),
-			}).text(__("Version {0}", [letter])).appendTo($tabs);
+			}).text(__("Version {0}", [letter])).appendTo($("<li class='nav-item'>").appendTo($tabs));
 		}
 		const next = ["B", "C", "D"].find(letter => !versions.includes(letter));
-		if (next) $("<button type='button' class='btn btn-default' data-add-version>").text(__("Add version {0}", [next])).appendTo($tabs);
-		if (active !== "A") $("<button type='button' class='btn btn-default' data-remove-version>").text(__("Remove version {0}", [active])).appendTo($tabs);
+		if (next || active !== "A") {
+			const $actions = $("<div class='ecs-version-actions'>").appendTo($bar);
+			if (next) $("<button type='button' class='btn btn-default btn-sm' data-add-version>")
+				.text(__("Add version {0}", [next])).appendTo($actions);
+			if (active !== "A") $("<button type='button' class='btn btn-default btn-sm' data-remove-version>")
+				.text(__("Remove version {0}", [active])).appendTo($actions);
+		}
 		for (const letter of ["B", "C", "D"]) {
 			this.contentForm.get_field("ab_subject_" + letter.toLowerCase()).$wrapper.toggle(letter === active && versions.includes(letter));
 		}
@@ -1115,8 +1129,9 @@ class EmailCampaignStudio {
 		if (this.wizardUsage === "workflow" || this.wizardStep !== "check") return;
 		const request = this.checklistRequest = (this.checklistRequest || 0) + 1;
 		const routeKey = this.routeKey;
-		const $panel = this.$root.find("#ecs-checklist").text(__("Checking email and audience…"));
-		this.checklistBlocked = true;
+		const checking = __("Checking email and audience…");
+		const $panel = this.$root.find("#ecs-checklist").text(checking);
+		this.checklistReasons = [checking];
 		this.renderWizard();
 		const current = () => request === this.checklistRequest && routeKey === this.routeKey && this.wizardStep === "check";
 		try {
@@ -1127,13 +1142,20 @@ class EmailCampaignStudio {
 			]);
 			if (!current()) return;
 			const count = Number(preview?.eligible_count) || 0;
-			const items = [...(message || []), {label: __("Eligible recipients"), ok: count > 0, reason: count ? "" : __("Choose an audience with eligible recipients.")}];
+			const audienceReason = this.previewFailed
+				? __("Audience preview could not load. Use Check again to retry.")
+				: __("Choose an audience with eligible recipients.");
+			const items = [...(message || []), {label: __("Eligible recipients"), ok: count > 0, reason: audienceReason}];
 			$panel.empty();
 			const $items = $("<ul>").appendTo($panel);
 			items.forEach(item => $("<li>").text(item.ok ? __("{0} ready", [item.label]) : item.reason || item.label).appendTo($items));
-			this.checklistBlocked = items.some(item => !item.ok);
+			this.checklistReasons = items.filter(item => !item.ok).map(item => item.reason || item.label);
 		} catch (error) {
-			if (current()) $panel.text(__("The email checks could not load."));
+			if (current()) {
+				const reason = __("The email checks could not load. Use Check again to retry.");
+				this.checklistReasons = [reason];
+				$panel.text(reason);
+			}
 		} finally {
 			if (current()) {
 				$("<button type='button' class='btn btn-default' data-recheck>").text(__("Check again")).appendTo($panel);
@@ -1543,7 +1565,7 @@ class EmailCampaignStudio {
 		this.$root.find("#ecs-wizard-design").empty();
 		this.wizardFrame = null;
 		this.wizardTemplate = null;
-		this.checklistBlocked = false;
+		this.checklistReasons = [];
 		this.canDuplicate = false;
 		this.deliveryActions = [];
 		this.reviewPending = false;
@@ -2714,7 +2736,7 @@ class EmailCampaignStudio {
 	}
 
 	reviewAndSchedule() {
-		if (!this.editable || this.routeLoading || this.reviewPending || this.busy || this.checklistBlocked) return;
+		if (!this.editable || this.routeLoading || this.reviewPending || this.busy || this.checklistReasons.length) return;
 		const bootstrap = this.bootstrapRequest;
 		const payload = this.collectPayload();
 		if (!payload) return;
