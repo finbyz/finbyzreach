@@ -57,12 +57,19 @@ frappe.reach_segment_membership.render_section = function(frm, segments, load_mo
     const escape = frappe.utils.escape_html;
     frm.dashboard.wrapper?.find(".reach-segments-section").remove();
     frm.dashboard.parent?.find(".reach-segments-section").remove();
+    frm.layout?.wrapper?.find(".reach-segments-section").remove();
     const links = segments.map(name => `<a class="reach-segment-pill" href="/app/reach-segment/${encodeURIComponent(name)}">${escape(name)}</a>`).join("");
-    const html = `<div class="reach-segment-list">${links || `<span class="text-muted">${__("Not in any segment")}</span>`}
-        ${load_more ? `<button type="button" class="btn btn-default btn-xs reach-segment-more">${__("Show more")}</button>` : ""}</div>`;
-    const $body = $(frm.dashboard.add_section(html, __("Segments ({0}{1})", [segments.length, load_more ? "+" : ""]), "custom reach-segments-section"));
-    $body.find(".reach-segment-more").on("click", () => load_more());
-    frm.dashboard.show();
+    const title = __("Segments ({0}{1})", [segments.length, load_more ? "+" : ""]);
+    const $section = $(`<div class="form-section card-section reach-segments-section">
+        <div class="section-head">${escape(title)}</div>
+        <div class="section-body"><div class="reach-segment-list">${links || `<span class="text-muted">${__("Not in any segment")}</span>`}
+        ${load_more ? `<button type="button" class="btn btn-default btn-xs reach-segment-more">${__("Show more")}</button>` : ""}</div></div></div>`);
+    $section.find(".reach-segment-more").on("click", () => load_more());
+    // SEG-39: shown at the top of the first tab, so it is visible without opening Connections.
+    const $firstTab = frm.layout?.tabs?.[0]?.wrapper;
+    const $target = $firstTab?.length ? $firstTab : frm.layout?.wrapper?.find(".form-page").first();
+    if ($target?.length) $target.prepend($section);
+    else $(frm.dashboard.add_section($section.find(".section-body").html(), title, "custom reach-segments-section"));
 };
 
 for (const doctype of ["Lead", "Contact", "Customer", "Opportunity", "Sales Order"]) {

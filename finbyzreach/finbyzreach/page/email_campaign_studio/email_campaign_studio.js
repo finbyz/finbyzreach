@@ -900,7 +900,20 @@ class EmailCampaignStudio {
 			frappe.msgprint(__("Choose a unique campaign title in What before continuing."));
 			return;
 		}
-		if (this.wizardStep === "sender" && !this.formValues(this.senderForm, true)) return;
+		if (this.wizardStep === "sender") {
+			if (!this.formValues(this.senderForm, true)) return;
+			// EM-26: a reply-to that is not an e-mail address is refused here with a clear message,
+			// instead of being dropped silently when the draft is saved.
+			const replyTo = String(this.senderForm.get_value("reply_to") || "").trim();
+			if (replyTo && !frappe.utils.validate_type(replyTo, "email")) {
+				frappe.msgprint({
+					title: __("Reply-To is not an e-mail address"),
+					message: __("Enter a valid e-mail address for Reply-To, for example info@megasol.ch, or leave it empty."),
+					indicator: "red",
+				});
+				return;
+			}
+		}
 		if (this.wizardStep === "who") {
 			await this.previewAudience();
 			if (routeKey !== this.routeKey || this.routeLoading) return;
@@ -2453,6 +2466,14 @@ class EmailCampaignStudio {
 	renderAbState() {
 		const field = this.contentForm && this.contentForm.get_field("ab_state");
 		if (!field) return;
+		// The A/B section was marked empty while the test was off; once a version B exists its
+		// fields (share, duration, winner) must show in step When.
+		// That section was moved out of the form into step When, so Frappe's refresh_sections()
+		// never reaches it: toggle it here from its fields' visibility.
+		this.contentForm.refresh_dependency?.();
+		const $abSection = this.contentForm.get_field("ab_share").$wrapper.closest(".form-section");
+		const abVisible = Boolean(this.contentForm.get_value("ab_enabled"));
+		$abSection.toggleClass("empty-section", !abVisible).toggleClass("visible-section", abVisible);
 		const status = this.abStatus || {};
 		let text = "";
 		if (status.status === "Testing") text = __("The test is running. The winner is chosen when the test time is over.");
