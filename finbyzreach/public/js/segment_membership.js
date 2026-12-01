@@ -60,7 +60,8 @@ frappe.reach_segment_membership.render_section = function(frm, segments, load_mo
     frm.layout?.wrapper?.find(".reach-segments-section").remove();
     const links = segments.map(name => `<a class="reach-segment-pill" href="/app/reach-segment/${encodeURIComponent(name)}">${escape(name)}</a>`).join("");
     const title = __("Segments ({0}{1})", [segments.length, load_more ? "+" : ""]);
-    const $section = $(`<div class="form-section card-section reach-segments-section">
+    // Not a Frappe "form-section": the form layout hides form sections without fields ("empty-section").
+    const $section = $(`<div class="card-section reach-segments-section" style="padding: var(--padding-md) var(--padding-lg); border-bottom: 1px solid var(--border-color);">
         <div class="section-head">${escape(title)}</div>
         <div class="section-body"><div class="reach-segment-list">${links || `<span class="text-muted">${__("Not in any segment")}</span>`}
         ${load_more ? `<button type="button" class="btn btn-default btn-xs reach-segment-more">${__("Show more")}</button>` : ""}</div></div></div>`);

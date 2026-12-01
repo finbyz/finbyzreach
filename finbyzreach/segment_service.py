@@ -340,15 +340,50 @@ def activity_condition(doctype, node):
         # Workflow e-mails are linked through their Communication's reference record.
         referenced = (query.join(communication).on(communication.name == tracking.communication)
                       .where(communication.reference_doctype == doctype).select(communication.reference_name))
+        # Workflow e-mails record opens and clicks on the Communication itself, not as tracking
+        # events, so read them there too (unless a campaign was chosen).
+        referenced_workflow = _workflow_email_activity(doctype, event, days, template, source, node)
     if doctype in ('Lead','Contact'):
-        return (table.name.isin(query.select(tracking.lead if doctype == 'Lead' else tracking.contact))
-                | table.name.isin(referenced))
+        condition = (table.name.isin(query.select(tracking.lead if doctype == 'Lead' else tracking.contact))
+                     | table.name.isin(referenced))
+        return condition | table.name.isin(referenced_workflow) if referenced_workflow is not None else condition
     if doctype in ('Opportunity','Sales Order'):
         return table.contact_person.isin(query.select(tracking.contact))
     recipient = frappe.qb.DocType('Email Campaign')
-    return (table.name.isin(query.join(recipient).on(recipient.name == tracking.marketing_campaign_recipient)
-                           .where(recipient.email_campaign_for == 'Customer').select(recipient.recipient))
-            | table.name.isin(referenced))
+    condition = (table.name.isin(query.join(recipient).on(recipient.name == tracking.marketing_campaign_recipient)
+                                .where(recipient.email_campaign_for == 'Customer').select(recipient.recipient))
+                 | table.name.isin(referenced))
+    return condition | table.name.isin(referenced_workflow) if referenced_workflow is not None else condition
+
+
+# Communication delivery statuses that mean the workflow e-mail was at least sent / opened.
+_WORKFLOW_STATUS = {
+    'Sent': ('Sent', 'Opened', 'Read', 'Clicked', 'Recipient Unsubscribed', 'Marked As Spam'),
+    'Opened': ('Opened', 'Read', 'Clicked'),
+    'Clicked': ('Clicked',),
+    'Bounced': ('Bounced',),
+    'Soft-Bounced': ('Soft-Bounced',),
+}
+
+
+def _workflow_email_activity(doctype, event, days, template, source, node):
+    """EM-36: records whose workflow e-mail (Automated Message) had this activity in the period."""
+    from frappe.query_builder.functions import Coalesce
+    from frappe.utils import add_days, now_datetime
+    if source == 'campaign' or node.get('campaign') or event not in _WORKFLOW_STATUS:
+        return None
+    communication = frappe.qb.DocType('Communication')
+    cutoff = add_days(now_datetime(), -days)
+    moment = communication.communication_date if event in ('Sent', 'Bounced', 'Soft-Bounced') else Coalesce(communication.read_by_recipient_on, communication.communication_date)
+    query = (frappe.qb.from_(communication).select(communication.reference_name)
+             .where(communication.communication_type == 'Automated Message')
+             .where(communication.sent_or_received == 'Sent')
+             .where(communication.reference_doctype == doctype)
+             .where(communication.delivery_status.isin(_WORKFLOW_STATUS[event]))
+             .where(moment >= cutoff))
+    if template:
+        query = query.where(communication.email_template == template)
+    return query
 
 
 def visitor_activity_condition(doctype, node):

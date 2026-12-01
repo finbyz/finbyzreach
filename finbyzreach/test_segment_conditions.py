@@ -86,6 +86,19 @@ class TestSegmentConditions(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self._members({"kind": "multiselect", "field": "first_name", "mode": "any", "values": ["x"]})
 
+	def test_workflow_email_opens_count_for_the_activity_filter(self):
+		"""EM-36: workflow e-mails record opens on the Communication, not as tracking events."""
+		frappe.get_doc({
+			"doctype": "Communication", "communication_type": "Automated Message", "communication_medium": "Email",
+			"sent_or_received": "Sent", "subject": "ZZTEST workflow mail", "reference_doctype": "Lead",
+			"reference_name": self.recent.name, "delivery_status": "Read", "read_by_recipient": 1,
+			"read_by_recipient_on": now_datetime(), "communication_date": now_datetime(),
+		}).insert(ignore_permissions=True)
+		opened = {"kind": "activity", "event": "Opened", "days": 30, "source": "workflow"}
+		self.assertEqual(self._members(opened), {self.recent.name})
+		self.assertEqual(self._members({**opened, "event": "Clicked"}), set())
+		self.assertEqual(self._members({**opened, "source": "campaign"}), set())
+
 
 class TestSegmentPreviewPermission(IntegrationTestCase):
 	def test_read_only_user_sees_the_saved_segment_instead_of_a_permission_error(self):
@@ -123,7 +136,6 @@ class TestStaticSegmentWithoutFilter(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc({"doctype": "Reach Segment", "segment_name": f"ZZTEST Active Empty {frappe.generate_hash(length=5)}",
 				"audience_doctype": "Lead", "segment_type": "Active"}).insert()
-
 
 class TestBounceSegmentFilter(IntegrationTestCase):
 	def test_bounced_is_an_accepted_email_activity_for_segment_filters(self):

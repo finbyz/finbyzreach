@@ -147,6 +147,8 @@ frappe.megasol_marketing.new_form = async function (shell) {
         const update = () => {
             const count = listview.get_checked_items(true).length;
             $bar.prop("hidden", !count).find(".mm-bulk-count").text(__("{0} selected", [count]));
+            // Frappe replaces its header columns with "n items selected"; hide ours too, or they wrap.
+            listview.$result.find(".list-row-head .mm-submissions-col, .list-row-head .mm-menu-col").toggle(!count);
         };
         const original = listview.on_row_checked.bind(listview);
         listview.on_row_checked = function (...args) {
