@@ -124,6 +124,13 @@ def _save(email, topic, status, source, *, token_hash=None, expires=None, langua
 	name = preference_name(email, topic)
 	doc = frappe.get_doc(PREFERENCE_DOCTYPE, name, for_update=True) if frappe.db.exists(PREFERENCE_DOCTYPE, name) else frappe.new_doc(PREFERENCE_DOCTYPE)
 	is_new = doc.is_new()
+	if status == "Expired" and (
+		is_new
+		or doc.status != "Pending"
+		or not doc.confirmation_expires_on
+		or get_datetime(doc.confirmation_expires_on) >= now_datetime()
+	):
+		return None
 	if is_new:
 		doc.email = email
 		doc.subscription_topic = topic
@@ -575,12 +582,16 @@ def expire_pending_confirmations():
 	"""Daily: a pending double opt-in whose link ran out becomes Expired (never counts as subscribed)."""
 	rows = frappe.get_all(PREFERENCE_DOCTYPE, filters={"status": "Pending", "confirmation_expires_on": ["<", now_datetime()]},
 		fields=["name", "email", "subscription_topic"], limit_page_length=0)
+	expired = 0
 	for row in rows:
+		frappe.db.savepoint("expire_subscription")
 		try:
-			_save(row.email, row.subscription_topic, "Expired", EXPIRED_SOURCE)
+			if _save(row.email, row.subscription_topic, "Expired", EXPIRED_SOURCE):
+				expired += 1
 		except Exception:
+			frappe.db.rollback(save_point="expire_subscription")
 			frappe.log_error(title="Could not expire pending subscription", message=row.name)
-	return len(rows)
+	return expired
 
 
 @frappe.whitelist(methods=["POST"])

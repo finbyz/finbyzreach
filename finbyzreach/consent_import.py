@@ -745,7 +745,12 @@ def template():
 
 	lead = first("Lead", {"email_id": ["is", "set"]}) or "CRM-LEAD-2026-00001"
 	contact = first("Contact", {"email_id": ["is", "set"]}) or "Anna Muster"
-	customer = first("Customer", {"disabled": 0, "customer_primary_contact": ["is", "set"], "email_id": ["is", "set"]}) or "Muster AG"
+	# The import takes a customer's address from its primary contact, so the example uses a
+	# customer whose primary contact has one; otherwise its example row would fail.
+	contacts_with_email = frappe.get_list("Contact", filters={"email_id": ["is", "set"]}, pluck="name",
+		order_by="creation desc", limit_page_length=500)
+	customer = (first("Customer", {"disabled": 0, "customer_primary_contact": ["in", contacts_with_email]})
+		if contacts_with_email else None) or "Muster AG"
 	out = io.StringIO()
 	writer = csv.writer(out)
 	writer.writerow(["Email", "Record type", "Record", "Topic", "Opted in on", "Source", "Language"])

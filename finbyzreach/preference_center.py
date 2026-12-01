@@ -401,6 +401,12 @@ def readable_text_colour(background):
 	return "#ffffff" if on_white >= on_ink else INK
 
 
+def button_border(background):
+	"""A very light button keeps its colour but gets a thin outline, so it stays visible on a white card."""
+	luminance = _luminance(background)
+	return f"1px solid {INK}" if luminance is not None and luminance > 0.85 else "0"
+
+
 def page_context(config, language, page="manage"):
 	"""Values the template needs, with every style already resolved to CSS."""
 	language = clean_language(language, default_language())
@@ -409,6 +415,7 @@ def page_context(config, language, page="manage"):
 	theme = dict(shared["theme"])
 	theme["font_css"] = FONTS[theme["font"]]
 	theme["button_text"] = readable_text_colour(theme["button"])
+	theme["button_border"] = button_border(theme["button"])
 	css, button_css = {}, {}
 	for key, style in config["styles"].items():
 		background = (style.get("bg") or theme["button"]) if key in BUTTON_KEYS else None
