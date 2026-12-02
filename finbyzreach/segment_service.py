@@ -320,17 +320,20 @@ def activity_condition(doctype, node):
         query = query.where(tracking.marketing_email_campaign.isnotnull() & (tracking.marketing_email_campaign != ''))
     elif source == 'workflow':
         # EM-36: workflow e-mails are Automated Message Communications, not campaign sends.
-        automated = (frappe.qb.from_(communication).select(communication.name)
-                     .where(communication.communication_type == 'Automated Message'))
-        query = (query.where(tracking.marketing_email_campaign.isnull() | (tracking.marketing_email_campaign == ''))
-                 .where(tracking.communication.isin(automated)))
+        # Joined by primary key on the date-filtered events: an IN (SELECT ... FROM Communication)
+        # would read the whole Communication table.
+        sent_by = frappe.qb.DocType('Communication').as_('workflow_communication')
+        query = (query.join(sent_by).on(sent_by.name == tracking.communication)
+                 .where(sent_by.communication_type == 'Automated Message')
+                 .where(tracking.marketing_email_campaign.isnull() | (tracking.marketing_email_campaign == '')))
     template = str(node.get('email_template') or '').strip()
     if template:
         # EM-36: "opened e-mail X": the template of a campaign, or of a workflow / single e-mail.
         if not frappe.db.exists('Email Template', template):
             frappe.throw(_('E-mail {0} does not exist').format(template))
-        by_template = tracking.communication.isin(frappe.qb.from_(communication).select(communication.name)
-                                                  .where(communication.email_template == template))
+        template_of = frappe.qb.DocType('Communication').as_('template_communication')
+        query = query.left_join(template_of).on(template_of.name == tracking.communication)
+        by_template = template_of.email_template == template
         if frappe.db.has_column('Campaign', 'custom_email_template'):
             campaign = frappe.qb.DocType('Campaign')
             by_template |= tracking.marketing_email_campaign.isin(
