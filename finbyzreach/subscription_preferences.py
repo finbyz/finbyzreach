@@ -155,7 +155,7 @@ def _save(email, topic, status, source, *, token_hash=None, expires=None, langua
 		doc.confirmation_expires_on = expires
 	elif status == "Subscribed":
 		doc.confirmed_on = now
-		doc.confirmation_hash = None
+		# The hash stays so that opening the confirmation link again is checked against it.
 		doc.confirmation_expires_on = None
 	elif status == "Expired":
 		# The link can no longer be used; confirmation_expires_on stays to show when it ran out.
@@ -340,15 +340,22 @@ def _newsletter_signup_source():
 
 
 def confirm(preference, token):
+	# A guest sends both values. Anything but a plain string (a dict would be read as filters) is refused,
+	# and a missing record gets the same answer as a wrong token, so the link reveals nothing.
+	if not isinstance(preference, str) or not isinstance(token, str) or not preference or not token:
+		frappe.throw(_("This confirmation link is invalid or expired"), frappe.PermissionError)
+	if not frappe.db.exists(PREFERENCE_DOCTYPE, preference):
+		frappe.throw(_("This confirmation link is invalid or expired"), frappe.PermissionError)
 	doc = frappe.get_doc(PREFERENCE_DOCTYPE, preference, for_update=True)
-	if doc.status == "Subscribed" and doc.confirmed_on:
+	token_matches = bool(doc.confirmation_hash) and hmac.compare_digest(
+		doc.confirmation_hash, hashlib.sha256(token.encode()).hexdigest()
+	)
+	if doc.status == "Subscribed" and doc.confirmed_on and token_matches:
 		# Opening the link again (or a second tab) after confirming is not an error.
 		return doc.email
 	if doc.status != "Pending" or not doc.confirmation_hash or not doc.confirmation_expires_on:
-		frappe.throw(_("This confirmation link is no longer valid"), frappe.PermissionError)
-	if now_datetime() > get_datetime(doc.confirmation_expires_on) or not hmac.compare_digest(
-		doc.confirmation_hash, hashlib.sha256(str(token).encode()).hexdigest()
-	):
+		frappe.throw(_("This confirmation link is invalid or expired"), frappe.PermissionError)
+	if now_datetime() > get_datetime(doc.confirmation_expires_on) or not token_matches:
 		frappe.throw(_("This confirmation link is invalid or expired"), frappe.PermissionError)
 	name_key = preference + ":" + doc.confirmation_hash
 	_save(doc.email, doc.subscription_topic, "Subscribed", "Double opt-in confirmation")
@@ -358,8 +365,10 @@ def confirm(preference, token):
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=20, seconds=600)
 def confirm_subscription(preference, token):
-	return confirm(preference, token)
+	# The page does not need the address, so a guest never gets it back.
+	confirm(preference, token)
 
 
 def signed_recipient(campaign_recipient, signed_query_string):

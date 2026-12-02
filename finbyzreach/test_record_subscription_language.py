@@ -32,14 +32,38 @@ class RecordSubscriptionLanguageTest(TestCase):
 
 
 class RepeatConfirmationTest(TestCase):
+	TOKEN = "the-token"
+
+	def _confirm(self, doc, preference="PREF-1", token=TOKEN, exists=True):
+		db = frappe._dict(exists=lambda *_: exists)
+		with patch.object(frappe, "get_doc", return_value=doc), patch.object(frappe, "db", new=db):
+			return prefs.confirm(preference, token)
+
+	def _confirmed(self):
+		import hashlib
+
+		return frappe._dict(status="Subscribed", confirmed_on="2026-11-17 12:00:00", email="person@example.com",
+			confirmation_hash=hashlib.sha256(self.TOKEN.encode()).hexdigest())
+
 	def test_opening_the_link_again_after_confirming_is_not_an_error(self):
-		doc = frappe._dict(status="Subscribed", confirmed_on="2026-11-17 12:00:00", email="person@example.com")
-		with patch.object(frappe, "get_doc", return_value=doc):
-			self.assertEqual(prefs.confirm("PREF-1", "any-token"), "person@example.com")
+		self.assertEqual(self._confirm(self._confirmed()), "person@example.com")
+
+	def test_a_confirmed_preference_needs_the_right_token(self):
+		with self.assertRaises(frappe.PermissionError):
+			self._confirm(self._confirmed(), token="wrong-token")
+
+	def test_a_filter_dict_or_unknown_preference_is_refused(self):
+		with self.assertRaises(frappe.PermissionError):
+			self._confirm(self._confirmed(), preference={"status": "Subscribed"})
+		with self.assertRaises(frappe.PermissionError):
+			self._confirm(self._confirmed(), exists=False)
+
+	def test_the_endpoint_does_not_return_the_address(self):
+		with patch.object(prefs, "confirm", return_value="person@example.com"):
+			self.assertIsNone(prefs.confirm_subscription("PREF-1", self.TOKEN))
 
 	def test_a_wrong_token_is_still_refused_while_pending(self):
 		doc = frappe._dict(status="Pending", confirmed_on=None, email="person@example.com", confirmation_hash="x" * 64,
 			confirmation_expires_on="2099-01-01 00:00:00")
-		with patch.object(frappe, "get_doc", return_value=doc):
-			with self.assertRaises(frappe.PermissionError):
-				prefs.confirm("PREF-1", "wrong-token")
+		with self.assertRaises(frappe.PermissionError):
+			self._confirm(doc, token="wrong-token")

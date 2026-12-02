@@ -128,6 +128,7 @@ class TestSubscriptionPreferences(unittest.TestCase):
 	@patch.object(preferences, "_save")
 	@patch.object(preferences, "now_datetime", return_value=datetime(2026, 10, 12, 12, 0))
 	@patch.object(preferences.frappe, "get_doc")
+	@patch.object(preferences.frappe, "db", new=SimpleNamespace(exists=lambda *args: True))
 	def test_public_confirmation_creates_a_lead_after_consent(self, get_doc, now, save, ensure_lead):
 		import hashlib
 		token = "valid-token"
