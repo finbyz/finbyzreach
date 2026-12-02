@@ -62,8 +62,11 @@ class SubscriptionCenterSettings(Document):
 		languages = [row.language for row in self.translations or []]
 		if len(languages) != len(set(languages)):
 			frappe.throw(_("Add only one translation per language"))
-		if set(languages) - allowed:
-			frappe.throw(_("Translations use a language that is not in the language list: {0}").format(", ".join(sorted(set(languages) - allowed))))
+		before = self.get_doc_before_save()
+		stored = {row.language for row in (before.translations if before else []) or []}
+		# Translations saved before their language was removed are kept; only new ones are checked.
+		if set(languages) - allowed - stored:
+			frappe.throw(_("Translations use a language that is not in the language list: {0}").format(", ".join(sorted(set(languages) - allowed - stored))))
 
 	def on_update(self):
 		from finbyzreach.subscription_preferences import clear_language_cache

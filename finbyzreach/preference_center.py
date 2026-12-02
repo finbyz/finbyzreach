@@ -14,7 +14,14 @@ import frappe
 from frappe import _
 from frappe.utils import cint, get_url, now_datetime
 
-from finbyzreach.subscription_preferences import DOI_COPY, clean_language, default_language, language_labels, languages
+from finbyzreach.subscription_preferences import (
+	DOI_COPY,
+	LANGUAGE_CODE,
+	clean_language,
+	default_language,
+	language_labels,
+	languages,
+)
 
 SETTINGS = "Subscription Center Settings"
 # Built-in languages with default texts. The languages a site uses come from languages().
@@ -217,13 +224,18 @@ def _clean_page(base, raw, spec):
 		and key not in spec.get("required", ())]
 	text_keys = page_texts + message_texts + tuple(base["custom"])
 	texts = raw.get("texts") if isinstance(raw.get("texts"), dict) else {}
-	for lang in languages():
+	configured = languages()
+	# A language removed from Subscription Center Settings keeps its texts (not shown on the
+	# pages), so adding the language back brings them back.
+	removed = [lang for lang in texts if lang not in configured and isinstance(lang, str) and LANGUAGE_CODE.match(lang)]
+	for lang in (*configured, *removed):
 		given = texts.get(lang) if isinstance(texts.get(lang), dict) else {}
+		target = base["texts"].setdefault(lang, {})
 		for key in text_keys:
 			if key in given:
-				base["texts"][lang][key] = _plain(given[key])
-			elif key in base["custom"]:
-				base["texts"][lang].setdefault(key, "")
+				target[key] = _plain(given[key])
+			elif key in base["custom"] and lang in configured:
+				target.setdefault(key, "")
 	styles = raw.get("styles") if isinstance(raw.get("styles"), dict) else {}
 	for key in page_texts + tuple(base["custom"]):
 		given = styles.get(key) if isinstance(styles.get(key), dict) else {}

@@ -17,6 +17,16 @@ class PreferenceCenterConfigTest(TestCase):
 				self.assertTrue(config["texts"][lang][key], (lang, key))
 		self.assertEqual(config["order"], list(pc.SECTIONS))
 
+	def test_texts_of_a_removed_language_are_kept_but_not_shown(self):
+		with patch.object(pc, "languages", return_value=("de", "en")), \
+				patch.object(prefs, "languages", return_value=("de", "en")):
+			config = pc.clean_config({"texts": {"fr": {"h": "Bonjour", "nope": "x"}, "<x>": {"h": "bad"}}})
+			self.assertEqual(config["texts"]["fr"], {"h": "Bonjour"})
+			self.assertNotIn("<x>", config["texts"])
+			self.assertEqual(pc.page_context(config, "fr")["text"]["h"], config["texts"]["de"]["h"])
+		with patch.object(pc, "languages", return_value=("de", "en", "fr")):
+			self.assertEqual(pc.clean_config(config)["texts"]["fr"]["h"], "Bonjour")
+
 	def test_unsafe_theme_values_are_dropped(self):
 		config = pc.clean_config({"theme": {"primary": "red;background:url(x)", "font": "Comic Sans", "width": 9999,
 			"radius": 500, "logo": "https://evil.example/logo.png"}})

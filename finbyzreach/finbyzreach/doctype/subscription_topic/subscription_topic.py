@@ -17,11 +17,15 @@ class SubscriptionTopic(Document):
 			self.deliver_while_pending = 0
 		from finbyzreach.subscription_preferences import clean_language
 
+		# A translation saved before its language was removed from the settings stays, so adding
+		# the language back brings it back. New or changed rows need a configured language.
+		before = self.get_doc_before_save()
+		stored = {(row.language, row.label, row.description) for row in (before.translations if before else [])}
 		for row in self.translations or []:
 			language = clean_language(row.language)
-			if not language:
+			if not language and (row.language, row.label, row.description) not in stored:
 				frappe.throw(_("Translation row {0}: language {1} is not in Subscription Center Settings > Languages").format(row.idx, row.language))
-			row.language = language
+			row.language = language or row.language
 		languages = [row.language for row in self.translations or []]
 		if len(languages) != len(set(languages)):
 			frappe.throw(_("Add only one translation per language"))
