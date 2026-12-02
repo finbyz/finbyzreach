@@ -222,19 +222,20 @@ def unsubscribe(email, topic, source="Email unsubscribe link"):
 	return _save(email, topic, "Unsubscribed", source)
 
 
-def needs_confirmation(option, source):
+def needs_confirmation(option, source, unverified=False):
 	"""Whether subscribing needs the double opt-in email.
 
 	Topics are preferences only: they never block an email, so they never need a confirmation.
 	A guest on /subscribe can type any address, so a public sign-up to a mailing type always
 	needs the double opt-in. The Lead is created only in confirm(), after the person consents.
+	``unverified`` says the same for other public entry points, such as a Forms Pro form.
 	"""
 	return option.category != "Topic" and (
-		source == "Public registration" or frappe.utils.cint(option.double_opt_in)
+		unverified or source == "Public registration" or frappe.utils.cint(option.double_opt_in)
 	)
 
 
-def request_subscription(email, topic, source="Preference center", language=None, *, confirmation_batch=None, subscriber_names=None, force=False):
+def request_subscription(email, topic, source="Preference center", language=None, *, confirmation_batch=None, subscriber_names=None, force=False, unverified=False):
 	email = normalize_email(email)
 	if language is not None and language not in languages():
 		frappe.throw(_("Unsupported subscription language"))
@@ -244,7 +245,7 @@ def request_subscription(email, topic, source="Preference center", language=None
 		frappe.throw(_("System email types are not subscription preferences"))
 	if is_subscribed(email, topic):
 		return "Subscribed"
-	if not needs_confirmation(option, source):
+	if not needs_confirmation(option, source, unverified):
 		_save(email, topic, "Subscribed", source, **consent_metadata)
 		return "Subscribed"
 
