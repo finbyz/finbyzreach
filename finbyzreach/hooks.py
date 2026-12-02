@@ -15,6 +15,7 @@ add_to_apps_screen = [
         "logo": "/assets/finbyzreach/images/logo.jpg",
         "title": app_title,
         "route": "/desk",
+        "has_permission": "finbyzreach.app_permission.check_app_permission",
     }
 ]
 
