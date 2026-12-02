@@ -222,6 +222,18 @@ def unsubscribe(email, topic, source="Email unsubscribe link"):
 	return _save(email, topic, "Unsubscribed", source)
 
 
+def needs_confirmation(option, source):
+	"""Whether subscribing needs the double opt-in email.
+
+	Topics are preferences only: they never block an email, so they never need a confirmation.
+	A guest on /subscribe can type any address, so a public sign-up to a mailing type always
+	needs the double opt-in. The Lead is created only in confirm(), after the person consents.
+	"""
+	return option.category != "Topic" and (
+		source == "Public registration" or frappe.utils.cint(option.double_opt_in)
+	)
+
+
 def request_subscription(email, topic, source="Preference center", language=None, *, confirmation_batch=None, subscriber_names=None, force=False):
 	email = normalize_email(email)
 	if language is not None and language not in languages():
@@ -232,13 +244,7 @@ def request_subscription(email, topic, source="Preference center", language=None
 		frappe.throw(_("System email types are not subscription preferences"))
 	if is_subscribed(email, topic):
 		return "Subscribed"
-	# Topics are preferences only: they never block an email, so they never need a confirmation.
-	# A guest on /subscribe can type any address, so a public sign-up to a mailing type always
-	# needs the double opt-in. The Lead is created only in confirm(), after the person consents.
-	needs_confirmation = option.category != "Topic" and (
-		source == "Public registration" or frappe.utils.cint(option.double_opt_in)
-	)
-	if not needs_confirmation:
+	if not needs_confirmation(option, source):
 		_save(email, topic, "Subscribed", source, **consent_metadata)
 		return "Subscribed"
 
@@ -615,6 +621,12 @@ def resend_confirmation(name, language=None):
 	language = clean_language(language) or clean_language(doc.get("language")) or default_language()
 	# A public sign-up keeps its source, so the Lead is still created when the person confirms.
 	source = doc.consent_source if doc.consent_source == "Public registration" else "Desk: resend confirmation"
+	# A resend must only ever send an email. For an option that no longer uses a confirmation
+	# (a topic, or double opt-in turned off since), request_subscription would mark the person
+	# Subscribed at once, although they never confirmed.
+	if not needs_confirmation(_topic(doc.subscription_topic, active=False), source):
+		frappe.throw(_("{0} does not use a confirmation email, so there is nothing to send again.").format(
+			doc.subscription_topic))
 	return request_subscription(doc.email, doc.subscription_topic, source, language=language, force=True)
 
 

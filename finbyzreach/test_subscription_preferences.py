@@ -30,6 +30,33 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		self.assertEqual(doc.confirmation_hash, "new-hash")
 		self.assertEqual(doc.status, "Pending")
 
+	def _resend(self, option, consent_source="Preference center"):
+		doc = SimpleNamespace(status="Expired", email="person@example.com", subscription_topic="News",
+			consent_source=consent_source, get=lambda _key: None, check_permission=lambda _ptype: None)
+		with (
+			patch.object(frappe, "get_doc", return_value=doc),
+			patch.object(frappe, "get_roles", return_value=["Marketing Manager"]),
+			patch.object(preferences, "_topic", return_value=frappe._dict(option)),
+			patch.object(preferences, "default_language", return_value="de"),
+			patch.object(preferences, "clean_language", return_value=None),
+			patch.object(preferences, "request_subscription", return_value="Pending") as request,
+		):
+			return preferences.resend_confirmation("PREF-1"), request
+
+	def test_resend_never_subscribes_without_confirmation(self):
+		# A topic, or a mailing type whose double opt-in was turned off, would be saved as
+		# Subscribed by request_subscription: a resend refuses instead.
+		for option in ({"category": "Topic", "double_opt_in": 1}, {"category": "Mailing Type", "double_opt_in": 0}):
+			with self.assertRaises(frappe.ValidationError):
+				self._resend(option)
+
+	def test_resend_sends_a_new_confirmation_for_double_opt_in(self):
+		result, request = self._resend({"category": "Mailing Type", "double_opt_in": 1})
+		self.assertEqual(result, "Pending")
+		self.assertTrue(request.call_args.kwargs["force"])
+		result, request = self._resend({"category": "Mailing Type", "double_opt_in": 0}, "Public registration")
+		self.assertEqual(request.call_args.args[2], "Public registration")
+
 	def test_compliance_footer_stays_inside_visual_email(self):
 		html = email_marketing._insert_email_footer("<html><body>Hello</body></html>", "<a>Preferences</a>")
 		self.assertIn("Hello<a>Preferences</a></body>", html)
