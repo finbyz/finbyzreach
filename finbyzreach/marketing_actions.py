@@ -175,6 +175,32 @@ def archive_forms(form_names):
 	return {"archived": len(names)}
 
 
+@frappe.whitelist(methods=["POST"])
+def restore_forms(form_names):
+	"""FB-08: bring archived forms back as drafts."""
+	from forms_pro.api.v1.builder.data import restore_form
+
+	names = _names(form_names)
+	for name in names:
+		frappe.has_permission("Form", "write", doc=name, throw=True)
+	for name in names:
+		restore_form(form_name=name)
+	return {"restored": len(names)}
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_forms(form_names):
+	"""FB-38: delete forms that never collected an answer (others must be archived)."""
+	from forms_pro.api.v1.builder.data import delete_form
+
+	names = _names(form_names)
+	for name in names:
+		frappe.has_permission("Form", "delete", doc=name, throw=True)
+	for name in names:
+		delete_form(form_name=name)
+	return {"deleted": len(names)}
+
+
 # E-mail metadata backfill (EM-40) ------------------------------------------------------------------
 
 

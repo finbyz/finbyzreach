@@ -93,6 +93,22 @@ frappe.megasol_marketing.new_form = async function (shell) {
         });
     }
 
+    // FB-08: an archived form comes back as a draft.
+    function restore(listview, names) {
+        if (!names.length) return;
+        frappe.call({method: "finbyzreach.marketing_actions.restore_forms", type: "POST", args: {form_names: JSON.stringify(names)}, freeze: true})
+            .then(({message}) => done(listview, __("{0} form(s) restored as draft", [message.restored])));
+    }
+
+    // FB-38: only forms without submissions can be deleted; the server refuses the rest.
+    function remove(listview, names) {
+        if (!names.length) return;
+        frappe.confirm(__("Delete {0} form(s)? This cannot be undone. Forms with submissions cannot be deleted; archive them instead.", [names.length]), () => {
+            frappe.call({method: "finbyzreach.marketing_actions.delete_forms", type: "POST", args: {form_names: JSON.stringify(names)}, freeze: true})
+                .then(({message}) => done(listview, __("{0} form(s) deleted", [message.deleted])));
+        });
+    }
+
     // FB-36: submissions per form for the chosen period, and the ⋯ menu per row (item 6).
     function decorate(listview) {
         const $head = listview.$result.find(".list-row-head .level-left");
@@ -127,7 +143,9 @@ frappe.megasol_marketing.new_form = async function (shell) {
         if (frappe.model.can_write("Form")) {
             items.push({label: __("Move to folder"), action: () => move(listview, [name])});
             if (form_status(doc) !== "Archived") items.push({label: __("Archive"), danger: true, action: () => archive(listview, [name])});
+            else items.push({label: __("Restore"), action: () => restore(listview, [name])});
         }
+        if (frappe.model.can_delete("Form")) items.push({label: __("Delete"), danger: true, action: () => remove(listview, [name])});
         frappe.megasol_marketing.row_menu(button, items);
     }
 
