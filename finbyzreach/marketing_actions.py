@@ -156,16 +156,33 @@ def move_forms_to_folder(form_names, folder=None):
 	return {"moved": len(names)}
 
 
+def _forms_pro_action(name):
+	"""A Forms Pro builder function, or a clear message when this Forms Pro version lacks it.
+
+	Restore and delete need a newer forms_pro than duplicate and archive. Without the check,
+	an older forms_pro gives the user an ImportError instead of a message.
+	"""
+	from forms_pro.api.v1.builder import data
+
+	action = getattr(data, name, None)
+	if not action:
+		frappe.throw(_("This action needs a newer version of Forms Pro. Ask your administrator to update it."))
+	return action
+
+
 @frappe.whitelist(methods=["POST"])
 def duplicate_forms(form_names):
-	from forms_pro.api.v1.builder.data import duplicate_form
-
-	return [duplicate_form(form_name=name) for name in _names(form_names)]
+	duplicate_form = _forms_pro_action("duplicate_form")
+	names = _names(form_names)
+	# A copy shows everything in the source form, so the user must be able to read the source.
+	for name in names:
+		frappe.has_permission("Form", "read", doc=name, throw=True)
+	return [duplicate_form(form_name=name) for name in names]
 
 
 @frappe.whitelist(methods=["POST"])
 def archive_forms(form_names):
-	from forms_pro.api.v1.builder.data import archive_form
+	archive_form = _forms_pro_action("archive_form")
 
 	names = _names(form_names)
 	for name in names:
@@ -178,7 +195,7 @@ def archive_forms(form_names):
 @frappe.whitelist(methods=["POST"])
 def restore_forms(form_names):
 	"""FB-08: bring archived forms back as drafts."""
-	from forms_pro.api.v1.builder.data import restore_form
+	restore_form = _forms_pro_action("restore_form")
 
 	names = _names(form_names)
 	for name in names:
@@ -191,7 +208,7 @@ def restore_forms(form_names):
 @frappe.whitelist(methods=["POST"])
 def delete_forms(form_names):
 	"""FB-38: delete forms that never collected an answer (others must be archived)."""
-	from forms_pro.api.v1.builder.data import delete_form
+	delete_form = _forms_pro_action("delete_form")
 
 	names = _names(form_names)
 	for name in names:
