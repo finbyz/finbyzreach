@@ -1,4 +1,5 @@
 """Shared email-address consent policy for campaigns and workflow sends."""
+import re
 from email.utils import getaddresses
 from hashlib import sha256
 
@@ -10,13 +11,27 @@ TRANSACTIONAL = "Transactional"
 UNSUBSCRIBE_MISSING = "The email has no unsubscribe link. Add an Unsubscribe link block to the email, or use the Transactional email type."
 
 
-def email_has_unsubscribe(html):
-	"""True when a template's source places the recipient's unsubscribe link (EM-11).
+# href="{{ unsubscribe_url }}", optionally with filters that keep the URL as it is.
+UNSUBSCRIBE_HREF = re.compile(
+	r"^\s*\{\{\s*unsubscribe_url\s*(\|\s*(e|escape|email_builder_safe_url|safe|trim|string)\s*)*\}\}\s*$"
+)
 
-	The builder's Unsubscribe and Compliance blocks, and hand-written HTML, all use
-	{{ unsubscribe_url }}; a template without it cannot give the recipient an opt-out.
+
+def email_has_unsubscribe(html):
+	"""True when a template's source has a link to the recipient's unsubscribe URL (EM-11).
+
+	The builder's Unsubscribe and Compliance blocks, and hand-written HTML, use
+	<a href="{{ unsubscribe_url }}">. Sending checks that each email has a link to exactly
+	that URL, so this check asks for the same: "unsubscribe_url" only in a condition, or a
+	link with more added to the URL, would pass here and then fail for every recipient.
 	"""
-	return "unsubscribe_url" in str(html or "")
+	from bs4 import BeautifulSoup
+
+	source = str(html or "")
+	if "unsubscribe_url" not in source:
+		return False
+	return any(UNSUBSCRIBE_HREF.match(link["href"])
+		for link in BeautifulSoup(source, "html.parser").find_all("a", href=True))
 
 
 POLICY_FIELDS = ["name", "category", "disabled", "consent_required", "double_opt_in", "deliver_while_pending"]

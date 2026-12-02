@@ -10,7 +10,14 @@ from finbyzreach import consent, email_marketing
 class UnsubscribeRequiredTest(TestCase):
 	def test_detects_the_unsubscribe_variable_in_template_source(self):
 		self.assertTrue(consent.email_has_unsubscribe('<a href="{{ unsubscribe_url | e }}">Unsubscribe</a>'))
-		self.assertTrue(consent.email_has_unsubscribe("{% if unsubscribe_url is defined %}x{% endif %}"))
+		self.assertTrue(consent.email_has_unsubscribe(
+			'<a href="{{ unsubscribe_url | email_builder_safe_url | e }}">Unsubscribe</a>'))
+		self.assertTrue(consent.email_has_unsubscribe("<a href='{{unsubscribe_url}}'>x</a>"))
+		# Sending needs a link to exactly the unsubscribe URL, so these would fail for every recipient.
+		self.assertFalse(consent.email_has_unsubscribe("{% if unsubscribe_url is defined %}x{% endif %}"))
+		self.assertFalse(consent.email_has_unsubscribe('<a href="{{ unsubscribe_url }}&amp;src=mail">x</a>'))
+		self.assertFalse(consent.email_has_unsubscribe('<a href="{{ email_unsubscribe_url }}">x</a>'))
+		self.assertFalse(consent.email_has_unsubscribe("<p>{{ unsubscribe_url }}</p>"))
 		self.assertFalse(consent.email_has_unsubscribe("<p>Hello</p>"))
 		self.assertFalse(consent.email_has_unsubscribe(None))
 
