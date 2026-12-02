@@ -39,6 +39,9 @@ def execute():
 		for code, label in DEFAULT_LANGUAGES:
 			settings.append("languages", {"code": code, "label": label})
 		settings.flags.ignore_permissions = True
+		# The rows are the known-good built-in list. Full validation also checks older settings
+		# (embed origins, translations), and bad old data there must not stop the migration.
+		settings.flags.ignore_validate = True
 		settings.save()
 	updates = {field: _auto_button_text(settings.get(field)) for field in ("draft_config_json", "published_config_json")}
 	frappe.db.set_single_value(SETTINGS, {key: value for key, value in updates.items() if value})
