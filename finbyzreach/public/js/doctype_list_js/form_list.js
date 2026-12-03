@@ -37,7 +37,6 @@ frappe.megasol_marketing.new_form = async function (shell) {
     const previous = settings.onload;
     const STATUS_COLOURS = {Draft: "gray", Published: "green", Archived: "orange"};
     const PERIODS = [["", __("All time")], ["7d", __("Last 7 days")], ["30d", __("Last 30 days")], ["90d", __("Last 90 days")], ["365d", __("Last 12 months")]];
-    const escape = value => frappe.utils.escape_html(String(value ?? ""));
     const form_status = doc => doc.status || (doc.is_published ? "Published" : "Draft");
     const designer_link = doc => {
         const sidebar = frappe.app?.sidebar?.current_module || "";
@@ -50,9 +49,10 @@ frappe.megasol_marketing.new_form = async function (shell) {
         const status = form_status(doc);
         return [__(status), STATUS_COLOURS[status] || "gray", `status,=,${status}`];
     };
-    // FB-36: the title opens the form designer instead of setting a filter.
+    // FB-36: the title opens the form designer (via get_form_link below). Frappe renders the subject
+    // as textContent inside its own link, so the formatter must return plain text, not HTML.
     settings.formatters = Object.assign({}, settings.formatters, {
-        title: (value, df, doc) => `<a class="ellipsis" href="${designer_link(doc)}" title="${escape(value)}">${escape(value || doc.name)}</a>`,
+        title: (value, df, doc) => String(value || doc.name || ""),
     });
     settings.primary_action = () => frappe.megasol_marketing.new_form();
 
