@@ -7,6 +7,8 @@ const vm = require('node:vm');
 function form({ legacy = false, expression = null } = {}) {
     const pending = [];
     const hooks = {};
+    const loadedDoctypes = new Set();
+    const renderedMarkup = [];
     class Element {
         constructor() { this.children = new Map(); this.value = undefined; }
         empty() { this.children.clear(); return this; }
@@ -22,8 +24,15 @@ function form({ legacy = false, expression = null } = {}) {
     }
     const root = new Element();
     const frappe = {
-        model: { with_doctype: () => Promise.resolve() },
-        meta: {get_docfield: () => null},
+        model: { async with_doctype(doctype) { loadedDoctypes.add(doctype); } },
+        meta: {
+            get_docfield(doctype, field) {
+                if (doctype === 'Customer' && field === 'customer_name' && loadedDoctypes.has(doctype)) {
+                    return {label: 'Customer Name'};
+                }
+                return null;
+            },
+        },
         utils: { escape_html: value => String(value), parse_json: JSON.parse },
         ui: {
             FilterGroup: class {
@@ -49,7 +58,11 @@ function form({ legacy = false, expression = null } = {}) {
             },
         },
     };
-    const context = {frappe, __: text => text, $: () => new Element(), setTimeout: () => 1, clearTimeout() {}};
+    const context = {
+        frappe, __: text => text,
+        $(markup) { renderedMarkup.push(markup); return new Element(); },
+        setTimeout: () => 1, clearTimeout() {},
+    };
     const filename = path.join(__dirname, '../finbyzreach/finbyzreach/doctype/reach_segment/reach_segment.js');
     vm.runInNewContext(fs.readFileSync(filename, 'utf8') + '\nglobalThis.Builder = ReachSegmentBuilder;', context);
     context.Builder.prototype.load = () => {};
@@ -68,7 +81,7 @@ function form({ legacy = false, expression = null } = {}) {
         await frm.builder.initialized;
     }
     hooks['Reach Segment'].refresh(frm);
-    return {frm,hooks:hooks['Reach Segment'],hydrate,dirtyCalls: () => dirtyCalls};
+    return {frm,hooks:hooks['Reach Segment'],hydrate,renderedMarkup,dirtyCalls: () => dirtyCalls};
 }
 
 test('saved filters and excluded segments hydrate without dirtying the document', async () => {
@@ -91,6 +104,23 @@ test('legacy flat filter arrays are not marked edited merely by opening the form
     state.frm.builder.changed();
     assert.equal(state.dirtyCalls(),0);
     assert.equal(state.frm.doc.filter_groups_json,original);
+});
+
+test('reopened connected filters show the linked field label on a cold page', async () => {
+    const expression = {
+        operator: 'AND',
+        conditions: [{operator: 'AND', conditions: [{
+            kind: 'related',
+            doctype: 'Customer',
+            filters: [[['Customer', 'customer_name', 'like', '%Solar%']]],
+        }]}],
+    };
+    const state = form({expression});
+    await state.hydrate();
+
+    assert.ok(state.renderedMarkup.some(markup => markup.includes('Linked company (Customer): Customer Name contains Solar')));
+    assert.equal(state.dirtyCalls(), 0);
+    assert.deepEqual(JSON.parse(state.frm.doc.filter_expression_json), expression);
 });
 
 test('real filter edits still mark dirty and serialize the new value', async () => {

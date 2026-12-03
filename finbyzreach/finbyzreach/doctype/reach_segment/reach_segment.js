@@ -98,8 +98,10 @@ class ReachSegmentBuilder {
         const pending = [];
         const expression = frappe.utils.parse_json(this.frm.doc.filter_expression_json || "null");
         if (expression) {
-            this.$root.find(".rs-match").val(expression.operator || "OR");
             const nodes = expression.conditions && !expression.kind ? expression.conditions : [expression];
+            await this.loadRelatedFilterMetadata(nodes);
+            if (this.disposed) return;
+            this.$root.find(".rs-match").val(expression.operator || "OR");
             nodes.forEach(node => pending.push(this.hydrateNode(node)));
         } else {
             this.normalize(this.frm.doc.filter_groups_json).forEach(g => pending.push(this.addGroup(g, false)));
@@ -142,6 +144,23 @@ class ReachSegmentBuilder {
     normalize(value) {
         const groups = frappe.utils.parse_json(value || "[]");
         return groups.length && typeof groups[0][0] === "string" ? [groups] : groups;
+    }
+    loadRelatedFilterMetadata(nodes) {
+        const doctypes = new Set();
+        const collect = node => {
+            if (node.kind === "related") {
+                doctypes.add(node.doctype);
+                for (const row of this.relatedFilterRows(node)) {
+                    doctypes.add(row[0]);
+                }
+            }
+            (node.conditions || []).forEach(collect);
+        };
+        nodes.forEach(collect);
+        return Promise.allSettled(
+            [...doctypes].filter(doctype => doctype && doctype !== this.doctype)
+                .map(doctype => frappe.model.with_doctype(doctype))
+        );
     }
     hydrateNode(node, parent=null) {
         if (Array.isArray(node)) return this.addGroup([node], false, "AND", parent);
@@ -226,8 +245,11 @@ class ReachSegmentBuilder {
         const shown = Array.isArray(value) ? value.join(", ") : String(value ?? "").replace(/^%|%$/g, "");
         return `${label} ${words[operator] || operator} ${shown}`;
     }
+    relatedFilterRows(condition) {
+        return (condition.filters || []).flat().filter(Array.isArray);
+    }
     relatedTitle(c) {
-        const rows = (c.filters || []).flat().filter(Array.isArray);
+        const rows = this.relatedFilterRows(c);
         const prefix = REACH_LINK_LABELS()[c.doctype] || __(c.doctype);
         const quantifier = c.quantifier === "all" ? ` (${__("all linked records")})` : "";
         return `${prefix}${quantifier}: ${rows.map(row => this.conditionText(c.doctype, row)).join(` ${__("and")} `) || __("any")}`;

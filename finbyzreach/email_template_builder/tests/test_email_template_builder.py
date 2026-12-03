@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
+from email import message_from_string, policy
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import frappe
+from bs4 import BeautifulSoup
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_url
+
+from finbyzreach.subscription_preferences import signed_address
 
 from ..api import _compiled_subject, _content_hash, _validate_reference_usage, attach_builder_image, create_visual_template, get_link_merge_fields, get_merge_fields, list_builder_images, list_components, list_revisions, load_builder, load_component, render_preview, render_revision_preview, restore_revision, save_builder, save_component, send_test_email, switch_to_raw_html
 from ..compiler import compile_schema
@@ -1100,6 +1105,32 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 		oversized_metadata = "{" + " " * (MAX_METADATA_BYTES + 1)
 		with self.assertRaises(frappe.ValidationError):
 			render_preview(json.dumps(_schema("1", "text")), oversized_metadata)
+
+	def test_builder_test_email_queues_signed_consent_links_for_the_test_recipient(self):
+		topic = frappe.get_doc({
+			"doctype": "Subscription Topic",
+			"topic_name": f"_Test Builder Mailing Type {frappe.generate_hash(length=8)}",
+			"category": "Mailing Type",
+		}).insert()
+		template = _email_template(custom_email_type=topic.name, custom_language="fr")
+		recipient = "builder-consent-test@example.invalid"
+		result = send_test_email(template.name, _schema("1", "compliance_links"), recipient=recipient)
+		self.assertEqual(result["status"], "queued")
+
+		queue = frappe.get_doc("Email Queue", {"reference_doctype": "Email Template", "reference_name": template.name})
+		self.assertEqual([row.recipient for row in queue.recipients], [recipient])
+		self.assertFalse(queue.add_unsubscribe_link)
+		body = message_from_string(queue.message, policy=policy.default).get_body(preferencelist=("html",))
+		links = BeautifulSoup(body.get_content(), "html.parser").find_all("a", href=True)
+		for label, path in (
+			("Unsubscribe", "/api/method/finbyzreach.subscription_preferences.unsubscribe_address"),
+			("Email preference center", "/manage_subscriptions"),
+		):
+			urls = [urlsplit(link["href"]) for link in links if link.get_text(strip=True) == label]
+			self.assertEqual(len(urls), 1)
+			self.assertEqual(urls[0].path, path)
+			email, email_type, values = signed_address(urls[0].query)
+			self.assertEqual((email, email_type, values["lang"]), (recipient, topic.name, ["fr"]))
 
 	def test_component_payload_matrix_rejects_invalid_or_oversized_definitions(self):
 		valid = {

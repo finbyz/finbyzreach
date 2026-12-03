@@ -12,6 +12,8 @@ from frappe.utils import cint, get_datetime, get_system_timezone, get_url, valid
 from frappe.utils.verified_command import get_signed_params
 from frappe.utils.jinja import validate_template
 
+from finbyzreach.consent import TRANSACTIONAL
+
 from .compiler import compile_schema
 from .constants import EMAIL_TEMPLATE_DOCTYPE, EMAIL_TEMPLATE_MASTER_DOCTYPE, MAX_COMPONENT_BYTES, MAX_METADATA_BYTES
 from .reference_fields import (
@@ -227,6 +229,7 @@ def _render_builder_request(
 	reference_doctype=None,
 	reference_name=None,
 	email_preview_url=None,
+	compliance_urls=None,
 ):
 	state = _compile_builder_request(
 		schema,
@@ -240,6 +243,8 @@ def _render_builder_request(
 		context["email_preview_url"] = email_preview_url
 	elif "email_preview_url" not in context:
 		context["email_preview_url"] = "#"
+	if compliance_urls:
+		context.update(compliance_urls)
 	state["subject"] = frappe.render_template(state["compiled_subject"], context)
 	state["html_content"] = frappe.render_template(state["compiled"]["html"], context)
 	state["plain_text"] = frappe.render_template(state["compiled"]["plain_text"], context)
@@ -719,7 +724,15 @@ def _check_test_email_rate_limit():
 
 
 @frappe.whitelist(methods=["POST"])
-def send_test_email(template_name, schema, metadata=None, recipient=None, reference_doctype=None, reference_name=None, template_doctype=None):
+def send_test_email(
+	template_name: str,
+	schema: dict | str | None,
+	metadata: dict | str | None = None,
+	recipient: str | None = None,
+	reference_doctype: str | None = None,
+	reference_name: str | None = None,
+	template_doctype: str | None = None,
+):
 	template_doctype = normalize_template_doctype(template_doctype)
 	template = _template(template_name, "email", template_doctype=template_doctype)
 	recipient = str(recipient or "").strip()
@@ -735,6 +748,12 @@ def send_test_email(template_name, schema, metadata=None, recipient=None, refere
 		if reference_name:
 			test_params["reference_name"] = reference_name
 	preview_url = get_url(f"/view_email?{get_signed_params(test_params)}")
+	email_type = template.get("custom_email_type")
+	compliance_urls = None
+	if email_type and email_type != TRANSACTIONAL:
+		from finbyzreach.subscription_preferences import address_urls
+
+		compliance_urls = address_urls(recipient, email_type, language=template.get("custom_language"))
 	state = _render_builder_request(
 		schema,
 		metadata,
@@ -742,6 +761,7 @@ def send_test_email(template_name, schema, metadata=None, recipient=None, refere
 		reference_doctype=reference_doctype,
 		reference_name=reference_name,
 		email_preview_url=preview_url,
+		compliance_urls=compliance_urls,
 	)
 	frappe.sendmail(
 		recipients=[recipient],
@@ -749,6 +769,7 @@ def send_test_email(template_name, schema, metadata=None, recipient=None, refere
 		content=state["html_content"],
 		raw_html=True,
 		delayed=True,
+		add_unsubscribe_link=0,
 		reference_doctype=template_doctype,
 		reference_name=template.name,
 	)
