@@ -14,6 +14,8 @@ from frappe.utils import add_days, getdate, now_datetime, today
 from finbyzreach.tasks.every_4PM import inactive_customer_followup as icf
 from finbyzreach.tasks.every_4PM import smart_followup
 
+REAL_BLOCKED_ADDRESSES = icf.blocked_addresses
+
 
 def _bind_local_state(testcase):
 	"""Ensure frappe.local proxies are bound when running standalone unittest without a site."""
@@ -48,6 +50,7 @@ class TestInactiveCustomerFollowup(TestCase):
 		self.enterContext(patch.object(frappe, "_", side_effect=lambda value: value))
 		self.enterContext(patch.object(icf, "_", side_effect=lambda value: value))
 		self.enterContext(patch.object(icf, "today", return_value="2026-11-25"))
+		self.blocked = self.enterContext(patch.object(icf, "blocked_addresses", return_value=set()))
 
 	def test_attach_emails_prefers_primary_contact_and_falls_back(self):
 		rows = [
@@ -96,13 +99,34 @@ class TestInactiveCustomerFollowup(TestCase):
 		]
 		with patch.object(frappe.db, "sql", return_value=sql_rows), \
 			patch.object(frappe, "get_all", return_value=contacts), \
-			patch.object(icf, "suppressed_addresses", return_value={"bounced@example.com": "Hard bounce"}):
+			patch.object(icf, "blocked_addresses", return_value={"bounced@example.com"}):
 			result = icf.get_inactive_customer_followups(
 				{"days": 60, "max_days": 365, "order_basis": "Sales Order", "cooldown_days": 30, "limit": 2}
 			)
 
 		self.assertEqual([r.customer for r in result], ["CUST-1", "CUST-4"])
 		self.assertTrue(all(r.order_basis == "Sales Order" for r in result))
+
+	def test_blocked_addresses_merges_suppression_and_preference_unsubscribes(self):
+		with patch.object(icf, "suppressed_addresses", return_value={"bounced@example.com": "Hard bounce"}), \
+			patch.object(frappe.db, "table_exists", return_value=True), \
+			patch.object(frappe, "get_all", return_value=["optout@example.com"]) as get_all:
+			result = REAL_BLOCKED_ADDRESSES([" OptOut@Example.com", "bounced@example.com", "ok@example.com", None])
+
+		self.assertEqual(result, {"bounced@example.com", "optout@example.com"})
+		filters = get_all.call_args.kwargs["filters"]
+		self.assertEqual(filters["status"], "Unsubscribed")
+		self.assertEqual(filters["email"][1], ["bounced@example.com", "ok@example.com", "optout@example.com"])
+
+	def test_process_inactive_customer_skips_address_unsubscribed_after_queueing(self):
+		setting = frappe._dict(enable_inactive_customer_followup=1, inactive_email_agent="Inactive Agent")
+		self.blocked.return_value = {"optout@acme.test"}
+		with patch.object(frappe, "get_single", return_value=setting), \
+			patch.object(icf, "draft_inactive_email") as draft, \
+			patch.object(icf, "make") as make_mock:
+			icf.process_inactive_customer({"customer": "CUST-1", "email": "OptOut@Acme.test", "order_basis": "Sales Order"})
+		draft.assert_not_called()
+		make_mock.assert_not_called()
 
 	def test_get_inactive_customer_followups_rejects_invalid_order_basis(self):
 		with patch.object(frappe, "throw", side_effect=frappe.ValidationError):
@@ -559,6 +583,21 @@ class TestInactiveCustomerFollowupSQL(IntegrationTestCase):
 			}
 		)
 		supp.db_insert()
+
+		# "Unsubscribe from all" in the preference center writes only a preference row.
+		opted_out = self._make_customer("OPTOUT", contact_email="OptOut@Example.com")
+		self._insert_sales_order(opted_out, 80)
+		topic = frappe.db.get_value("Subscription Topic", {"category": "Mailing Type"}) or frappe.db.get_value("Subscription Topic", {})
+		pref = frappe.get_doc(
+			{
+				"doctype": "Email Subscription Preference",
+				"name": f"_Test Pref {self.tag}",
+				"email": "optout@example.com",
+				"subscription_topic": topic,
+				"status": "Unsubscribed",
+			}
+		)
+		pref.db_insert()
 
 		rows = icf.get_inactive_customer_followups(self._base_filters())
 		self.assertEqual([(r.customer, r.email) for r in rows], [(fallback_ok, "sales@fallback.test")])

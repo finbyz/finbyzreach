@@ -132,11 +132,35 @@ def get_inactive_customer_followups(filters):
 	attach_emails(rows)
 	rows = [row for row in rows if row.email]
 	if rows:
-		blocked = suppressed_addresses([row.email for row in rows])
+		blocked = blocked_addresses([row.email for row in rows])
 		rows = [row for row in rows if row.email not in blocked]
 	for row in rows:
 		row.order_basis = filters.order_basis
 	return rows[:limit]
+
+
+def blocked_addresses(emails):
+	"""Addresses that are suppressed or that unsubscribed from any email type.
+
+	The preference center and "Unsubscribe from all" only write Email Subscription Preference
+	rows, so Contact.unsubscribed alone misses them. A win-back email is marketing, so any
+	unsubscribe excludes the address.
+	"""
+	emails = sorted({str(email or "").strip().lower() for email in emails if email})
+	if not emails:
+		return set()
+	blocked = set(suppressed_addresses(emails))
+	if frappe.db.table_exists("Email Subscription Preference"):
+		for offset in range(0, len(emails), 500):
+			blocked.update(
+				frappe.get_all(
+					"Email Subscription Preference",
+					filters={"email": ["in", emails[offset : offset + 500]], "status": "Unsubscribed"},
+					pluck="email",
+					limit_page_length=0,
+				)
+			)
+	return blocked
 
 
 def attach_emails(rows):
@@ -232,6 +256,10 @@ def process_inactive_customer(row):
 	setting = frappe.get_single("Lead Followup Setting")
 	if not cint(setting.enable_inactive_customer_followup):
 		return
+	email = str(row.get("email") or "").strip().lower()
+	# The address may have unsubscribed since the run queued this job.
+	if not email or email in blocked_addresses([email]):
+		return
 	try:
 		draft = draft_inactive_email(row, setting)
 		if not draft:
@@ -245,7 +273,7 @@ def process_inactive_customer(row):
 			else None
 		)
 		make(
-			recipients=row["email"],
+			recipients=email,
 			subject=draft["subject"],
 			content=draft["body"],
 			doctype="Customer",
