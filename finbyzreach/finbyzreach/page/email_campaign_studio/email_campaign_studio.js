@@ -1900,12 +1900,13 @@ class EmailCampaignStudio {
 		).then(() => this.updateFilterCount());
 	}
 
-	loadSegment(segmentName) {
-		return frappe.call({
-			method: "finbyzreach.segments.get_segment_filters",
-			type: 'GET',
-			args: { segment_name: segmentName },
-		}).then((response) => {
+	async loadSegment(segmentName) {
+		try {
+			const response = await frappe.call({
+				method: "finbyzreach.segments.get_segment_filters",
+				type: "GET",
+				args: { segment_name: segmentName },
+			});
 			const segment = response.message || {};
 			if ((segment.audience_doctype || "Lead") !== this.audienceDoctype()) {
 				frappe.throw(__("This segment targets {0}. Choose a {1} segment.", [segment.audience_doctype, this.audienceDoctype()]));
@@ -1913,18 +1914,16 @@ class EmailCampaignStudio {
 			this.presetFilters = null;
 			this.activeStaticSegment = segment.segment_type === "Static";
 			this.exclude_email_groups = Array.isArray(segment.exclude_email_groups) ? segment.exclude_email_groups : [];
-			return this.applyIncludeFilterGroups(segment.filters || []).then(() => {
-				return this.applyExcludeFilterGroups(segment.exclude_filters || []);
-			}).then(() => {
-				frappe.show_alert({
-					message: __("Loaded {0} segment", [segment.segment_type || __("saved")]),
-					indicator: "blue",
-				}, 3);
-				this.handleAudienceRuleChange(true);
-			});
-		}).finally(() => {
+			await this.applyIncludeFilterGroups(segment.filters || []);
+			await this.applyExcludeFilterGroups(segment.exclude_filters || []);
+			frappe.show_alert({
+				message: __("Loaded {0} segment", [segment.segment_type || __("saved")]),
+				indicator: "blue",
+			}, 3);
+			this.handleAudienceRuleChange(true);
+		} finally {
 			this.applyingSegmentSelection = false;
-		});
+		}
 	}
 
 	showSaveSegmentDialog() {

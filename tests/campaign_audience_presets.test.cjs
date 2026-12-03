@@ -4,9 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function workspace(audience) {
+function workspace(audience, call) {
     const labels = new Map();
     const frappe = {
+        call,
+        show_alert() {},
         pages: { 'email-campaign-studio': {} },
         ui: { FilterGroup: class { constructor(options) { Object.assign(this, options); } } },
         model: { with_doctype: (_doctype, done) => done() },
@@ -26,6 +28,55 @@ function workspace(audience) {
     studio.applyIncludeFilterGroups = groups => { studio.applied = JSON.parse(JSON.stringify(groups)); return Promise.resolve(); };
     return { studio, labels };
 }
+
+// frappe.call can return a jQuery-style thenable that has no finally method.
+function deferred(promise) {
+    return {
+        then(onFulfilled, onRejected) {
+            return deferred(promise.then(onFulfilled, onRejected));
+        },
+    };
+}
+
+test('loading a segment with a Frappe thenable applies the saved audience', async () => {
+    const filters = [[['Lead', 'status', '=', 'Lead']]];
+    const excludeFilters = [[['Lead', 'disabled', '=', 1]]];
+    const { studio } = workspace('Lead', options => {
+        assert.equal(options.method, 'finbyzreach.segments.get_segment_filters');
+        assert.equal(options.args.segment_name, 'Saved audience');
+        return deferred(Promise.resolve({ message: {
+            audience_doctype: 'Lead',
+            segment_type: 'Static',
+            filters,
+            exclude_filters: excludeFilters,
+            exclude_email_groups: ['Suppressed'],
+        } }));
+    });
+    studio.applyingSegmentSelection = true;
+    studio.applyExcludeFilterGroups = async groups => {
+        assert.deepEqual(studio.applied, filters);
+        studio.excluded = groups;
+    };
+    studio.handleAudienceRuleChange = keepSegment => { studio.keptSegment = keepSegment; };
+
+    await studio.loadSegment('Saved audience');
+
+    assert.deepEqual(studio.excluded, excludeFilters);
+    assert.deepEqual(studio.exclude_email_groups, ['Suppressed']);
+    assert.equal(studio.activeStaticSegment, true);
+    assert.equal(studio.keptSegment, true);
+    assert.equal(studio.applyingSegmentSelection, false);
+});
+
+test('a failed segment request releases the selection lock', async () => {
+    const error = new Error('Segment unavailable');
+    const { studio } = workspace('Lead', () => deferred(Promise.reject(error)));
+    studio.applyingSegmentSelection = true;
+
+    await assert.rejects(studio.loadSegment('Unavailable segment'), error);
+
+    assert.equal(studio.applyingSegmentSelection, false);
+});
 
 test('Contact presets use only actual Contact fields and never Lead disabled', async () => {
     const { studio, labels } = workspace('Contact');
