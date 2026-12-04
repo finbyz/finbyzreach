@@ -648,7 +648,9 @@ class ReachSegmentBuilder {
         if (!usage || this.disposed || sequence !== this.sequence) return;
         const escape = frappe.utils.escape_html;
         const rows = [];
-        for (const w of usage.workflows) rows.push([__("Workflow"), `/app/automation-workflow-designer/${encodeURIComponent(w.name)}`, w.title, __(w.status || ""), w.live]);
+        // Keep the sidebar the segment was opened in (Megasol Marketing) when the designer opens.
+        const sidebar = encodeURIComponent(frappe.app?.sidebar?.current_module || "");
+        for (const w of usage.workflows) rows.push([__("Workflow"), `/app/automation-workflow-designer/${encodeURIComponent(w.name)}${sidebar ? `/${sidebar}` : ""}`, w.title, __(w.status || ""), w.live]);
         for (const c of usage.campaigns) {
             const draft = c.status === "Draft";
             const url = draft ? `/app/email-campaign-studio?studio_campaign=${encodeURIComponent(c.name)}` : `/app/email-campaign-report?campaign=${encodeURIComponent(c.name)}`;
@@ -702,7 +704,7 @@ class ReachSegmentBuilder {
             this.frm.add_custom_button(__("Use in workflow"), async () => {
                 const {message} = await frappe.call({method:"finbyzreach.segments.create_workflow_for_segment",args:{segment_name:doc.name},
                     freeze:true,freeze_message:__("Creating workflow…")});
-                frappe.set_route("automation-workflow-designer", message);
+                frappe.set_route("automation-workflow-designer", message, frappe.app?.sidebar?.current_module || "");
             });
             // WF-04: start an existing manual workflow for everyone in this segment, right now.
             if (frappe.manual_workflow_start) this.frm.add_custom_button(__("Start workflow…"), () => frappe.manual_workflow_start.ask({
