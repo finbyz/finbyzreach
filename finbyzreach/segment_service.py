@@ -6,6 +6,8 @@ never the authority for an Active preview or mailing: current criteria are.
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 import frappe
 from frappe import _
@@ -23,6 +25,17 @@ SEGMENT_MARKERS = ('#REACH_SEGMENT#', '#STATIC_SEGMENT#')
 
 
 TRUSTED_FLAG = 'reach_segment_trusted_render'
+_FILTER_USER = ContextVar('reach_segment_filter_user', default=None)
+
+
+@contextmanager
+def filter_user(user):
+    """Evaluate the shared query as an explicit user without changing the worker session."""
+    token = _FILTER_USER.set(user)
+    try:
+        yield
+    finally:
+        _FILTER_USER.reset(token)
 
 
 class trusted_render:
@@ -41,21 +54,39 @@ class trusted_render:
 
 
 def _trusted():
-    return bool(frappe.flags.get(TRUSTED_FLAG))
+    return _FILTER_USER.get() is None and bool(frappe.flags.get(TRUSTED_FLAG))
 
 
 def _require_read(doctype):
     if not _trusted():
-        frappe.has_permission(doctype, 'read', throw=True)
+        if _FILTER_USER.get():
+            frappe.has_permission(doctype, 'read', user=_FILTER_USER.get(), throw=True)
+        else:
+            frappe.has_permission(doctype, 'read', throw=True)
 
 
 def _require_segment_read(segment):
     if not _trusted():
-        segment.check_permission('read')
+        if _FILTER_USER.get():
+            frappe.has_permission(segment.doctype, 'read', doc=segment, user=_FILTER_USER.get(), throw=True)
+        else:
+            segment.check_permission('read')
 
 
 def _permitted(doctype, **kwargs):
+    if _FILTER_USER.get():
+        kwargs['user'] = _FILTER_USER.get()
     return frappe.qb.get_query(doctype, fields=['name'], ignore_permissions=_trusted(), **kwargs)
+
+
+def workflow_condition_query(segment_name, doctype, user):
+    """Use exactly the segment membership engine for a workflow record condition."""
+    with filter_user(user):
+        segment = frappe.get_doc('Reach Segment', segment_name)
+        _require_segment_read(segment)
+        if segment.audience_doctype != doctype or segment.get('archived') or segment.segment_type != 'Active':
+            frappe.throw(_('Choose an active segment for the workflow object type'))
+        return member_query(segment).select(frappe.qb.DocType(doctype).name)
 
 
 def parsed_list(value):

@@ -9,6 +9,8 @@ def referenced_segments(graph):
     result = set()
     def visit(value):
         if isinstance(value, dict):
+            if value.get('kind') == 'predicate' and value.get('operator') == 'in_segment':
+                result.add(str(value.get('value') or ''))
             if value.get('event_topic') == TOPIC:
                 predicates = condition_predicates(value.get('event_filter'))
                 selected = [p for p in predicates if p.get('field') == 'segment' and p.get('operator') in ('eq', 'in')]
