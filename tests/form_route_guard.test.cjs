@@ -39,3 +39,23 @@ test('the guard is installed once', () => {
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../finbyzreach/public/js/form_route_guard.js'), 'utf8'), {window: {frappe: {router}}});
     assert.equal(router.convert_from_standard_route, first);
 });
+
+test('designer history routes restore an available launch sidebar', () => {
+    class Sidebar {
+        shell_for_route() {
+            return this.current_module;
+        }
+    }
+    const marketing = 'Megasol Marketing Sidebar';
+    const frappe = {router: {}, ui: {Sidebar}, boot: {module_sidebars: {[marketing]: {}}}};
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../finbyzreach/public/js/form_route_guard.js'), 'utf8'), {window: {frappe}});
+    const sidebar = new Sidebar();
+    sidebar.current_module = 'Another Sidebar';
+
+    for (const page of ['forms-pro-designer', 'automation-workflow-designer']) {
+        assert.equal(sidebar.shell_for_route([page, 'Record', marketing]), marketing);
+        assert.equal(sidebar.shell_for_route([page, 'Record']), 'Another Sidebar');
+        assert.equal(sidebar.shell_for_route([page, 'Record', 'Unavailable Sidebar']), 'Another Sidebar');
+    }
+    assert.equal(sidebar.shell_for_route(['other-page', 'Record', marketing]), 'Another Sidebar');
+});
