@@ -101,6 +101,13 @@ class SegmentSQLTest(TestCase):
                 service._require_read('Communication')
         permission.assert_called_once_with('Communication', 'read', throw=True)
 
+    def test_read_denial_explains_which_filter_needs_access(self):
+        with patch.object(frappe, 'has_permission', side_effect=frappe.PermissionError):
+            with self.assertRaises(frappe.PermissionError) as raised:
+                service._require_read('Tracker Pageview')
+        self.assertIn('website visits', str(raised.exception))
+        self.assertIn('Tracker Pageview', str(raised.exception))
+
     def test_trusted_render_bypasses_read_check_and_restores_it(self):
         with patch.object(frappe, 'has_permission', return_value=True) as permission:
             with service.trusted_render():

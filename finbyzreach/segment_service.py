@@ -57,12 +57,32 @@ def _trusted():
     return _FILTER_USER.get() is None and bool(frappe.flags.get(TRUSTED_FLAG))
 
 
+FILTER_DATA_LABELS = {
+    'Tracker Pageview': 'website visits',
+    'Tracker Conversion': 'store purchases',
+    'Contrast Engagement Event': 'webinar attendance',
+    'Email Tracking Event': 'e-mail activity',
+    'Communication': 'last activity',
+}
+
+
 def _require_read(doctype):
-    if not _trusted():
+    if _trusted():
+        return
+    try:
         if _FILTER_USER.get():
             frappe.has_permission(doctype, 'read', user=_FILTER_USER.get(), throw=True)
         else:
             frappe.has_permission(doctype, 'read', throw=True)
+    except frappe.PermissionError:
+        # Replace Frappe's "no access via role permission for <DocType>" with a plain message.
+        log = getattr(frappe.local, 'message_log', None)
+        if log:
+            log.pop()
+        label = _(FILTER_DATA_LABELS[doctype]) if doctype in FILTER_DATA_LABELS else _(doctype)
+        frappe.throw(_('You cannot filter by {0} because your role has no access to this data. '
+                       'Ask an administrator for read access to {1}.').format(label, _(doctype)),
+                     frappe.PermissionError, title=_('Not permitted'))
 
 
 def _require_segment_read(segment):
