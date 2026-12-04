@@ -36,7 +36,7 @@ frappe.megasol_marketing.workflow_list_actions = function (listview) {
         frappe.prompt([
             {fieldname: "user", fieldtype: "Link", options: "User", label: __("User"), reqd: 1, filters: {enabled: 1, user_type: "System User"}},
             {fieldname: "access", fieldtype: "Select", label: __("Access"), options: [
-                {value: "read", label: __("Can view")}, {value: "edit", label: __("Can edit")}, {value: "none", label: __("Remove access")}], default: "read", reqd: 1},
+                {value: "read", label: __("Can view")}, {value: "edit", label: __("Can edit")}, {value: "delete", label: __("Can edit and delete")}, {value: "none", label: __("Remove access")}], default: "read", reqd: 1},
         ], async values => {
             await frappe.call({method: API + "set_workflow_access", type: "POST", args: {workflow_id: row.name, user: values.user, access: values.access}});
             done(__("Access updated for {0}", [values.user]));
