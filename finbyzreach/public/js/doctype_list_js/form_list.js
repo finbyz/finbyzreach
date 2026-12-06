@@ -191,7 +191,9 @@ frappe.megasol_marketing.new_form = async function (shell) {
             options: PERIODS.map(([value, label]) => ({value, label: __("Submissions: {0}", [label])})), default: "",
             change() {
                 listview._submission_period = this.get_value() || "";
-                listview.$result.find(".mm-submissions-col.text-muted").remove();
+                // Keep the cell (and the row menu next to it); removing it made decorate() add a
+                // second menu column on every change. Show a placeholder until the count arrives.
+                listview.$result.find(".list-row .mm-submissions-col").text("…");
                 decorate(listview);
             },
         });
