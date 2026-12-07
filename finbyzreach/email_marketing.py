@@ -2337,8 +2337,25 @@ def get_unsubscribed_user_emails(self):
 	return _original_get_unsubscribed_user_emails(self)
 
 
+# The Communication keeps no mail headers, so an automatic answer is recognised by the
+# subject prefix mail programs add to it (German, French, Italian and English).
+AUTO_REPLY_SUBJECT = re.compile(
+	r"^\s*(?:(?:re|aw|wg|tr|fwd?)\s*:\s*)*(?:out of (?:the )?office|automatic reply|auto[- ]?reply|autoreply|"
+	r"automatische antwort|abwesenheit(?:snotiz)?|r[ée]ponse automatique|absence du bureau|"
+	r"risposta automatica|fuori sede)",
+	re.IGNORECASE,
+)
+
+
+def is_auto_reply(subject):
+	"""True for an out-of-office or other automatic answer, which is not a person's reply (EM-33)."""
+	return bool(AUTO_REPLY_SUBJECT.match(str(subject or "")))
+
+
 def _is_campaign_recipient_reply(communication, recipient):
-	"""A delivery notice can reference the sent message but is not a person's reply."""
+	"""A delivery notice or an out-of-office message can reference the sent message but is not a person's reply."""
+	if is_auto_reply(communication.get("subject")):
+		return False
 	recipient_email = _normalized_email(recipient.custom_recipient_email)
 	return bool(recipient_email and _normalized_email(communication.sender) == recipient_email)
 

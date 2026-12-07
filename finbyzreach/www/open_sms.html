@@ -1,10 +1,11 @@
-{% extends "templates/web.html" %}
-
-{% block title %}{{ title }}{% endblock %}
-
-{% block head_include %}{{ super() }}<meta name="robots" content="noindex, nofollow">{% endblock %}
-
-{% block page_content %}
+<!DOCTYPE html>
+<html lang="{{ lang or 'en' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{ title | e }}</title>
+{# A standalone page, like the web version of an email: no website navigation or "Powered by" footer. #}
 <style>
   .sms-card { max-width: 440px; margin: 48px auto; padding: 28px 24px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; text-align: center; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #0f172a; }
   .sms-card h1 { margin: 0 0 8px; font-size: 22px; }
@@ -13,7 +14,10 @@
   .sms-body { margin: 10px 0; padding: 10px 12px; border-radius: 8px; background: #f1f5f9; color: #334155; font-size: 14px; }
   .sms-button { display: inline-block; margin-top: 14px; padding: 13px 26px; border-radius: 8px; background: #2563eb; color: #fff !important; font-size: 16px; font-weight: 600; text-decoration: none; }
   .sms-desktop { display: none; }
+  body { margin: 0; background: #f8fafc; }
 </style>
+</head>
+<body>
 <div class="sms-card">
   {% if valid %}
     <h1>{{ _("Send a text message") }}</h1>
@@ -44,4 +48,5 @@
   })();
 </script>
 {% endif %}
-{% endblock %}
+</body>
+</html>

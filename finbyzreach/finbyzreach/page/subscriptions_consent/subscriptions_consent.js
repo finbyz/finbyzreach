@@ -141,7 +141,7 @@ class ConsentCenter {
 		this.$root.find(".cc-body").html(`<section class="cc-card"><h4>${__("Three layers of protection")}</h4><div class="cc-layers">${[
 			[__("Layer 1 · Segment"), __("Filter in the segment (optional)"), __("A segment can filter on the subscription status of a mailing type. Recommended, but not required: Layer 2 checks campaign recipients anyway.")],
 			[__("Layer 2 · Send guard"), __("Check before sending (always on for campaigns)"), __("Campaign emails are checked when the audience is built and again when the mail server takes them: subscription to the mailing type, unsubscribes, hard bounce, spam complaint, duplicate address. Workflow emails get the same check only when the send step sets an email type. Steps without one check unsubscribes and Do Not Contact only.")],
-			[__("Layer 3 · In the email"), __("Unsubscribe always possible"), __("Marketing emails get a locked footer with unsubscribe and preference center links, plus the one-click List-Unsubscribe header. Transactional emails have no footer.")]
+			[__("Layer 3 · In the email"), __("Unsubscribe always possible"), __("Every marketing email carries its own unsubscribe and preference center links, which Megasol places in the email, plus the one-click List-Unsubscribe header. An email without an unsubscribe link is not sent. Transactional emails need no link.")]
 		].map(([k, t, d]) => `<div class="cc-layer"><small class="text-muted">${k}</small><strong>${t}</strong><p class="text-muted">${d}</p></div>`).join("")}</div></section>
 		<section class="cc-card"><h4>${__("Who receives an email")}</h4><table class="table"><tbody>${[
 			[__("Subscribed to the mailing type"), __("Receives it")],
