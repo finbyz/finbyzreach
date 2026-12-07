@@ -623,12 +623,12 @@ def _frozen_preview_response(
 
 
 def _studio_email_setup(values):
-	from finbyzreach.email_template_builder.languages import LANGUAGES
+	from finbyzreach.email_template_builder.languages import email_languages
 
 	language = str(values.get("email_language") or "").strip()
 	source = values.get("template_source")
 	return {
-		"email_language": language if language in LANGUAGES else "",
+		"email_language": language if language in email_languages() else "",
 		"email_folder": str(values.get("email_folder") or "").strip()[:140],
 		"template_source": source if source in ("Suggested template", "Other template…", "Start from scratch", "Existing email") else "",
 		"master_template": str(values.get("master_template") or "").strip()[:140],
@@ -1368,9 +1368,9 @@ def _unique_email_name(base):
 @frappe.whitelist(methods=["POST"])
 def create_studio_email(language, email_type=None, campaign_title=None, folder=None, master_name=None):
 	"""EM-16: create the email for step Design from the chosen master template, or blank."""
-	from finbyzreach.email_template_builder.languages import LANGUAGES, configure_email
+	from finbyzreach.email_template_builder.languages import configure_email, email_languages
 
-	if language not in LANGUAGES:
+	if language not in email_languages():
 		frappe.throw(_("Choose an email language"))
 	name = _unique_email_name(campaign_title)
 	master_name = str(master_name or "").strip()

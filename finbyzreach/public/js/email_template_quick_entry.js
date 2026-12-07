@@ -68,7 +68,7 @@ frappe.provide("frappe.ui.form");
 					fieldname: "language",
 					fieldtype: "Select",
 					label: __("Language"),
-					options: ["", "de", "fr", "it", "en"].join("\n"),
+					options: frappe.megasol_marketing.language_options(true),
 					default: "de",
 				},
 				{

@@ -10,6 +10,15 @@ frappe.megasol_marketing.url = function (path) {
     return shell && frappe.router?.shell_slug
         ? `/desk/${frappe.router.shell_slug(shell)}/${path}` : `/desk/${path}`;
 };
+// Languages marketing configured in Subscription Center Settings, the same list the consent pages use
+// (the server puts it in the boot info). Falls back to the built-in four before it is configured.
+frappe.megasol_marketing.language_options = function (withBlank) {
+    const configured = frappe.boot?.finbyzreach_languages;
+    const rows = configured?.length ? configured
+        : [["de", "Deutsch"], ["fr", "Français"], ["it", "Italiano"], ["en", "English"]];
+    const options = rows.map(([code, label]) => ({value: code, label: label && label !== code ? `${label} (${code})` : code}));
+    return withBlank ? [{value: "", label: ""}, ...options] : options;
+};
 frappe.megasol_marketing.go = function (url) {
     frappe.route_options = {};
     window.history.pushState(null, null, url);

@@ -72,3 +72,6 @@ class SubscriptionCenterSettings(Document):
 		from finbyzreach.subscription_preferences import clear_language_cache
 
 		clear_language_cache()
+		from finbyzreach.email_template_builder.languages import sync_language_options
+
+		sync_language_options()

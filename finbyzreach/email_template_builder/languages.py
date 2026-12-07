@@ -4,13 +4,33 @@ from frappe import _
 
 from finbyzreach.email_status import STATUS_OF_CAMPAIGN
 
-LANGUAGES = ("de", "fr", "it", "en")
+
+def email_languages():
+	"""Languages an e-mail can be written in: the list marketing keeps in Subscription Center Settings."""
+	from finbyzreach.subscription_preferences import languages
+
+	return languages()
+
+
+def sync_language_options():
+	"""Offer the configured languages in the Language field of e-mails and master templates.
+
+	A Select field validates its value against its options, so a language added in Subscription
+	Center Settings has to be added here as well, or an e-mail in that language cannot be saved.
+	"""
+	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+	options = "\n" + "\n".join(email_languages())
+	for doctype in ("Email Template", "Email Template Master"):
+		if frappe.db.get_value("Property Setter", {"doc_type": doctype, "field_name": "custom_language", "property": "options"}, "value") == options:
+			continue
+		make_property_setter(doctype, "custom_language", "options", options, "Text", validate_fields_for_doctype=False)
 
 
 def validate_metadata(doc, method=None):
 	language = doc.get("custom_language")
-	if language and language not in LANGUAGES:
-		frappe.throw(_("Choose German, French, Italian or English"))
+	if language and language not in email_languages():
+		frappe.throw(_("Choose a language from the language list"))
 	if doc.get("custom_email_type"):
 		from finbyzreach.consent import email_policy
 		if not email_policy(doc.custom_email_type).available:
@@ -24,7 +44,7 @@ def validate_metadata(doc, method=None):
 @frappe.whitelist(methods=["GET"])
 def suggested_master(email_type, language):
 	frappe.has_permission("Email Template Master", "read", throw=True)
-	if language not in LANGUAGES:
+	if language not in email_languages():
 		frappe.throw(_("Unsupported email language"))
 	rows = frappe.get_list("Email Template Master", filters={"enabled": 1, "custom_email_type": email_type,
 		"custom_language": language}, fields=["name", "subject"], order_by="creation desc, name asc", limit_page_length=1)
@@ -33,7 +53,7 @@ def suggested_master(email_type, language):
 
 @frappe.whitelist(methods=["POST"])
 def configure_email(template_name, email_type, language, folder=None):
-	if language not in LANGUAGES:
+	if language not in email_languages():
 		frappe.throw(_("Choose an email language"))
 	doc = frappe.get_doc("Email Template", template_name)
 	doc.check_permission("write")
@@ -49,7 +69,7 @@ def configure_email(template_name, email_type, language, folder=None):
 
 @frappe.whitelist(methods=["POST"])
 def add_language_version(template_name, language, new_name, master_name=None):
-	if language not in LANGUAGES:
+	if language not in email_languages():
 		frappe.throw(_("Choose an email language"))
 	frappe.has_permission("Email Template", "create", throw=True)
 	source = frappe.get_doc("Email Template", template_name, for_update=True)

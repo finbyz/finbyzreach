@@ -254,7 +254,7 @@ class EmailCampaignStudio {
 			{ fieldtype: "Column Break" },
 			{ fieldname: "content_topic", label: __("Content topic"), fieldtype: "Link", options: "Subscription Topic", description: __("Optional. Marks this email's topic in the preference center. Topics never block sending."), get_query: () => ({ filters: { disabled: 0, category: "Topic" } }), change: topicChange },
 			{ fieldtype: "Section Break", label: __("Language and template") },
-			{ fieldname: "email_language", label: __("Email language"), fieldtype: "Select", options: "de\nfr\nit\nen", default: "de", reqd: 1, description: __("Language of this email version. Also picks the suggested template."), change: templateChange },
+			{ fieldname: "email_language", label: __("Email language"), fieldtype: "Select", options: frappe.megasol_marketing.language_options(), default: "de", reqd: 1, description: __("Language of this email version. Also picks the suggested template."), change: templateChange },
 			{ fieldtype: "Column Break" },
 			{ fieldname: "template_source", label: __("Start from"), fieldtype: "Select", default: "Suggested template",
 				options: ["Suggested template", "Other template…", "Start from scratch", "Existing email"].join("\n"),

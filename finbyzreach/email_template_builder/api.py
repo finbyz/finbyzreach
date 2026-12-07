@@ -354,8 +354,10 @@ def create_visual_template(template_name, subject=None, template_doctype=None, f
 		email_type = str(email_type or "").strip()
 		language = str(language or "").strip()
 		folder = str(folder or "").strip()
-		if language and language not in ("de", "fr", "it", "en"):
-			frappe.throw(_("Choose German, French, Italian or English"))
+		from finbyzreach.email_template_builder.languages import email_languages
+
+		if language and language not in email_languages():
+			frappe.throw(_("Choose a language from the language list"))
 		if email_type:
 			from finbyzreach.consent import email_policy
 			if not email_policy(email_type).available:

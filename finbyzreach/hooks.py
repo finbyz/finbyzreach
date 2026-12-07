@@ -34,14 +34,14 @@ app_include_js = [
     "/assets/finbyzreach/js/form_route_guard.js?v=20261207.1",
     "/assets/finbyzreach/js/manual_workflow_start.js?v=20261130.2",
     "/assets/finbyzreach/js/builder_list_navigation.js?v=20261117.2",
-    "/assets/finbyzreach/js/subscription_preferences.js?v=20261117.1",
+    "/assets/finbyzreach/js/subscription_preferences.js?v=20261207.1",
     "/assets/finbyzreach/js/email_builder_composer.js?v=20261119.1",
     "/assets/finbyzreach/js/email_template_library.js?v=20261114.1",
-    "/assets/finbyzreach/js/email_template_quick_entry.js?v=20261130.1",
+    "/assets/finbyzreach/js/email_template_quick_entry.js?v=20261207.1",
     "/assets/finbyzreach/js/segment_membership.js?v=20261201.2",
     "/assets/finbyzreach/js/segment_library.js?v=20261130.1",
     "/assets/finbyzreach/js/folder_sidebar.js?v=20261114.3",
-    "/assets/finbyzreach/js/email_workspace.js?v=20261130.2",
+    "/assets/finbyzreach/js/email_workspace.js?v=20261207.1",
 ]
 
 # include js, css files in header of web template
@@ -120,7 +120,10 @@ jinja = {
 
 # before_install = "finbyzreach.install.before_install"
 after_install = "finbyzreach.install.after_install"
+extend_bootinfo = "finbyzreach.boot.extend_bootinfo"
+
 after_migrate = [
+    "finbyzreach.email_template_builder.languages.sync_language_options",
     "finbyzreach.install.setup_email_template_library",
     "finbyzreach.email_roles.ensure_email_roles",
     "finbyzreach.finbyzreach.doctype.reach_segment_folder.reach_segment_folder.setup_segment_folders",

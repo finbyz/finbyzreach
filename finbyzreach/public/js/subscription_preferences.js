@@ -85,7 +85,7 @@ window.finbyzreachPreferences = {
                                 if (subscribed || !topic.double_opt_in) return send();
                                 frappe.prompt([{
                                     fieldname: "language", fieldtype: "Select", label: __("Language of the confirmation email"), reqd: 1,
-                                    options: [{value: "de", label: "Deutsch"}, {value: "fr", label: "Français"}, {value: "it", label: "Italiano"}, {value: "en", label: "English"}],
+                                    options: frappe.megasol_marketing.language_options(),
                                     default: message.language || "de",
                                     description: __("{0} receives an email with a confirmation link. {1} stays Pending until it is clicked.", [frappe.utils.escape_html(message.email), frappe.utils.escape_html(topic.label)]),
                                 }], (values) => send(values.language), __("Send confirmation email"), __("Send"));

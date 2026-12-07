@@ -312,7 +312,7 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
             const selected = listview.get_checked_items();
             if (selected.length !== 1) return frappe.msgprint(__("Select one email first."));
             frappe.prompt([
-                {fieldname:"language", fieldtype:"Select", options:"de\nfr\nit\nen", label:__("New language"), reqd:1},
+                {fieldname:"language", fieldtype:"Select", options:frappe.megasol_marketing.language_options(), label:__("New language"), reqd:1},
                 {fieldname:"new_name", fieldtype:"Data", label:__("Email name"), reqd:1},
                 {fieldname:"master_name", fieldtype:"Link", options:"Email Template Master", label:__("Start from master (optional)"), description:__("Leave empty to copy the existing version's content.")}
             ], async values => {

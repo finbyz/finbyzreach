@@ -235,7 +235,7 @@ def backfill_email_metadata():
 	the e-mail its language versions belong to (type only), then the latest campaign that sent it
 	(type only). A value that is already set is never changed, so running it again changes nothing.
 	"""
-	from finbyzreach.email_template_builder.languages import LANGUAGES
+	from finbyzreach.email_template_builder.languages import email_languages
 
 	emails = frappe.get_all(
 		"Email Template",
@@ -284,7 +284,7 @@ def backfill_email_metadata():
 			)
 			if email_type:
 				values["custom_email_type"] = email_type
-		if not email.custom_language and master and master.custom_language in LANGUAGES:
+		if not email.custom_language and master and master.custom_language in email_languages():
 			values["custom_language"] = master.custom_language
 		if values:
 			frappe.db.set_value("Email Template", email.name, values, update_modified=False)
