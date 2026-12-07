@@ -519,8 +519,9 @@ class ReachSegmentBuilder {
             const columns = data.columns.map(c => `<col class="${c === "name" ? "rs-name-column" : "rs-data-column"}">`).join("");
             const minWidth = data.columns.reduce((width, c) => width + (c === "name" ? 280 : 180), showActions ? 100 : 0);
             const head = data.columns.map(c => {
-                const label = c === "name" ? __("ID") : __(frappe.meta.get_docfield(this.doctype, c)?.label || c);
+                const label = this.columnLabel(c);
                 const arrow = this.sortBy === c ? (this.sortOrder === "desc" ? " ▼" : " ▲") : "";
+                if (c.startsWith("_address_")) return `<th title="${escape(label)}">${escape(label)}</th>`;
                 return `<th title="${escape(label)}" class="rs-sortable" data-sort="${escape(c)}" style="cursor:pointer" aria-sort="${this.sortBy === c ? (this.sortOrder === "desc" ? "descending" : "ascending") : "none"}">${escape(label)}${arrow}</th>`;
             }).join("");
             const rows = data.rows.map(row => {
@@ -592,7 +593,7 @@ class ReachSegmentBuilder {
         if (this.disposed || sequence !== this.sequence) return;
         const escape = frappe.utils.escape_html;
         const columns = data.columns || ["name"];
-        const label = c => c === "name" ? __("ID") : __(frappe.meta.get_docfield(this.doctype, c)?.label || c);
+        const label = c => this.columnLabel(c);
         const cell = (row, c) => {
             const value = escape(String((c === "name" ? row.record_name : row.values?.[c]) ?? ""));
             return c === "name" ? `<a href="/app/${frappe.router.slug(this.doctype)}/${encodeURIComponent(row.record_name)}">${value}</a>` : value;
@@ -675,13 +676,20 @@ class ReachSegmentBuilder {
         await dialog.fields_dict.columns.set_options();
         dialog.set_value("columns",data.columns);
     }
-    columnsDialog() {
+    // SEG-48: Street, Postal Code, City and Country come from the primary address, not from a field.
+    columnLabel(c) {
+        const address = {_address_line1: __("Street"), _address_pincode: __("Postal Code"), _address_city: __("City"), _address_country: __("Country")};
+        return c === "name" ? __("ID") : address[c] || __(frappe.meta.get_docfield(this.doctype, c)?.label || c);
+    }
+    async columnsDialog() {
         if (!this.canWrite) return;
-        const fields = frappe.meta.get_docfields(this.doctype).filter(f => !frappe.model.no_value_type.includes(f.fieldtype));
+        // The server lists what this user may show, including the address columns of a Contact or
+        // Customer (SEG-48), which are not fields of the DocType.
+        const {message:data} = await frappe.call({method:"finbyzreach.segments.segment_columns",type:"GET",args:{segment_name:this.frm.doc.name}});
         const current = frappe.utils.parse_json(this.frm.doc.columns_json || "[]");
         // Searchable list: doctypes have many fields (SEG-37).
         // SEG-37: labels ("Mobile No"), not field names, in the options and the selection.
-        const options = [{value: "name", label: __("ID"), description: ""}, ...fields.filter(f => f.fieldname !== "name").map(f => ({value: f.fieldname, label: __(f.label || f.fieldname), description: ""}))];
+        const options = data.fields.map(f => ({value: f.value, label: __(f.label || f.value), description: ""}));
         const dialog = new frappe.ui.Dialog({title: __("Visible and exported columns"), fields: [{fieldname: "columns", fieldtype: "MultiSelectList", label: __("Columns"), get_data: txt => options.filter(f => f.label.toLowerCase().includes((txt || "").toLowerCase()))}], primary_action_label: __("Save"), primary_action: async values => { await this.frm.set_value("columns_json", JSON.stringify(values.columns)); dialog.hide(); await this.frm.save(); }});
         dialog.show(); dialog.fields_dict.columns.set_options(); dialog.set_value("columns", current);
     }
