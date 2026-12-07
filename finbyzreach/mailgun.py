@@ -20,8 +20,11 @@ RANK = {"Soft-Bounced": 1, "Bounced": 2, "Marked As Spam": 3}
 
 
 def enabled():
-	# A Single DocType has no table of its own, so ask for the DocType, not table_exists.
-	return bool(frappe.db.exists("DocType", SETTINGS) and cint(frappe.db.get_single_value(SETTINGS, "enabled")))
+	# A Single DocType has no table of its own, so table_exists would say no. The value is cached per request.
+	try:
+		return bool(cint(frappe.db.get_single_value(SETTINGS, "enabled")))
+	except frappe.DoesNotExistError:
+		return False
 
 
 def add_variables_header(queue):
@@ -105,6 +108,10 @@ def apply_event(event_data):
 	doc = frappe.get_doc("Communication", communication)
 	if kind == "delivered":
 		return _apply_delivered(doc, _event_time(event_data))
+	if len(_addresses(doc)) > 1:
+		# A mail with Cc or several To addresses has one Communication, but an event belongs to one address.
+		# Marking the Communication would suppress every address on it, so only the address in the event is handled.
+		return _suppress_one(doc, event_data, status)
 	current = doc.delivery_status
 	if RANK.get(current, 0) >= RANK[status]:
 		return "already recorded"
@@ -115,6 +122,26 @@ def apply_event(event_data):
 
 	capture_delivery_failure(doc)
 	return status
+
+
+def _addresses(doc):
+	from finbyzreach.consent import _bounce_addresses
+
+	return _bounce_addresses(doc)
+
+
+def _suppress_one(doc, event_data, status):
+	"""Hard bounce or spam complaint for one address of a mail with several recipients."""
+	email = str(event_data.get("recipient") or "").strip().lower()
+	reason = {"Bounced": "Hard bounce", "Marked As Spam": "Spam complaint"}.get(status)
+	if not reason or email not in _addresses(doc):
+		return "not applied (several recipients)"
+	if frappe.db.get_value("Email Delivery Suppression", {"email": email}, "name"):
+		return "already recorded"
+	frappe.get_doc(
+		dict(doctype="Email Delivery Suppression", email=email, reason=reason, communication=doc.name, recorded_on=now_datetime())
+	).insert(ignore_permissions=True, ignore_if_duplicate=True)
+	return reason
 
 
 def _apply_delivered(doc, when):

@@ -58,8 +58,9 @@ class TestMailgunApply(TestCase):
 		with patch.object(mailgun, "find_communication", return_value="C-1"), \
 			patch.object(mailgun, "_event_time", return_value=datetime(2026, 12, 7, 12, 0, 0)), \
 			patch.object(mailgun.frappe, "get_doc", return_value=doc), \
+			patch.object(mailgun, "_addresses", return_value=["x@example.com"]), \
 			patch.object(mailgun.frappe, "get_all", return_value=rows or []), \
-			patch.object(mailgun.frappe, "db") as db, \
+			patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db, \
 			patch("finbyzreach.consent.capture_delivery_failure") as capture, \
 			patch("finbyzreach.email_marketing.mark_campaign_metrics_dirty") as dirty:
 			result = mailgun.apply_event(event)
@@ -76,6 +77,32 @@ class TestMailgunApply(TestCase):
 		self.assertEqual(result, "already recorded")
 		doc.db_set.assert_not_called()
 		capture.assert_not_called()
+
+	def test_one_bounce_of_a_mail_with_several_recipients_suppresses_only_that_address(self):
+		doc = self.communication("Sent")
+		inserted = []
+		with patch.object(mailgun, "find_communication", return_value="C-1"), \
+			patch.object(mailgun.frappe, "get_doc", side_effect=lambda *args, **kw: doc if args and args[0] == "Communication" else (inserted.append(args[0]) or MagicMock())), \
+			patch.object(mailgun, "_addresses", return_value=["a@example.com", "b@example.com"]), \
+			patch.object(mailgun, "now_datetime", return_value=datetime(2026, 12, 7, 12, 0, 0)), \
+			patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db, \
+			patch("finbyzreach.consent.capture_delivery_failure") as capture:
+			db.get_value.return_value = ""
+			result = mailgun.apply_event({"event": "failed", "severity": "permanent", "recipient": "B@Example.com"})
+		self.assertEqual(result, "Hard bounce")
+		self.assertEqual(inserted[0]["email"], "b@example.com")
+		doc.db_set.assert_not_called()
+		capture.assert_not_called()
+
+	def test_a_temporary_failure_or_unknown_address_of_a_shared_mail_changes_nothing(self):
+		doc = self.communication("Sent")
+		with patch.object(mailgun, "find_communication", return_value="C-1"), \
+			patch.object(mailgun.frappe, "get_doc", return_value=doc), \
+			patch.object(mailgun, "_addresses", return_value=["a@example.com", "b@example.com"]), \
+			patch.object(mailgun.frappe, "db", new_callable=MagicMock):
+			self.assertEqual(mailgun.apply_event({"event": "failed", "severity": "temporary", "recipient": "a@example.com"}), "not applied (several recipients)")
+			self.assertEqual(mailgun.apply_event({"event": "failed", "severity": "permanent", "recipient": "z@example.com"}), "not applied (several recipients)")
+		doc.db_set.assert_not_called()
 
 	def test_repeated_event_is_harmless(self):
 		result, doc, *_ = self.apply({"event": "complained"}, status="Marked As Spam")
