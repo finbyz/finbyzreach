@@ -31,7 +31,7 @@ app_include_css = [
 ]
 after_request = ["finbyzreach.subscription_embed.set_subscription_embed_policy"]
 app_include_js = [
-    "/assets/finbyzreach/js/form_route_guard.js?v=20261203.1",
+    "/assets/finbyzreach/js/form_route_guard.js?v=20261207.1",
     "/assets/finbyzreach/js/manual_workflow_start.js?v=20261130.2",
     "/assets/finbyzreach/js/builder_list_navigation.js?v=20261117.2",
     "/assets/finbyzreach/js/subscription_preferences.js?v=20261117.1",

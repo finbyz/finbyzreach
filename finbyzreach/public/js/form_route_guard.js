@@ -23,13 +23,31 @@
 
     // Designer links carry the launch sidebar after the document name. Resolve it before
     // Desk rewrites the URL or picks a sidebar from the page's owning app.
+    // Megasol Marketing pages. They belong to a technical module (Finbyzreach, Forms Pro, Workflow
+    // Builder), so a link without a sidebar segment, an old bookmark or a button elsewhere in Desk
+    // would open them in that module's sidebar and drop the Megasol dock. The Marketing sidebar
+    // lists each page (hidden rows, see megasol_marketing_sidebar.css), so it can show them.
+    const MARKETING_SHELL = "Megasol Marketing Sidebar";
+    const MARKETING_PAGES = new Set([
+        "forms-pro-designer",
+        "automation-workflow-designer",
+        "email-campaign-studio",
+        "email-campaign-report",
+    ]);
+
     const shellForRoute = sidebar.shell_for_route;
     sidebar.shell_for_route = function (route) {
         const [page, name, launchSidebar] = route;
-        if ((page === "forms-pro-designer" || page === "automation-workflow-designer")
-            && name && launchSidebar && Object.hasOwn(frappe.boot?.module_sidebars ?? {}, launchSidebar)) {
+        const designer = page === "forms-pro-designer" || page === "automation-workflow-designer";
+        if (designer && name && launchSidebar && Object.hasOwn(frappe.boot?.module_sidebars ?? {}, launchSidebar)) {
             return launchSidebar;
         }
-        return shellForRoute.call(this, route);
+        const shell = shellForRoute.call(this, route);
+        // A sidebar the user is already in stays. Only a jump to the page's own technical module
+        // is turned back to Marketing.
+        if (!MARKETING_PAGES.has(page) || !shell || shell === MARKETING_SHELL || shell === this.current_module) {
+            return shell;
+        }
+        return this.shell_can_show(MARKETING_SHELL, route, { listed_only: true }) ? MARKETING_SHELL : shell;
     };
 })();
