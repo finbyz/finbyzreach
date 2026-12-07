@@ -1649,6 +1649,8 @@ def _dispatch_recipient(recipient, campaign):
 	if not queue:
 		frappe.throw(_("Frappe did not create an Email Queue record"))
 	from finbyzreach.consent import add_list_headers
+	from finbyzreach.mailgun import add_variables_header
+	add_variables_header(queue)
 	if campaign.custom_subscription_topic != "Transactional":
 		add_list_headers(queue, compliance_urls["unsubscribe_url"])
 	if not cint(campaign.custom_enable_open_tracking):

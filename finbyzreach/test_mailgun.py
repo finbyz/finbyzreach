@@ -1,0 +1,112 @@
+import hashlib
+import hmac
+import time
+from datetime import datetime
+from unittest import TestCase
+from unittest.mock import MagicMock, patch
+
+import frappe
+
+from finbyzreach import mailgun
+
+KEY = "test-signing-key"
+
+
+def sign(timestamp=None, token="tok123", key=KEY):
+	timestamp = str(timestamp or int(time.time()))
+	return {"timestamp": timestamp, "token": token, "signature": hmac.new(key.encode(), (timestamp + token).encode(), hashlib.sha256).hexdigest()}
+
+
+class TestMailgunSignature(TestCase):
+	def test_valid_signature_is_accepted(self):
+		self.assertTrue(mailgun.signature_valid(KEY, sign(), 1440))
+
+	def test_wrong_key_missing_parts_and_garbage_are_refused(self):
+		self.assertFalse(mailgun.signature_valid(KEY, sign(key="other"), 1440))
+		self.assertFalse(mailgun.signature_valid("", sign(), 1440))
+		self.assertFalse(mailgun.signature_valid(KEY, None, 1440))
+		self.assertFalse(mailgun.signature_valid(KEY, {"timestamp": "x", "token": "t", "signature": "s"}, 1440))
+
+	def test_old_and_future_events_are_refused(self):
+		self.assertFalse(mailgun.signature_valid(KEY, sign(timestamp=int(time.time()) - 3 * 86400), 1440))
+		self.assertFalse(mailgun.signature_valid(KEY, sign(timestamp=int(time.time()) + 3600), 1440))
+		# Mailgun repeats events for 8 hours, so a 6 hour old one is still taken.
+		self.assertTrue(mailgun.signature_valid(KEY, sign(timestamp=int(time.time()) - 6 * 3600), 1440))
+
+
+class TestMailgunOutcome(TestCase):
+	def test_events_map_to_statuses(self):
+		self.assertEqual(mailgun.outcome({"event": "delivered"}), ("delivered", None))
+		self.assertEqual(mailgun.outcome({"event": "failed", "severity": "permanent"}), ("feedback", "Bounced"))
+		self.assertEqual(mailgun.outcome({"event": "failed", "severity": "temporary"}), ("feedback", "Soft-Bounced"))
+		self.assertEqual(mailgun.outcome({"event": "complained"}), ("feedback", "Marked As Spam"))
+
+	def test_other_events_are_ignored(self):
+		for event in ("opened", "clicked", "accepted", "unsubscribed", "stored", ""):
+			self.assertIsNone(mailgun.outcome({"event": event}), event)
+
+
+class TestMailgunApply(TestCase):
+	def communication(self, status=None):
+		doc = MagicMock()
+		doc.name = "C-1"
+		doc.delivery_status = status
+		return doc
+
+	def apply(self, event, status=None, rows=None):
+		doc = self.communication(status)
+		with patch.object(mailgun, "find_communication", return_value="C-1"), \
+			patch.object(mailgun, "_event_time", return_value=datetime(2026, 12, 7, 12, 0, 0)), \
+			patch.object(mailgun.frappe, "get_doc", return_value=doc), \
+			patch.object(mailgun.frappe, "get_all", return_value=rows or []), \
+			patch.object(mailgun.frappe, "db") as db, \
+			patch("finbyzreach.consent.capture_delivery_failure") as capture, \
+			patch("finbyzreach.email_marketing.mark_campaign_metrics_dirty") as dirty:
+			result = mailgun.apply_event(event)
+		return result, doc, db, capture, dirty
+
+	def test_permanent_failure_sets_bounced_and_runs_the_suppression_hook(self):
+		result, doc, _db, capture, _dirty = self.apply({"event": "failed", "severity": "permanent"})
+		self.assertEqual(result, "Bounced")
+		doc.db_set.assert_called_once_with("delivery_status", "Bounced", update_modified=True)
+		capture.assert_called_once_with(doc)
+
+	def test_a_weaker_event_never_replaces_a_stronger_one(self):
+		result, doc, _db, capture, _dirty = self.apply({"event": "failed", "severity": "temporary"}, status="Bounced")
+		self.assertEqual(result, "already recorded")
+		doc.db_set.assert_not_called()
+		capture.assert_not_called()
+
+	def test_repeated_event_is_harmless(self):
+		result, doc, *_ = self.apply({"event": "complained"}, status="Marked As Spam")
+		self.assertEqual(result, "already recorded")
+		doc.db_set.assert_not_called()
+
+	def test_delivered_marks_the_recipient_row_once(self):
+		rows = [frappe._dict(name="EC-1", campaign_name="Camp", custom_delivery_status="Sent", custom_delivered=0),
+			frappe._dict(name="EC-2", campaign_name="Camp", custom_delivery_status="Sent", custom_delivered=1)]
+		result, _doc, db, _capture, dirty = self.apply({"event": "delivered", "timestamp": time.time()}, status="Sent", rows=rows)
+		self.assertEqual(result, "Delivered")
+		self.assertEqual(db.set_value.call_count, 1)
+		self.assertEqual(db.set_value.call_args.args[:2], ("Email Campaign", "EC-1"))
+		self.assertEqual(db.set_value.call_args.args[2]["custom_delivered"], 1)
+		dirty.assert_called_once_with("Camp")
+
+	def test_delivered_after_a_temporary_failure_takes_the_soft_bounce_back(self):
+		rows = [frappe._dict(name="EC-1", campaign_name="Camp", custom_delivery_status="Soft-Bounced", custom_delivered=0)]
+		result, doc, db, capture, _dirty = self.apply({"event": "delivered"}, status="Soft-Bounced", rows=rows)
+		self.assertEqual(result, "Delivered")
+		doc.db_set.assert_called_once_with("delivery_status", "Sent", update_modified=True)
+		capture.assert_called_once_with(doc)
+		db.set_value.assert_any_call("Email Campaign", "EC-1", "custom_delivery_status", "Sent", update_modified=False)
+
+	def test_delivered_after_a_hard_bounce_is_not_counted(self):
+		rows = [frappe._dict(name="EC-1", campaign_name="Camp", custom_delivery_status="Bounced", custom_delivered=0)]
+		result, _doc, db, *_ = self.apply({"event": "delivered"}, status="Bounced", rows=rows)
+		self.assertEqual(result, "already recorded")
+		db.set_value.assert_not_called()
+
+	def test_unknown_message_and_unused_event_do_nothing(self):
+		with patch.object(mailgun, "find_communication", return_value=None):
+			self.assertEqual(mailgun.apply_event({"event": "delivered"}), "unknown message")
+		self.assertEqual(mailgun.apply_event({"event": "opened"}), "ignored")

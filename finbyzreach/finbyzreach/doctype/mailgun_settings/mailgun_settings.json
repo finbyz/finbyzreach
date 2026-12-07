@@ -1,0 +1,80 @@
+{
+ "doctype": "DocType",
+ "name": "Mailgun Settings",
+ "module": "Finbyzreach",
+ "issingle": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "webhook_signing_key",
+  "webhook_url",
+  "signature_max_age_minutes",
+  "activity_section",
+  "events_received",
+  "last_event_at",
+  "last_event_type"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Use Mailgun delivery events",
+   "default": "0",
+   "description": "When on, Mailgun tells this site if a campaign email was delivered, bounced or reported as spam."
+  },
+  {
+   "fieldname": "webhook_signing_key",
+   "fieldtype": "Password",
+   "label": "Webhook Signing Key",
+   "description": "From Mailgun, Sending, Webhooks, HTTP webhook signing key. Events with a wrong signature are refused.",
+   "depends_on": "enabled",
+   "mandatory_depends_on": "enabled"
+  },
+  {
+   "fieldname": "webhook_url",
+   "fieldtype": "Data",
+   "label": "Webhook URL",
+   "read_only": 1,
+   "depends_on": "enabled",
+   "description": "Add this address in Mailgun for the events Delivered, Permanent Failure, Temporary Failure and Spam Complaints."
+  },
+  {
+   "fieldname": "signature_max_age_minutes",
+   "fieldtype": "Int",
+   "label": "Accept Events Up To (minutes old)",
+   "default": "1440",
+   "depends_on": "enabled",
+   "description": "Mailgun repeats an event for up to 8 hours when this site does not answer, so keep this at 480 or more."
+  },
+  {
+   "fieldname": "activity_section",
+   "fieldtype": "Section Break",
+   "label": "Activity",
+   "depends_on": "enabled"
+  },
+  {
+   "fieldname": "events_received",
+   "fieldtype": "Int",
+   "label": "Events Received",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "last_event_at",
+   "fieldtype": "Datetime",
+   "label": "Last Event Received",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_event_type",
+   "fieldtype": "Data",
+   "label": "Last Event Type",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {"role": "System Manager", "read": 1, "write": 1},
+  {"role": "Marketing Manager", "read": 1, "write": 1}
+ ],
+ "modified": "2026-12-07 18:00:00.000000"
+}

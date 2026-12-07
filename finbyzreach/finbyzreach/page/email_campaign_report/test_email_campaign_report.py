@@ -7,6 +7,18 @@ import frappe
 from finbyzreach.finbyzreach.page.email_campaign_report import email_campaign_report as report
 
 
+_mailgun_patch = patch.object(report, "_delivery_events_on", return_value=False)
+
+
+def setUpModule():
+    # These tests run without a database; Mailgun delivery events are off unless a test turns them on.
+    _mailgun_patch.start()
+
+
+def tearDownModule():
+    _mailgun_patch.stop()
+
+
 class TestEmailCampaignReport(TestCase):
     def setUp(self):
         self.enterContext(patch.object(report, "_", side_effect=lambda value: value))
@@ -318,7 +330,7 @@ class HistoricalSendTimeTest(TestCase):
                 name text, campaign_name text, modified text, custom_email_queue text,
                 custom_communication text, custom_delivery_status text, custom_opened int,
                 custom_opened_on text, custom_clicked int, custom_clicked_on text,
-                custom_unsubscribed int, custom_unsubscribed_on text, custom_replied int,
+                custom_unsubscribed int, custom_unsubscribed_on text, custom_delivered int, custom_delivered_on text, custom_replied int,
                 custom_replied_on text, custom_recipient_email text, recipient text,
                 email_campaign_for text, custom_contact text, custom_error_message text,
                 custom_excluded_reason text);
@@ -351,3 +363,22 @@ class HistoricalSendTimeTest(TestCase):
             csv = frappe.response["filecontent"].decode("utf-8-sig")
             self.assertIn("2026-09-24 12:00:00", csv)
             self.assertIn("2026-09-24 13:00:00", csv)
+
+
+class DeliveredCountTest(TestCase):
+    def test_delivered_is_unavailable_until_mailgun_events_are_on(self):
+        self.assertIsNone(report._empty_aggregate()["delivered"])
+        target = report._empty_aggregate()
+        report._add_counts(target, {"sent": 3, "delivered": 2})
+        self.assertIsNone(target["delivered"])
+
+    def test_delivered_is_counted_when_mailgun_events_are_on(self):
+        with patch.object(report, "_delivery_events_on", return_value=True):
+            target = report._empty_aggregate()
+            report._add_counts(target, {"sent": 3, "delivered": 2})
+            report._add_counts(target, {"sent": 1, "delivered": 1})
+        self.assertEqual(target["delivered"], 3)
+        self.assertEqual(target["sent"], 4)
+
+    def test_delivered_can_be_listed_and_exported_like_opened(self):
+        self.assertEqual(report.FIELD_METRICS["delivered"], ("custom_delivered", "custom_delivered_on"))

@@ -376,7 +376,7 @@ class EmailCampaignReport {
 		const counts = data.summary || {};
 		const cards = [
 			[__("Mail-server acceptance rate"), this.rate(counts.acceptance_rate), `${this.number(counts.accepted)} / ${this.number(counts.completed)} ${__("completed attempts")}`],
-			[__("Inbox delivery"), __("Unavailable"), __("Inbox delivery receipts are not available.")],
+			[__("Inbox delivery"), counts.delivered == null ? __("Unavailable") : this.number(counts.delivered), counts.delivered == null ? __("Inbox delivery receipts are not available.") : __("Reported by Mailgun")],
 			[__("Sent"), this.number(counts.sent), __("Current sent status")],
 			[__("Failed"), this.number(counts.failed), __("Completed attempts")],
 			[__("Skipped"), this.number(counts.skipped), __("Opted out, bounced before or duplicate")],

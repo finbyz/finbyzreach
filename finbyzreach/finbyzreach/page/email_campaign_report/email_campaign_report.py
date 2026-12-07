@@ -20,6 +20,7 @@ FIELD_METRICS = {
     "clicked": ("custom_clicked", "custom_clicked_on"),
     "unsubscribed": ("custom_unsubscribed", "custom_unsubscribed_on"),
     "replied": ("custom_replied", "custom_replied_on"),
+    "delivered": ("custom_delivered", "custom_delivered_on"),
 }
 FEEDBACK_METRICS = {
     "hard_bounce": "Bounced",
@@ -92,6 +93,7 @@ def _summary(names):
             sum(ec.custom_opened = 1) opened,
             sum(ec.custom_clicked = 1) clicked,
             sum(ec.custom_unsubscribed = 1) unsubscribed,
+            sum(ec.custom_delivered = 1) delivered,
             sum(({REPLY_CONDITION})) replied
         from `tabEmail Campaign` ec
         left join `tabCommunication` comm on comm.name = ec.custom_communication
@@ -101,7 +103,8 @@ def _summary(names):
         as_dict=True,
     )
     data = {key: cint(value) for key, value in (rows[0] if rows else {}).items()}
-    data["delivered"] = None
+    if not _delivery_events_on():
+        data["delivered"] = None
     return data
 
 
@@ -173,8 +176,15 @@ def get_comparison_options(scope="campaign"):
     )
 
 
+def _delivery_events_on():
+    """Delivered counts exist only when Mailgun reports them (Mailgun Settings)."""
+    from finbyzreach.mailgun import enabled
+
+    return enabled()
+
+
 def _empty_aggregate():
-    return {**{key: 0 for key in AGGREGATE_FIELDS}, "delivered": None}
+    return {**{key: 0 for key in AGGREGATE_FIELDS}, "delivered": 0 if _delivery_events_on() else None}
 
 
 def _rates(counts):
@@ -211,10 +221,11 @@ def _cohort_rows(names, first, last, daily=False):
                 sum(ec.custom_opened = 1) opened,
                 sum(ec.custom_clicked = 1) clicked,
                 sum(ec.custom_unsubscribed = 1) unsubscribed,
+                sum(ec.custom_delivered = 1) delivered,
                 sum(({REPLY_CONDITION})) replied
             from (
                 select ec.name, ec.campaign_name, ec.custom_communication, ec.custom_recipient_email,
-                    ec.custom_opened, ec.custom_clicked, ec.custom_unsubscribed, ec.custom_replied,
+                    ec.custom_opened, ec.custom_clicked, ec.custom_unsubscribed, ec.custom_replied, ec.custom_delivered,
                     {EFFECTIVE_STATUS} effective_status, {COHORT_TIME} cohort_time
                 from `tabEmail Campaign` ec
                 left join `tabEmail Queue` q on q.name = ec.custom_email_queue
@@ -234,6 +245,8 @@ def _cohort_rows(names, first, last, daily=False):
 def _add_counts(target, row):
     for key in AGGREGATE_FIELDS:
         target[key] += cint(row.get(key))
+    if target.get("delivered") is not None:
+        target["delivered"] += cint(row.get("delivered"))
 
 
 @frappe.whitelist()
@@ -468,7 +481,11 @@ def get_report(scope="campaign", value=None, days=30, from_date=None, to_date=No
         "days": (last_day - first_day).days + 1,
         "range": {"from_date": first_day.isoformat(), "to_date": last_day.isoformat(), "label": range_label},
         "notes": {
-            "delivered": _("Inbox delivery receipts are not available; Sent means the mail server accepted the message."),
+            "delivered": (
+                _("Delivered as reported by Mailgun. A mail sent before Mailgun events were switched on has no receipt.")
+                if _delivery_events_on()
+                else _("Inbox delivery receipts are not available; Sent means the mail server accepted the message.")
+            ),
             "hard_bounce": _("Recorded Frappe Communication Bounced statuses. Missing provider feedback cannot be counted."),
             "soft_bounce": _("Recorded Frappe Communication Soft-Bounced statuses. Missing provider feedback cannot be counted."),
             "spam": _("Recorded Frappe Communication Marked As Spam statuses. Zero does not prove no complaints occurred."),
@@ -511,7 +528,7 @@ def export_metric(scope="campaign", value=None, metric="opened"):
     import csv
     from io import StringIO
 
-    if metric not in METRICS or metric == "delivered":
+    if metric not in METRICS:
         frappe.throw(_("Invalid metric"))
     names = _campaign_names(scope, value)
     frappe.has_permission("Email Campaign", "export", throw=True)
@@ -541,7 +558,7 @@ def save_metric_as_segment(scope="campaign", value=None, metric="opened", segmen
     """EM-34: turn the people behind a number into a static segment."""
     from finbyzreach.segments import change_segment_members, create_segment
 
-    if metric not in METRICS or metric == "delivered":
+    if metric not in METRICS:
         frappe.throw(_("Invalid metric"))
     segment_name = str(segment_name or "").strip()
     if not segment_name:
@@ -575,7 +592,7 @@ def get_details(scope="campaign", value=None, metric="opened", page=1):
         frappe.throw(_("Invalid metric"))
     names = _campaign_names(scope, value)
     page = max(1, cint(page))
-    if not names or metric == "delivered":
+    if not names:
         return {"rows": [], "total": 0, "page": page, "page_size": PAGE_SIZE}
 
     base, condition_args, timestamp, timestamp_args = _metric_query(names, metric)
