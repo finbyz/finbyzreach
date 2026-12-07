@@ -9,7 +9,7 @@ PAGE = 500
 def execute(filters=None):
     """SEG-46: a report filtered by segment, using the segment's saved columns."""
     from finbyzreach.segment_service import member_query
-    from finbyzreach.segments import _segment, effective_columns, require_ready
+    from finbyzreach.segments import ADDRESS_FIELDS, _segment, effective_columns, fetch_rows, require_ready
     filters = frappe._dict(filters or {})
     if not filters.segment:
         return [], []
@@ -34,13 +34,15 @@ def execute(filters=None):
         names = [row[0] for row in page.limit(min(PAGE, REPORT_LIMIT - len(rows))).run()]
         if not names:
             break
-        rows.extend(frappe.get_list(doctype, filters={'name': ['in', names]}, fields=columns,
-                                    order_by='name asc', limit_page_length=len(names)))
+        rows.extend(fetch_rows(doctype, names, columns))
         cursor = names[-1]
     meta = frappe.get_meta(doctype)
     report_columns = []
     for name in columns:
         field = meta.get_field(name)
+        if name in ADDRESS_FIELDS:
+            report_columns.append(dict(fieldname=name, label=_(ADDRESS_FIELDS[name][1]), fieldtype='Data', width=180))
+            continue
         report_columns.append(dict(fieldname=name, label=field.label if field else _('ID'),
             fieldtype='Link' if name == 'name' else (field.fieldtype if field and field.fieldtype in
                 ('Data', 'Link', 'Select', 'Date', 'Datetime', 'Int', 'Float', 'Currency', 'Check') else 'Data'),

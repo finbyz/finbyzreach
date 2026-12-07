@@ -156,6 +156,64 @@ def _segment(name, permission='read', lock=False):
     return doc
 
 
+# SEG-48: address lists. Lead keeps its address on the record. A Contact or Customer keeps it in a linked
+# Address, so these columns are read from the primary (else first) address of each record.
+ADDRESS_FIELDS = {
+    '_address_line1': ('address_line1', 'Street'),
+    '_address_pincode': ('pincode', 'Postal Code'),
+    '_address_city': ('city', 'City'),
+    '_address_country': ('country', 'Country'),
+}
+ADDRESS_DOCTYPES = {'Contact': 'address', 'Customer': 'customer_primary_address'}
+
+
+def address_columns_available(doctype):
+    return doctype in ADDRESS_DOCTYPES and bool(frappe.has_permission('Address', 'read'))
+
+
+def address_values(doctype, names):
+    """{record name: {virtual column: value}} for the address columns of Contacts or Customers."""
+    names = list(names)
+    if not names or doctype not in ADDRESS_DOCTYPES:
+        return {}
+    chosen = {}
+    link_field = ADDRESS_DOCTYPES[doctype]
+    if frappe.get_meta(doctype).get_field(link_field):
+        for row in frappe.get_all(doctype, filters={'name': ['in', names]}, fields=['name', link_field], limit_page_length=len(names)):
+            if row.get(link_field):
+                chosen[row.name] = row[link_field]
+    missing = [name for name in names if name not in chosen]
+    if missing:
+        links = frappe.get_all('Dynamic Link', filters={'parenttype': 'Address', 'link_doctype': doctype, 'link_name': ['in', missing]},
+                               fields=['parent', 'link_name'], order_by='creation asc', limit_page_length=0)
+        for link in links:
+            chosen.setdefault(link.link_name, link.parent)
+    if not chosen:
+        return {}
+    fields = [source for source, _label in ADDRESS_FIELDS.values()]
+    addresses = {row.name: row for row in frappe.get_list('Address', filters={'name': ['in', list(set(chosen.values()))]},
+                                                          fields=['name'] + fields, limit_page_length=0)}
+    return {name: {column: (addresses[address].get(source) if address in addresses else None)
+                   for column, (source, _label) in ADDRESS_FIELDS.items()}
+            for name, address in chosen.items()}
+
+
+def fetch_rows(doctype, names, columns, order_by='name asc'):
+    """Rows for the chosen columns, with the address columns of Contacts and Customers filled in."""
+    names = list(names)
+    if not names:
+        return []
+    real = [column for column in columns if column not in ADDRESS_FIELDS]
+    if 'name' not in real:
+        real.insert(0, 'name')
+    rows = frappe.get_list(doctype, filters={'name': ['in', names]}, fields=real, order_by=order_by, limit_page_length=len(names))
+    if any(column in ADDRESS_FIELDS for column in columns):
+        extra = address_values(doctype, [row.name for row in rows])
+        for row in rows:
+            row.update(extra.get(row.name) or {column: None for column in ADDRESS_FIELDS})
+    return rows
+
+
 def effective_columns(doc, selected=None):
     """One permission-aware selection for preview and exported files."""
     from frappe.model import get_permitted_fields
@@ -166,6 +224,8 @@ def effective_columns(doc, selected=None):
     email = 'contact_email' if doctype in ('Opportunity','Sales Order') else 'email_id'
     columns = parsed_list(selected if selected is not None else doc.get('columns_json')) or ['name', label, email]
     allowed = set(get_permitted_fields(doctype)) | {'name'}
+    if address_columns_available(doctype):
+        allowed |= set(ADDRESS_FIELDS)
     if selected is not None and any(not isinstance(field, str) or field not in allowed for field in columns):
         frappe.throw(_('One or more export columns are not permitted'))
     result = list(dict.fromkeys(field for field in columns if isinstance(field, str) and field in allowed))[:20]
@@ -188,6 +248,8 @@ def segment_columns(segment_name):
     # SEG-37: show labels such as "Mobile No", never technical names such as mobile_no.
     fields = [{'value':field,'label':_('ID') if field == 'name' else _(meta.get_field(field).label or field),'description':''}
               for field in allowed if field == 'name' or (meta.get_field(field) and meta.get_field(field).fieldtype not in ('Table','Table MultiSelect'))]
+    if address_columns_available(doc.audience_doctype):
+        fields += [{'value':column,'label':_(label),'description':_('From the primary address')} for column,(_source,label) in ADDRESS_FIELDS.items()]
     return dict(columns=effective_columns(doc),fields=fields)
 
 
@@ -264,7 +326,7 @@ def preview_segment_page(segment_name=None, definition=None, after=None, page_le
     names = names[:page_length]
     if next_cursor is None:
         next_cursor = names[-1] if has_more and names else None
-    rows = frappe.get_list(doctype, filters={'name': ['in', names]}, fields=columns, order_by='name asc', limit_page_length=page_length) if names else []
+    rows = fetch_rows(doctype, names, columns) if names else []
     if sort_by:
         position = {name: index for index, name in enumerate(names)}
         rows.sort(key=lambda row: position.get(row.get('name'), 0))
@@ -415,8 +477,7 @@ def excluded_segment_records(segment_name, start=0, with_paging=0, search=None):
     names = all_names[:50]
     reasons = _exclusion_reasons(doc, names)
     columns = effective_columns(doc)
-    values = {row.name: row for row in frappe.get_list(doc.audience_doctype, filters={'name': ['in', names]},
-              fields=columns, limit_page_length=50)} if names else {}
+    values = {row.name: row for row in fetch_rows(doc.audience_doctype, names, columns)} if names else {}
     result = [dict(reasons[name], values=values.get(name) or {}) for name in names]
     return dict(rows=result, has_more=len(all_names) > 50, columns=columns) if cint(with_paging) else result
 
@@ -506,7 +567,7 @@ def export_segment(segment_name, file_format='csv', columns=None, header_languag
             names = member_names(doc, after=cursor, limit=500)
         if not names:
             break
-        rows = frappe.get_list(doc.audience_doctype, filters={'name': ['in', names]}, fields=columns, order_by='name asc', limit_page_length=500)
+        rows = fetch_rows(doc.audience_doctype, names, columns)
         reasons = _exclusion_reasons(doc, names, detailed=False) if scope == 'excluded' else {}
         # Prevent spreadsheet formula execution from untrusted CRM text.
         data.extend([[clean(row.get(field)) for field in columns] + ([reasons[row.name]['reason']] if scope == 'excluded' else [])
@@ -538,7 +599,7 @@ def export_headers(doctype, columns, header_language=None):
     meta = frappe.get_meta(doctype)
     headers = []
     for field in columns:
-        label = 'ID' if field == 'name' else (meta.get_label(field) or field)
+        label = 'ID' if field == 'name' else (ADDRESS_FIELDS[field][1] if field in ADDRESS_FIELDS else (meta.get_label(field) or field))
         headers.append(_(label, lang=lang))
     return headers
 
