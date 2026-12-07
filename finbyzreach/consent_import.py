@@ -29,8 +29,12 @@ SUBSCRIBE, SKIP, FAIL = "Subscribe", "Skip", "Fail"
 # Normalised header -> internal column. Covers English and German exports.
 COLUMNS = {
 	"email": "email", "e_mail": "email", "email_id": "email", "email_address": "email", "e_mail_adresse": "email", "mail": "email",
-	"topic": "topic", "topics": "topic", "mailing_type": "topic", "mailing_types": "topic", "email_type": "topic",
-	"subscription_topic": "topic", "subscription": "topic", "subscriptions": "topic", "thema": "topic", "themen": "topic",
+	"topic": "topic", "topics": "topic", "subscription_topic": "topic", "subscription": "topic", "subscriptions": "topic",
+	"thema": "topic", "themen": "topic",
+	# Mailing types and topics are two columns, like the two lists in the import form (client feedback 25.11.2026).
+	# Both end up in "topic", which holds every name the row subscribes to.
+	"mailing_type": "mailing_type", "mailing_types": "mailing_type", "email_type": "mailing_type",
+	"email_types": "mailing_type", "mailingtyp": "mailing_type", "mailingtypen": "mailing_type",
 	"opted_in_on": "opted_in_on", "opt_in_date": "opted_in_on", "opt_in_on": "opted_in_on", "consent_date": "opted_in_on",
 	"confirmed_on": "opted_in_on", "date": "opted_in_on", "datum": "opted_in_on", "einwilligung_am": "opted_in_on",
 	"source": "source", "consent_source": "source", "proof": "source", "quelle": "source",
@@ -95,12 +99,17 @@ def parse_table(rows):
 	if len(rows) - 1 > MAX_ROWS:
 		frappe.throw(_("The file has {0} rows. Import at most {1} rows per file.").format(len(rows) - 1, MAX_ROWS))
 	records = []
+	if "mailing_type" in columns:
+		columns.setdefault("topic", columns["mailing_type"])
 	for number, row in enumerate(rows[1:], start=2):
 		value = {key: row[index] if index < len(row) else None for key, index in columns.items()}
+		if "mailing_type" in value:
+			mailing_types = value.pop("mailing_type")
+			value["topic"] = "; ".join(part for part in (_text(mailing_types), _text(value.get("topic")) if "topic" in columns and columns["topic"] != columns["mailing_type"] else "") if part)
 		value["row"] = number
 		value["original"] = ["" if cell is None else cell for cell in row]
 		records.append(value)
-	return {"header": ["" if cell is None else cell for cell in rows[0]], "columns": sorted(columns)}, records
+	return {"header": ["" if cell is None else cell for cell in rows[0]], "columns": sorted(key for key in columns if key != "mailing_type")}, records
 
 
 # ---------------------------------------------------------------- planning

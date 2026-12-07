@@ -28,6 +28,18 @@ class TestConsentImportParsing(TestCase):
 		self.assertEqual(ci._parse_date(rows[0]["opted_in_on"]), datetime(2025, 3, 14))
 		self.assertEqual(ci._language(rows[0]["language"], None), "de")
 
+	def test_mailing_types_and_topics_are_two_columns_that_both_count(self):
+		text = "Email;Mailing types;Topics\na@example.com;Marketing E-Mails;BIPV, News\nb@example.com;Stammtisch Newsletter;\nc@example.com;;Store\n"
+		meta, rows = ci.parse_table(ci.read_table(text.encode(), "x.csv"))
+		self.assertEqual(meta["columns"], ["email", "topic"])
+		self.assertEqual([ci._split_topics(row["topic"]) for row in rows], [
+			["Marketing E-Mails", "BIPV", "News"], ["Stammtisch Newsletter"], ["Store"]])
+
+	def test_a_file_with_only_a_mailing_types_column_still_works(self):
+		meta, rows = ci.parse_table(ci.read_table("Email,Mailing type\na@example.com,Marketing E-Mails\n".encode(), "x.csv"))
+		self.assertEqual(meta["columns"], ["email", "topic"])
+		self.assertEqual(ci._split_topics(rows[0]["topic"]), ["Marketing E-Mails"])
+
 	def test_cp1252_file_is_read(self):
 		rows = ci.parse_table(ci.read_table("Email,Source\nb@example.com,Zürich Messe\n".encode("cp1252"), "x.csv"))[1]
 		self.assertEqual(rows[0]["source"], "Zürich Messe")
