@@ -291,12 +291,26 @@ def drain_batch():
 
 
 def capture_publication(doc, method=None):
+    """Enrol the segment's current members when a paused workflow is switched on again.
+
+    WF-12: a workflow enrols records that already meet its trigger only when "Enrol existing records"
+    is ticked for that version. A new version goes through the publish dialog, which does it
+    (finbyzai existing_enrollment). Only a switch-on of the same version is handled here, and
+    only if the option is on, so reactivating never enrols everyone again by surprise.
+    """
     before = doc.get_doc_before_save()
-    if (doc.status == 'ACTIVE' and doc.active_version and
-        (not before or before.active_version != doc.active_version or before.status != 'ACTIVE')):
-        frappe.enqueue('finbyzreach.segment_automation.enroll_current_members', workflow_name=doc.name,
-                       version=doc.active_version, queue='long', enqueue_after_commit=True,
-                       job_id=f'reach-publish:{doc.name}:{doc.active_version}', deduplicate=True)
+    if not (doc.status == 'ACTIVE' and doc.active_version and before):
+        return
+    if before.status == 'ACTIVE' or before.active_version != doc.active_version:
+        return
+    settings = frappe.parse_json(
+        frappe.db.get_value('Automation Workflow Version', doc.active_version, 'settings_json') or '{}'
+    )
+    if not frappe.utils.cint(settings.get('enroll_existing_on_publish')):
+        return
+    frappe.enqueue('finbyzreach.segment_automation.enroll_current_members', workflow_name=doc.name,
+                   version=doc.active_version, queue='long', enqueue_after_commit=True,
+                   job_id=f'reach-publish:{doc.name}:{doc.active_version}', deduplicate=True)
 
 
 def enroll_current_members(workflow_name, version, segment_name=None, after=None):
