@@ -148,3 +148,20 @@ class TestBounceSegmentFilter(IntegrationTestCase):
 			service.activity_condition("Lead", {"kind": "activity", "event": event, "days": 30})
 		with self.assertRaises(frappe.ValidationError):
 			service.activity_condition("Lead", {"kind": "activity", "event": "Nonsense", "days": 30})
+
+
+class TestSegmentConditionDepth(IntegrationTestCase):
+	"""SEG-13/14/19 reported a RecursionError for big address filters. It did not reproduce, so
+	these stay as a guard: the widest allowed tree must compile to SQL and run."""
+
+	def test_widest_allowed_address_trees_compile_and_run_for_every_audience(self):
+		frappe.set_user("Administrator")
+		for quantifier in ("any", "all"):
+			leaf = {"kind": "related", "doctype": "Address", "quantifier": quantifier,
+				"filters": [[["Address", "country", "=", "Switzerland"]]]}
+			expression = {"operator": "AND", "conditions": [leaf] * 98}
+			for doctype in service.ADDRESS_AUDIENCES:
+				with self.subTest(doctype=doctype, quantifier=quantifier):
+					table = frappe.qb.DocType(doctype)
+					condition = service.expression_condition(doctype, expression)
+					frappe.qb.from_(table).select(table.name).where(~condition).limit(1).run()
