@@ -86,6 +86,26 @@ def _image_file(file_name, *, is_private=0, attached_to_doctype=None, attached_t
 	return doc
 
 
+def _default_outgoing_account():
+	"""Queueing an email needs a default outgoing account. A site without one gets a test account
+	that the test run rolls back."""
+	if frappe.db.exists("Email Account", {"default_outgoing": 1, "enable_outgoing": 1}):
+		return
+	account = frappe.new_doc("Email Account")
+	account.update({
+		"email_account_name": f"_Test Builder Outgoing {frappe.generate_hash(length=6)}",
+		"email_id": "builder-outgoing-test@example.invalid",
+		"enable_outgoing": 1,
+		"default_outgoing": 1,
+		"smtp_server": "localhost",
+		"smtp_port": 25,
+		"no_smtp_authentication": 1,
+	})
+	account.flags.ignore_validate = True
+	account.insert(ignore_permissions=True, ignore_mandatory=True)
+	frappe.clear_cache()
+
+
 class TestEmailTemplateBuilder(IntegrationTestCase):
 	def test_every_layout_and_block_compiles(self):
 		for layout in LAYOUTS:
@@ -1113,6 +1133,7 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 			"category": "Mailing Type",
 		}).insert()
 		template = _email_template(custom_email_type=topic.name, custom_language="fr")
+		_default_outgoing_account()
 		recipient = "builder-consent-test@example.invalid"
 		result = send_test_email(template.name, _schema("1", "compliance_links"), recipient=recipient)
 		self.assertEqual(result["status"], "queued")
