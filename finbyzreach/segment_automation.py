@@ -296,6 +296,11 @@ def drain_batch():
             for offset in range(0, len(repeats), 500):
                 frappe.db.delete('Reach Segment Pending Record', {'name': ['in', repeats[offset:offset + 500]]})
         frappe.db.delete('Reach Segment Pending Record', {'name':row.name})
+        # One record is one unit of work. sync_record locks Reach Segment rows (for_update) and a
+        # lock lasts until the commit, so committing per record keeps a segment delete or edit from
+        # waiting on a whole batch ("being modified by another user"). The record's effect and its
+        # pending row commit together, so a failure later in the batch redoes nothing.
+        frappe.db.commit()
     for name in affected:
         segment = frappe.get_doc('Reach Segment', name)
         update_counts(segment)

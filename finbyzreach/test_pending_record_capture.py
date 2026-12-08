@@ -137,3 +137,25 @@ class PendingRecordCaptureDatabaseTest(TestCase):
             original.rollback()
             original.delete(doctype, {'record_name': identity})
             original.commit()
+
+
+class DrainLockWindowTest(TestCase):
+	"""A segment delete must not wait for the rest of a drain batch (UAT: "being modified by another user")."""
+
+	def test_segment_lock_taken_for_one_record_is_released_before_the_next_record(self):
+		rows = [frappe._dict(name=f'LOCK-{number}', record_doctype='Contact', record_name=f'C-{number}') for number in range(3)]
+		events = []
+
+		def sync(doctype, name):
+			events.append(('sync', name))
+			return set()
+
+		with (patch.object(automation, 'pending_batch', return_value=rows),
+			  patch.object(automation, 'sync_record', side_effect=sync),
+			  patch.object(automation, 'schedule_dependents'),
+			  patch.object(frappe.local, 'db', MagicMock()) as db):
+			db.get_value.side_effect = lambda doctype, name, *a, **k: name
+			db.get_all.return_value = []
+			db.commit.side_effect = lambda: events.append(('commit',))
+			automation.drain_batch()
+		self.assertEqual(events, [('sync', 'C-0'), ('commit',), ('sync', 'C-1'), ('commit',), ('sync', 'C-2'), ('commit',)])
