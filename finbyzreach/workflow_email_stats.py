@@ -1,5 +1,6 @@
 """EM-27: e-mails sent by workflows, counted separately from campaigns."""
 import json
+import time
 
 import frappe
 from frappe import _
@@ -82,6 +83,10 @@ def _sent_workflow_rows(ledger_rows):
 		or (row["email_queue"] not in existing and row["communication"] in delivered)]
 
 
+USAGE_TIME_BUDGET_SECONDS = 20
+USAGE_CACHE_SECONDS = 300
+
+
 @frappe.whitelist(methods=["GET"])
 def workflow_email_usage(days=30):
 	"""Per workflow and e-mail: sent, opened, clicked, bounced and unsubscribed in the last N days."""
@@ -90,6 +95,13 @@ def workflow_email_usage(days=30):
 		return {"rows": [], "totals": {}}
 	# The report offers at most 366 days; a larger window reads too many ledger rows.
 	days = max(1, min(int(days or 30), 366))
+	# The scan is read-only and heavy, so a repeat open within minutes reuses it.
+	cache_key = f"finbyzreach:workflow_email_usage:{days}"
+	cached = frappe.cache.get_value(cache_key)
+	if cached:
+		return cached
+	started = time.monotonic()
+	truncated = False
 	since = add_days(now_datetime(), -days)
 	ledger = frappe.qb.DocType("Automation Effect Ledger")
 	run = frappe.qb.DocType("Automation Run")
@@ -121,6 +133,12 @@ def workflow_email_usage(days=30):
 		after = found[-1].name
 		if len(found) < 500:
 			break
+		if time.monotonic() - started > USAGE_TIME_BUDGET_SECONDS:
+			# Do not hold a web worker for minutes; the report says the numbers are partial.
+			truncated = True
+			break
 	rows = sorted(groups.values(), key=lambda row: (-row["sent"], row["workflow_title"]))
 	totals = {key: sum(row[key] for row in rows) for key in ("sent", "opened", "clicked", "bounced", "unsubscribed")}
-	return {"rows": rows, "totals": totals, "days": days}
+	result = {"rows": rows, "totals": totals, "days": days, "truncated": truncated}
+	frappe.cache.set_value(cache_key, result, expires_in_sec=USAGE_CACHE_SECONDS)
+	return result

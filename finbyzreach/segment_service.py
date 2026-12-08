@@ -24,6 +24,30 @@ LIVE_CAMPAIGN_STATUSES = ('Preparing Audience', 'Scheduled', 'Sending', 'Paused'
 SEGMENT_MARKERS = ('#REACH_SEGMENT#', '#STATIC_SEGMENT#')
 
 
+PURGE_DOCTYPES = (MEMBER, EXCLUSION, 'Reach Segment Snapshot Row', 'Reach Segment Membership Event',
+                  'Reach Segment Size Sample')
+PURGE_BATCH = 5000
+PURGE_INLINE_LIMIT = 20000
+
+
+def purge_segment_rows(segment_name, commit=False):
+    """Delete the rows that belong to a segment in batches, so no statement locks the whole set."""
+    for doctype in PURGE_DOCTYPES:
+        while True:
+            frappe.db.sql(f'DELETE FROM `tab{doctype}` WHERE `segment` = %s LIMIT {PURGE_BATCH}', segment_name)
+            if not frappe.db.sql(f'SELECT 1 FROM `tab{doctype}` WHERE `segment` = %s LIMIT 1', segment_name):
+                break
+            if commit:
+                frappe.db.commit()
+    if commit:
+        frappe.db.commit()
+
+
+def purge_large_segment(segment_name):
+    """Background job for a segment too big to clear inside the delete request."""
+    purge_segment_rows(segment_name, commit=True)
+
+
 TRUSTED_FLAG = 'reach_segment_trusted_render'
 _FILTER_USER = ContextVar('reach_segment_filter_user', default=None)
 

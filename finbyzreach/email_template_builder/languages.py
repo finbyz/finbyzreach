@@ -189,16 +189,27 @@ def email_usage(template_names):
 				entry["status"] = STATUS_OF_CAMPAIGN.get(row.custom_broadcast_status or "Draft", "Draft")
 				entry["send_time"] = str(row.custom_start_on or "")
 	if frappe.has_permission("Automation Workflow", "read") and frappe.db.exists("DocType", "Automation Workflow Version"):
+		# One query for all emails on screen instead of one graph_json scan per email.
+		versions = frappe.get_all(
+			"Automation Workflow Version",
+			or_filters=[["graph_json", "like", f"%{name}%"] for name in names],
+			fields=["workflow", "graph_json"], order_by="modified desc", limit_page_length=500,
+		)
+		workflow_names = {}
 		for name in names:
-			versions = frappe.get_all(
-				"Automation Workflow Version", filters={"graph_json": ["like", f"%{name}%"]},
-				fields=["workflow"], limit_page_length=20,
+			matched = [row.workflow for row in versions if name in str(row.graph_json or "")][:20]
+			workflow_names[name] = list(dict.fromkeys(matched))
+		all_names = list({workflow for values in workflow_names.values() for workflow in values})
+		titles = {
+			workflow.name: workflow.title or workflow.name
+			for workflow in frappe.get_list(
+				"Automation Workflow", filters={"name": ["in", all_names]}, fields=["name", "title"], limit_page_length=0
 			)
-			workflow_names = list(dict.fromkeys(row.workflow for row in versions))
-			workflows = frappe.get_list("Automation Workflow", filters={"name": ["in", workflow_names]},
-				fields=["name", "title"], limit_page_length=0) if workflow_names else []
-			for workflow in workflows:
-				result[name]["used_in"].append({"kind": "workflow", "name": workflow.name, "title": workflow.title or workflow.name})
-			if workflows and not result[name]["status"]:
+		} if all_names else {}
+		for name in names:
+			found = [workflow for workflow in workflow_names[name] if workflow in titles]
+			for workflow in found:
+				result[name]["used_in"].append({"kind": "workflow", "name": workflow, "title": titles[workflow]})
+			if found and not result[name]["status"]:
 				result[name]["status"] = "In workflow"
 	return result

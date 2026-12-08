@@ -161,7 +161,13 @@ def decide(campaign_name):
 	if rest:
 		batches = mail.calculate_delivery_batches(campaign, len(rest), start_local=now_datetime())
 		mail._reschedule_recipient_batches(rest, batches)
-		frappe.db.set_value("Email Campaign", {"name": ["in", [row.name for row in rest]]}, "custom_ab_variant", winner, update_modified=False)
+		# A rest group can hold 100k rows: update it in chunks, not with one huge IN list.
+		for start in range(0, len(rest), 1000):
+			frappe.db.set_value(
+				"Email Campaign",
+				{"name": ["in", [row.name for row in rest[start : start + 1000]]]},
+				"custom_ab_variant", winner, update_modified=False,
+			)
 		frappe.db.set_value("Campaign", campaign_name, "custom_last_scheduled_at", batches[-1].scheduled_at, update_modified=False)
 	frappe.db.set_value("Campaign", campaign_name, {"custom_ab_status": "Decided", "custom_ab_winner": winner}, update_modified=False)
 	return {"winner": winner, "stats": stats, "released": len(rest)}
