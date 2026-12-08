@@ -15,7 +15,10 @@ from finbyzreach.finbyzreach.page.email_campaign_studio.email_campaign_studio im
 	_preview_response,
 	_parse_payload,
 	_resolved_studio_audience,
+	_like_prefix,
+	autosave_campaign,
 	create_campaign,
+	search_people,
 	get_bootstrap,
 	preview_email,
 	send_test,
@@ -814,3 +817,41 @@ class TestEmailCampaignStudio(UnitTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				get_bootstrap()
 		get_list.assert_not_called()
+
+
+class TestStudioRacesAndSearch(UnitTestCase):
+	def test_search_pattern_is_a_prefix_and_wildcards_stay_literal(self):
+		self.assertEqual(_like_prefix("anna"), "anna%")
+		self.assertEqual(_like_prefix("100%_x"), "100\\%\\_x%")
+		self.assertFalse(_like_prefix("a").startswith("%"))
+
+	def test_people_search_never_uses_a_leading_wildcard(self):
+		seen = []
+
+		def get_list(doctype, **kwargs):
+			seen.append(kwargs)
+			return []
+
+		for doctype in ("Lead", "Customer", "Contact"):
+			with patch("finbyzreach.finbyzreach.page.email_campaign_studio.email_campaign_studio._check_permission"), \
+				patch.object(frappe, "get_list", side_effect=get_list):
+				search_people(doctype, "Mu")
+		patterns = [cond[2] for kwargs in seen for cond in kwargs["or_filters"]]
+		self.assertTrue(patterns)
+		self.assertTrue(all(pattern == "Mu%" for pattern in patterns), patterns)
+		self.assertEqual(search_people.__name__, "search_people")
+		self.assertEqual(search_people("Lead", "M"), [])
+
+	def test_two_quick_saves_of_a_new_draft_do_not_end_in_a_database_error(self):
+		module = "finbyzreach.finbyzreach.page.email_campaign_studio.email_campaign_studio"
+		doc = MagicMock()
+		doc.insert.side_effect = frappe.DuplicateEntryError("Campaign", "Draft A", Exception("dup"))
+		with patch(f"{module}._check_permission"), patch(f"{module}._audience_context", return_value={}), \
+			patch(f"{module}._campaign_values", return_value={"doctype": "Campaign", "campaign_name": "Draft A"}), \
+			patch(f"{module}._campaign_title_available", return_value=True), \
+			patch(f"{module}._ensure_utm_campaign"), \
+			patch.object(frappe, "get_doc", return_value=doc), \
+			patch.object(frappe, "db", new_callable=MagicMock):
+			result = autosave_campaign({"audience_doctype": "Lead"})
+		self.assertFalse(result["saved"])
+		self.assertIn("not unique", result["message"])

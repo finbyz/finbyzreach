@@ -1085,7 +1085,11 @@ def create_campaign(payload=None, launch="schedule"):
 				campaign.set(fieldname, value)
 		campaign.save()
 	else:
-		campaign = frappe.get_doc(values).insert()
+		try:
+			campaign = frappe.get_doc(values).insert()
+		except frappe.DuplicateEntryError:
+			# Two quick saves of a new draft both passed the title check above; the second loses the race.
+			frappe.throw(_("Campaign Title is not unique. Choose a different title."))
 	if "attachments" in payload:
 		email_marketing.set_campaign_attachments(campaign, payload.get("attachments") or [])
 	if launch == "schedule":
@@ -1448,18 +1452,25 @@ def launch_checklist(payload=None):
 	return items
 
 
+def _like_prefix(txt):
+	"""A prefix pattern for LIKE. Wildcards typed by the user stay literal, and a leading % is never used,
+	so MariaDB can use an index instead of scanning every Lead or Contact."""
+	return txt.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
 @frappe.whitelist(methods=["GET"])
 def search_people(audience_doctype="Lead", txt=None):
-	"""EM-19: find one person by name or email to leave out of this sending."""
+	"""EM-19: find one person by the start of a name or email to leave out of this sending."""
 	_check_permission("read", audience_doctype)
 	txt = str(txt or "").strip()[:140]
 	if len(txt) < 2:
 		return []
-	pattern = f"%{txt}%"
+	pattern = _like_prefix(txt)
 	result = []
 	if audience_doctype == "Lead":
 		for row in frappe.get_list("Lead", fields=["name", "lead_name", "company_name", "email_id"],
-			or_filters=[["name", "like", pattern], ["lead_name", "like", pattern], ["email_id", "like", pattern]],
+			or_filters=[["name", "like", pattern], ["lead_name", "like", pattern], ["first_name", "like", pattern],
+				["last_name", "like", pattern], ["email_id", "like", pattern]],
 			order_by="lead_name asc", limit_page_length=20):
 			result.append({"doctype": "Lead", "name": row.name, "email": row.email_id or "",
 				"label": row.lead_name or row.name, "description": " · ".join(filter(None, [row.email_id, row.company_name]))})
@@ -1472,7 +1483,8 @@ def search_people(audience_doctype="Lead", txt=None):
 				"label": row.customer_name or row.name, "description": _("Customer, all its contacts")})
 	for row in frappe.get_list("Contact", fields=["name", "full_name", "email_id", "company_name"],
 		filters=[["email_id", "is", "set"]],
-		or_filters=[["name", "like", pattern], ["full_name", "like", pattern], ["email_id", "like", pattern]],
+		or_filters=[["name", "like", pattern], ["full_name", "like", pattern], ["first_name", "like", pattern],
+			["last_name", "like", pattern], ["email_id", "like", pattern]],
 		order_by="full_name asc", limit_page_length=20):
 		result.append({"doctype": "Contact", "name": row.name, "email": row.email_id or "",
 			"label": row.full_name or row.name, "description": " · ".join(filter(None, [row.email_id, row.company_name]))})
