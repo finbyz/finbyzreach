@@ -650,10 +650,19 @@ def template_segments(audience_doctype):
 
 def is_segment_member(segment_name, record):
     """Safe Jinja predicate for conditional email rows and blocks."""
-    from finbyzreach.segment_service import member_query, trusted_render
+    from finbyzreach.segment_service import EMAIL_RENDER_FLAG, member_query, trusted_render
     if not record or not record.get('name'):
         return False
-    # Trusted template render only; template validation checks author access.
+    if not frappe.flags.get(EMAIL_RENDER_FLAG):
+        # Any other Jinja context (a raw template, a print format) is an ordinary read: it needs
+        # access to the segment and to the record, so it cannot probe who is in a segment.
+        segment = _segment(segment_name)
+        if segment.archived or segment.audience_doctype != record.get('doctype'):
+            return False
+        frappe.has_permission(segment.audience_doctype, 'read', record['name'], throw=True)
+        table = frappe.qb.DocType(segment.audience_doctype)
+        return bool(member_query(segment).select(table.name).where(table.name == record['name']).limit(1).run())
+    # Rendering a saved email: template validation checked the author on save.
     # Guests ("View in browser") and senders without segment access must
     # still get the same blocks the recipient was sent.
     segment = frappe.get_doc('Reach Segment', segment_name)

@@ -245,9 +245,12 @@ def _render_builder_request(
 		context["email_preview_url"] = "#"
 	if compliance_urls:
 		context.update(compliance_urls)
-	state["subject"] = frappe.render_template(state["compiled_subject"], context)
-	state["html_content"] = frappe.render_template(state["compiled"]["html"], context)
-	state["plain_text"] = frappe.render_template(state["compiled"]["plain_text"], context)
+	from finbyzreach.segment_service import email_render
+
+	with email_render():
+		state["subject"] = frappe.render_template(state["compiled_subject"], context)
+		state["html_content"] = frappe.render_template(state["compiled"]["html"], context)
+		state["plain_text"] = frappe.render_template(state["compiled"]["plain_text"], context)
 	return state
 
 
@@ -916,15 +919,20 @@ def render_revision_preview(template_name, revision_name, template_doctype=None)
 	schema, compiled, compiled_subject = _revision_compiled(revision)
 	template = frappe.get_doc(template_doctype, template_name)
 	context = _reference_context(template.get("custom_reference_doctype"), template.get("custom_preview_document"))
-	subject = frappe.render_template(compiled_subject, context)
-	html_content = frappe.render_template(compiled["html"], context)
+	from finbyzreach.segment_service import email_render
+
+	with email_render():
+		subject = frappe.render_template(compiled_subject, context)
+		html_content = frappe.render_template(compiled["html"], context)
+		preheader = frappe.render_template(revision.preheader or "", context)
+		plain_text = frappe.render_template(compiled["plain_text"], context)
 	formatted_html = _format_preview_html(subject, html_content)
 	return {
 		"revision_number": revision.revision_number,
 		"subject": subject,
-		"preheader": frappe.render_template(revision.preheader or "", context),
+		"preheader": preheader,
 		"html": formatted_html,
-		"plain_text": frappe.render_template(compiled["plain_text"], context),
+		"plain_text": plain_text,
 		"warnings": compiled["warnings"],
 		"issues": compiled["issues"],
 		"bytes": len(formatted_html.encode()),

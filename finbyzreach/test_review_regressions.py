@@ -127,8 +127,16 @@ class AdditionalBoundaryRegressions(TestCase):
         segment = frappe._dict(name='SEG', audience_doctype='Lead', archived=0)
         with patch.object(segments, '_segment', side_effect=AssertionError('Guest permission path')), \
                 patch.object(frappe, 'get_doc', return_value=segment), \
-                patch.object(segment_service, 'member_query', return_value=query):
+                patch.object(segment_service, 'member_query', return_value=query), \
+                segment_service.email_render():
             self.assertTrue(segments.is_segment_member('SEG', {'doctype':'Lead', 'name':'LEAD'}))
+
+    def test_membership_predicate_outside_email_render_checks_permissions(self):
+        from finbyzreach import segments
+        with patch.object(segments, '_segment', side_effect=frappe.PermissionError) as guard:
+            with self.assertRaises(frappe.PermissionError):
+                segments.is_segment_member('SEG', {'doctype':'Lead', 'name':'LEAD'})
+        guard.assert_called_once_with('SEG')
 
     def test_guest_builds_member_query_only_inside_trusted_render(self):
         from finbyzreach import segment_service

@@ -102,7 +102,10 @@ def render_campaign_snapshot(
 	else:
 		values = frappe._dict()
 	context = frappe._dict({**values, "doc": values, **(extra_context or {})})
-	return frappe._dict(
-		subject=frappe.render_template(subject, context),
-		html=frappe.render_template(html, context),
-	)
+	from finbyzreach.segment_service import email_render
+
+	with email_render():
+		return frappe._dict(
+			subject=frappe.render_template(subject, context),
+			html=frappe.render_template(html, context),
+		)

@@ -53,6 +53,24 @@ class trusted_render:
         frappe.flags[TRUSTED_FLAG] = self.previous
 
 
+EMAIL_RENDER_FLAG = 'reach_email_render'
+
+
+class email_render:
+    """Marks server-side rendering of a saved email (campaign snapshot, builder preview).
+
+    Only inside it may the ``is_segment_member`` Jinja method evaluate a segment without
+    the caller's permissions. Any other Jinja context is checked like a normal read.
+    """
+
+    def __enter__(self):
+        self.previous = frappe.flags.get(EMAIL_RENDER_FLAG)
+        frappe.flags[EMAIL_RENDER_FLAG] = True
+
+    def __exit__(self, *exc):
+        frappe.flags[EMAIL_RENDER_FLAG] = self.previous
+
+
 def _trusted():
     return _FILTER_USER.get() is None and bool(frappe.flags.get(TRUSTED_FLAG))
 
