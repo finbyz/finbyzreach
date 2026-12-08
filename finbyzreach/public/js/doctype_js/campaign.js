@@ -174,6 +174,7 @@ function confirm_campaign_action(frm, method, message, freeze_message) {
 function preview_audience(frm) {
 	return frappe.call({
 		method: "finbyzreach.email_marketing.preview_campaign_audience_api",
+		type: "GET",
 		args: { campaign_name: frm.doc.name },
 	}).then((response) => {
 		const data = response.message || {};

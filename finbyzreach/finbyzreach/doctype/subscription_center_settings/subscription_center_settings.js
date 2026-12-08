@@ -1,7 +1,11 @@
 frappe.ui.form.on("Subscription Center Settings", {
     refresh(frm) {
         if (!frm.is_new()) {
-            frappe.xcall("finbyzreach.preference_center.untranslated_language_pages").then((missing) => {
+            frappe.call({
+                method: "finbyzreach.preference_center.untranslated_language_pages",
+                type: "GET",
+            }).then((r) => {
+                const missing = r.message;
                 const codes = Object.keys(missing || {});
                 if (!codes.length) return;
                 const labels = codes.map((code) => frappe.utils.escape_html(code));
