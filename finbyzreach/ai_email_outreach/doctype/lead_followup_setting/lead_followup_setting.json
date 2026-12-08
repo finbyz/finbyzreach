@@ -21,6 +21,7 @@
   "max_inactive_per_run",
   "column_break_inactive",
   "inactive_email_agent",
+  "inactive_email_type",
   "inactive_customer_group",
   "inactive_territory"
  ],
@@ -138,6 +139,16 @@
   },
   {
    "depends_on": "eval:doc.enable_inactive_customer_followup",
+   "description": "A win-back email is marketing. It carries this type's unsubscribe link and is checked against the person's consent.",
+   "fieldname": "inactive_email_type",
+   "fieldtype": "Link",
+   "label": "Inactive Customer Email Type",
+   "link_filters": "[[\"Subscription Topic\",\"category\",\"=\",\"Mailing Type\"]]",
+   "mandatory_depends_on": "eval:doc.enable_inactive_customer_followup",
+   "options": "Subscription Topic"
+  },
+  {
+   "depends_on": "eval:doc.enable_inactive_customer_followup",
    "fieldname": "inactive_customer_group",
    "fieldtype": "Link",
    "label": "Only Customer Group",
@@ -155,7 +166,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-25 12:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Email Outreach",
  "name": "Lead Followup Setting",

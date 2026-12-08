@@ -51,6 +51,7 @@ class TestInactiveCustomerFollowup(TestCase):
 		self.enterContext(patch.object(icf, "_", side_effect=lambda value: value))
 		self.enterContext(patch.object(icf, "today", return_value="2026-11-25"))
 		self.blocked = self.enterContext(patch.object(icf, "blocked_addresses", return_value=set()))
+		self.exclusion = self.enterContext(patch.object(icf, "consent_exclusion", return_value=None))
 
 	def test_attach_emails_prefers_primary_contact_and_falls_back(self):
 		rows = [
@@ -107,19 +108,36 @@ class TestInactiveCustomerFollowup(TestCase):
 		self.assertEqual([r.customer for r in result], ["CUST-1", "CUST-4"])
 		self.assertTrue(all(r.order_basis == "Sales Order" for r in result))
 
-	def test_blocked_addresses_merges_suppression_and_preference_unsubscribes(self):
+	def test_blocked_addresses_merges_every_opt_out_source(self):
+		def get_all(doctype, **kwargs):
+			return {
+				"Email Subscription Preference": ["pref@example.com"],
+				"Email Unsubscribe": [
+					frappe._dict(email="global@example.com", global_unsubscribe=1, reference_doctype=None),
+					frappe._dict(email="customer@example.com", global_unsubscribe=0, reference_doctype="Customer"),
+					frappe._dict(email="other@example.com", global_unsubscribe=0, reference_doctype="Opportunity"),
+				],
+				"Lead": [frappe._dict(email_id="lead@example.com")],
+				"Contact Email": [
+					frappe._dict(parent="CON-1", email_id="second@example.com"),
+					frappe._dict(parent="CON-2", email_id="fine@example.com"),
+				],
+				"Contact": ["CON-1"],
+			}[doctype]
+
 		with patch.object(icf, "suppressed_addresses", return_value={"bounced@example.com": "Hard bounce"}), \
 			patch.object(frappe.db, "table_exists", return_value=True), \
-			patch.object(frappe, "get_all", return_value=["optout@example.com"]) as get_all:
-			result = REAL_BLOCKED_ADDRESSES([" OptOut@Example.com", "bounced@example.com", "ok@example.com", None])
+			patch.object(frappe.db, "has_column", return_value=True), \
+			patch.object(frappe, "get_all", side_effect=get_all):
+			result = REAL_BLOCKED_ADDRESSES([" Pref@Example.com", "bounced@example.com", "global@example.com",
+				"customer@example.com", "other@example.com", "lead@example.com", "second@example.com",
+				"fine@example.com", None])
 
-		self.assertEqual(result, {"bounced@example.com", "optout@example.com"})
-		filters = get_all.call_args.kwargs["filters"]
-		self.assertEqual(filters["status"], "Unsubscribed")
-		self.assertEqual(filters["email"][1], ["bounced@example.com", "ok@example.com", "optout@example.com"])
+		self.assertEqual(result, {"bounced@example.com", "pref@example.com", "global@example.com",
+			"customer@example.com", "lead@example.com", "second@example.com"})
 
 	def test_process_inactive_customer_skips_address_unsubscribed_after_queueing(self):
-		setting = frappe._dict(enable_inactive_customer_followup=1, inactive_email_agent="Inactive Agent")
+		setting = frappe._dict(enable_inactive_customer_followup=1, inactive_email_agent="Inactive Agent", inactive_email_type="Updates")
 		self.blocked.return_value = {"optout@acme.test"}
 		with patch.object(frappe, "get_single", return_value=setting), \
 			patch.object(icf, "draft_inactive_email") as draft, \
@@ -136,7 +154,7 @@ class TestInactiveCustomerFollowup(TestCase):
 	def test_process_inactive_customer_empty_ai_result_does_not_send(self):
 		setting = frappe._dict(
 			enable_inactive_customer_followup=1,
-			inactive_email_agent="Inactive Agent",
+			inactive_email_agent="Inactive Agent", inactive_email_type="Updates",
 			email_account="Sales Mail",
 		)
 		row = {
@@ -160,7 +178,7 @@ class TestInactiveCustomerFollowup(TestCase):
 	def test_process_inactive_customer_sends_with_dict_and_object_ai_results(self):
 		setting = frappe._dict(
 			enable_inactive_customer_followup=1,
-			inactive_email_agent="Inactive Agent",
+			inactive_email_agent="Inactive Agent", inactive_email_type="Updates",
 			email_account="Sales Mail",
 		)
 		row = {
@@ -186,7 +204,7 @@ class TestInactiveCustomerFollowup(TestCase):
 				patch.object(icf, "get_recent_items", return_value=items), \
 				patch.object(frappe.db, "get_value", side_effect=["--<br>Team", "sales@company.test"]), \
 				patch("finbyzai.ai.agent.agent_service.AgentService") as agent_cls, \
-				patch.object(icf, "make") as make_mock:
+				patch.object(icf, "send_followup") as send_mock:
 				agent_cls.return_value.invoke.return_value = ai_result
 				icf.process_inactive_customer(row)
 
@@ -195,20 +213,56 @@ class TestInactiveCustomerFollowup(TestCase):
 				self.assertEqual(invoke_kwargs["contact_first_name"], "Sara")
 				self.assertEqual(invoke_kwargs["num_orders"], 4)
 				self.assertIn("Widget A (10 Nos)", invoke_kwargs["recent_items"])
-				make_mock.assert_called_once_with(
-					recipients="sara@acme.test",
-					subject="Checking in",
-					content="<p>Hello Sara</p><br><br>--<br>Team",
-					doctype="Customer",
-					name="CUST-1",
-					sender="sales@company.test",
-					send_email=True,
+				send_mock.assert_called_once_with(
+					"sara@acme.test",
+					row,
+					{"subject": "Checking in", "body": "<p>Hello Sara</p><br><br>--<br>Team"},
+					"sales@company.test",
+					"Updates",
 				)
+
+	def test_send_followup_adds_unsubscribe_link_and_list_headers(self):
+		row = {"customer": "CUST-1"}
+		draft = {"subject": "Checking in", "body": "<p>Hello</p>"}
+		urls = {"unsubscribe_url": "https://megasol.test/api/method/unsub?x=1&_signature=abc"}
+		queue = MagicMock()
+		with patch("finbyzreach.subscription_preferences.address_urls", return_value=urls) as address_urls, \
+			patch("finbyzreach.subscription_preferences.default_language", return_value="de"), \
+			patch("finbyzreach.consent.add_list_headers") as add_headers, \
+			patch.object(icf, "make", return_value={"name": "COMM-1"}) as make_mock, \
+			patch.object(frappe, "sendmail", return_value=queue) as sendmail:
+			icf.send_followup("sara@acme.test", row, draft, "sales@company.test", "Updates")
+
+		address_urls.assert_called_once_with("sara@acme.test", "Updates", language="de")
+		self.assertFalse(make_mock.call_args.kwargs["send_email"])
+		kwargs = sendmail.call_args.kwargs
+		self.assertEqual(kwargs["communication"], "COMM-1")
+		self.assertEqual(kwargs["add_unsubscribe_link"], 0)
+		self.assertEqual(kwargs["unsubscribe_method"], icf.UNSUBSCRIBE_METHOD)
+		self.assertEqual(kwargs["unsubscribe_params"], {"email_type": "Updates"})
+		self.assertIn("<p>Hello</p>", kwargs["content"])
+		self.assertIn("https://megasol.test/api/method/unsub?x=1&amp;_signature=abc", kwargs["content"])
+		add_headers.assert_called_once_with(queue, urls["unsubscribe_url"])
+
+	def test_process_inactive_customer_needs_an_email_type_and_consent(self):
+		row = {"customer": "CUST-1", "email": "sara@acme.test", "order_basis": "Sales Order"}
+		no_type = frappe._dict(enable_inactive_customer_followup=1, inactive_email_agent="Inactive Agent")
+		with_type = frappe._dict(no_type, inactive_email_type="Updates")
+		for setting, reason in ((no_type, None), (with_type, "No confirmed subscription to Updates")):
+			with self.subTest(type=setting.get("inactive_email_type")), \
+				patch.object(frappe, "get_single", return_value=setting), \
+				patch.object(frappe, "log_error"), \
+				patch.object(icf, "draft_inactive_email") as draft, \
+				patch.object(icf, "send_followup") as send_mock:
+				self.exclusion.return_value = reason
+				icf.process_inactive_customer(row)
+				draft.assert_not_called()
+				send_mock.assert_not_called()
 
 	def test_process_inactive_customer_logs_exception_without_raising(self):
 		setting = frappe._dict(
 			enable_inactive_customer_followup=1,
-			inactive_email_agent="Inactive Agent",
+			inactive_email_agent="Inactive Agent", inactive_email_type="Updates",
 			email_account="Sales Mail",
 		)
 		row = {

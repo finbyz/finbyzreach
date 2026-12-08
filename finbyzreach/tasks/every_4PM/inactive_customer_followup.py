@@ -9,7 +9,10 @@ from frappe.core.doctype.communication.email import make
 from frappe.utils import cint, formatdate, today
 from frappe.utils.nestedset import get_descendants_of
 
-from finbyzreach.consent import suppressed_addresses
+from finbyzreach.consent import consent_exclusion, suppressed_addresses
+
+UNSUBSCRIBE_METHOD = "/api/method/finbyzreach.subscription_preferences.unsubscribe_address"
+OPT_OUT_REFERENCES = ("Customer", "Contact", "Lead")
 
 ORDER_DOCTYPES = {
 	"Sales Order": ("transaction_date", "Sales Order Item"),
@@ -140,27 +143,72 @@ def get_inactive_customer_followups(filters):
 
 
 def blocked_addresses(emails):
-	"""Addresses that are suppressed or that unsubscribed from any email type.
+	"""Addresses that are suppressed or that opted out in any way we record.
 
-	The preference center and "Unsubscribe from all" only write Email Subscription Preference
-	rows, so Contact.unsubscribed alone misses them. A win-back email is marketing, so any
-	unsubscribe excludes the address.
+	A win-back email is marketing, so any opt-out excludes the address: suppression (bounce,
+	spam), an unsubscribe from any email type, Email Unsubscribe rows (global, Customer,
+	Contact or Lead), a Lead that is unsubscribed or "Do Not Contact", and an unsubscribed
+	Contact that has the address among any of its email addresses.
 	"""
 	emails = sorted({str(email or "").strip().lower() for email in emails if email})
 	if not emails:
 		return set()
 	blocked = set(suppressed_addresses(emails))
-	if frappe.db.table_exists("Email Subscription Preference"):
-		for offset in range(0, len(emails), 500):
-			blocked.update(
-				frappe.get_all(
-					"Email Subscription Preference",
-					filters={"email": ["in", emails[offset : offset + 500]], "status": "Unsubscribed"},
-					pluck="email",
-					limit_page_length=0,
-				)
-			)
+	for offset in range(0, len(emails), 500):
+		chunk = emails[offset : offset + 500]
+		blocked.update(_opted_out(chunk))
 	return blocked
+
+
+def _lower(values):
+	return {str(value or "").strip().lower() for value in values if value}
+
+
+def _opted_out(emails):
+	result = set()
+	if frappe.db.table_exists("Email Subscription Preference"):
+		result |= _lower(
+			frappe.get_all(
+				"Email Subscription Preference",
+				filters={"email": ["in", emails], "status": "Unsubscribed"},
+				pluck="email",
+				limit_page_length=0,
+			)
+		)
+	for row in frappe.get_all(
+		"Email Unsubscribe",
+		filters={"email": ["in", emails]},
+		fields=["email", "global_unsubscribe", "reference_doctype"],
+		limit_page_length=0,
+	):
+		if cint(row.global_unsubscribe) or row.reference_doctype in OPT_OUT_REFERENCES:
+			result.add(str(row.email or "").strip().lower())
+	lead_or_filters = [["Lead", "status", "=", "Do Not Contact"]]
+	if frappe.db.has_column("Lead", "unsubscribed"):
+		lead_or_filters.append(["Lead", "unsubscribed", "=", 1])
+	opted_out_leads = frappe.get_all(
+		"Lead",
+		filters={"email_id": ["in", emails]},
+		or_filters=lead_or_filters,
+		fields=["email_id"],
+		limit_page_length=0,
+	)
+	result |= _lower(row.email_id for row in opted_out_leads)
+	contact_emails = frappe.get_all(
+		"Contact Email", filters={"email_id": ["in", emails], "parenttype": "Contact"},
+		fields=["parent", "email_id"], limit_page_length=0,
+	)
+	if contact_emails:
+		unsubscribed = set(
+			frappe.get_all(
+				"Contact",
+				filters={"name": ["in", sorted({row.parent for row in contact_emails})], "unsubscribed": 1},
+				pluck="name",
+				limit_page_length=0,
+			)
+		)
+		result |= _lower(row.email_id for row in contact_emails if row.parent in unsubscribed)
+	return result
 
 
 def attach_emails(rows):
@@ -252,6 +300,54 @@ def draft_inactive_email(row, setting):
 	}
 
 
+def unsubscribe_footer(urls):
+	"""A visible opt-out link at the end of the mail (Swiss UWG, GDPR objection)."""
+	return (
+		'<p style="margin-top:24px;font-size:12px;color:#6b7280">'
+		+ frappe.utils.escape_html(_("If you do not want to receive these emails, you can"))
+		+ f' <a href="{frappe.utils.escape_html(urls["unsubscribe_url"])}">'
+		+ frappe.utils.escape_html(_("unsubscribe here"))
+		+ "</a>.</p>"
+	)
+
+
+def send_followup(email, row, draft, sender, email_type):
+	"""Create the Communication, then queue the mail with an unsubscribe link and List-Unsubscribe headers.
+
+	The queue carries the email type, so ConsentQueueMixin checks consent again when it is handed to SMTP.
+	"""
+	from finbyzreach.consent import add_list_headers
+	from finbyzreach.subscription_preferences import address_urls, default_language
+
+	urls = address_urls(email, email_type, language=default_language())
+	content = draft["body"] + unsubscribe_footer(urls)
+	communication = make(
+		recipients=email,
+		subject=draft["subject"],
+		content=content,
+		doctype="Customer",
+		name=row["customer"],
+		sender=sender,
+		send_email=False,
+	)
+	queue = frappe.sendmail(
+		recipients=[email],
+		sender=sender,
+		subject=draft["subject"],
+		content=content,
+		reference_doctype="Customer",
+		reference_name=row["customer"],
+		communication=communication["name"] if communication else None,
+		delayed=True,
+		add_unsubscribe_link=0,
+		unsubscribe_method=UNSUBSCRIBE_METHOD,
+		unsubscribe_params={"email_type": email_type},
+	)
+	if queue:
+		add_list_headers(queue, urls["unsubscribe_url"])
+	return queue
+
+
 def process_inactive_customer(row):
 	setting = frappe.get_single("Lead Followup Setting")
 	if not cint(setting.enable_inactive_customer_followup):
@@ -259,6 +355,17 @@ def process_inactive_customer(row):
 	email = str(row.get("email") or "").strip().lower()
 	# The address may have unsubscribed since the run queued this job.
 	if not email or email in blocked_addresses([email]):
+		return
+	email_type = setting.get("inactive_email_type")
+	if not email_type:
+		frappe.log_error(
+			"Inactive Customer Followup: no email type",
+			"Choose an email type in Lead Followup Setting. A win-back email is marketing and needs one, "
+			"so it can carry an unsubscribe link and be checked for consent.",
+		)
+		return
+	reason = consent_exclusion(email, email_type)
+	if reason:
 		return
 	try:
 		draft = draft_inactive_email(row, setting)
@@ -272,15 +379,7 @@ def process_inactive_customer(row):
 			if setting.email_account
 			else None
 		)
-		make(
-			recipients=email,
-			subject=draft["subject"],
-			content=draft["body"],
-			doctype="Customer",
-			name=row["customer"],
-			sender=sender,
-			send_email=True,
-		)
+		send_followup(email, row, draft, sender, email_type)
 	except Exception:
 		frappe.log_error(
 			"Inactive Customer Followup failed", f"Customer {row.get('customer')}\n{frappe.get_traceback()}"
