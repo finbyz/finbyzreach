@@ -150,6 +150,7 @@ export type BuilderLoadResponse = {
   mode: string
   schema: BuilderSchema
   modified: string
+  can_write?: boolean
   reference_doctype: string
   preview_document: string
   validate_dynamic_fields?: boolean

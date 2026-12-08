@@ -586,6 +586,8 @@ def load_builder(template_name, template_doctype=None):
 		"schema_status": schema_status,
 		"schema_error": schema_error,
 		"can_save": can_save,
+		# Write permission on this one email. Without it the builder opens read-only.
+		"can_write": bool(doc.has_permission("write")),
 		"schema_version": doc.get("custom_builder_schema_version") or 1,
 		"content_hash": doc.get("custom_builder_content_hash") or "",
 		"preheader": doc.get("custom_preheader_text") or "",

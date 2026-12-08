@@ -5,6 +5,7 @@ import type { RecoveryDraft } from '../components/BuilderDialogs'
 type TemplateState = {
   modified: string
   mode: string
+  canWrite: boolean
   requiresOverwrite: boolean
   saving: boolean
   saveConflict: string
@@ -23,6 +24,7 @@ type TemplateAction =
 const INITIAL_TEMPLATE_STATE: TemplateState = {
   modified: '',
   mode: 'Visual',
+  canWrite: true,
   requiresOverwrite: false,
   saving: false,
   saveConflict: '',

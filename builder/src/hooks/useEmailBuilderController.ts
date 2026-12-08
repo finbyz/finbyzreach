@@ -49,6 +49,7 @@ export function useEmailBuilderController() {
   const {
     modified,
     mode,
+    canWrite,
     requiresOverwrite,
     saving,
     saveConflict,
@@ -143,7 +144,7 @@ export function useEmailBuilderController() {
 
   useEffect(() => () => { mounted.current = false }, [])
 
-  const readOnlyReason = saveConflict ? 'conflict' : mode !== 'Visual' && !visualEditingUnlocked ? 'raw-html' : ''
+  const readOnlyReason = !canWrite ? 'no-write' : saveConflict ? 'conflict' : mode !== 'Visual' && !visualEditingUnlocked ? 'raw-html' : ''
   const isReadOnly = Boolean(readOnlyReason)
 
   const {
@@ -225,6 +226,7 @@ export function useEmailBuilderController() {
     patchTemplateState({
       modified: loaded.modified,
       mode: loaded.mode,
+      canWrite: loaded.can_write !== false,
       requiresOverwrite: Boolean(loaded.requires_overwrite_confirmation),
       saveConflict: '',
       recoveryDraft: browserDraft,
