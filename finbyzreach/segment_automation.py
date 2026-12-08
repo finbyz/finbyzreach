@@ -262,6 +262,13 @@ def pending_batch(limit=DRAIN_BATCH_SIZE):
                           order_by='creation asc, name asc', limit_page_length=limit)
 
 
+def _other_pending_rows(row):
+    """Names of the other pending rows of the same record (M7: one row is queued per save)."""
+    names = frappe.db.get_all('Reach Segment Pending Record', pluck='name', limit_page_length=0,
+        filters={'record_doctype': row.record_doctype, 'record_name': row.record_name, 'name': ['!=', row.name]})
+    return [name for name in names or [] if isinstance(name, str)]
+
+
 def drain_batch():
     """Apply one batch of pending records. Returns how many rows the batch read."""
     rows = pending_batch()
@@ -276,12 +283,18 @@ def drain_batch():
             continue
         identity = (row.record_doctype, row.record_name)
         if identity not in processed:
+            # Rows for this record that other batches would pick up later. They are read in this
+            # transaction's snapshot, so every change they stand for is already visible to the
+            # evaluation below; a save that commits after the snapshot keeps its own row.
+            repeats = _other_pending_rows(row)
             if row.record_doctype == 'Email Subscription Preference':
                 from finbyzreach.subscriber_segments import queue_subscription_records
                 queue_subscription_records(row.record_name)
             else:
                 affected.update(sync_record(row.record_doctype, row.record_name))
             processed.add(identity)
+            for offset in range(0, len(repeats), 500):
+                frappe.db.delete('Reach Segment Pending Record', {'name': ['in', repeats[offset:offset + 500]]})
         frappe.db.delete('Reach Segment Pending Record', {'name':row.name})
     for name in affected:
         segment = frappe.get_doc('Reach Segment', name)

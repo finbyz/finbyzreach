@@ -64,6 +64,35 @@ class PendingRecordCaptureTest(TestCase):
         sync.assert_called_once_with('Contact', 'CONTACT-1')
         self.assertEqual(self.rows(), [])
 
+    def test_drain_removes_repeat_rows_of_a_record_outside_the_batch_but_not_newer_commits(self):
+        for _ in range(3):
+            automation.capture_change(self.doc)
+        first, *repeats = self.rows()
+
+        def get_all(doctype, pluck=None, filters=None, **kwargs):
+            return [row.name for row in self.rows()
+                    if row.name != first.name and row.record_name == filters['record_name']]
+
+        def delete(doctype, filters):
+            names = filters['name'][1] if isinstance(filters['name'], list) else [filters['name']]
+            self.connection.executemany('DELETE FROM pending WHERE name=?', [(name,) for name in names])
+
+        self.db.get_all.side_effect = get_all
+        self.db.delete.side_effect = delete
+
+        def concurrent_save(*args):
+            automation.capture_change(self.doc)  # committed after this batch's snapshot
+            return set()
+
+        with (patch.object(automation, 'pending_batch', return_value=[first]),
+              patch.object(automation, 'sync_record', side_effect=concurrent_save) as sync,
+              patch.object(automation, 'schedule_dependents')):
+            self.assertEqual(automation.drain_batch(), 1)
+        sync.assert_called_once_with('Contact', 'CONTACT-1')
+        remaining = self.rows()
+        self.assertEqual(len(remaining), 1)
+        self.assertNotIn(remaining[0].name, [first.name, *[row.name for row in repeats]])
+
     def test_capture_does_not_hide_database_failures_or_commit_the_parent(self):
         self.db.bulk_insert.side_effect = frappe.QueryDeadlockError('database unavailable')
         with self.assertRaises(frappe.QueryDeadlockError):
