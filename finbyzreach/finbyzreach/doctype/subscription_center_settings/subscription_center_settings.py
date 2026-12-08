@@ -63,6 +63,13 @@ class SubscriptionCenterSettings(Document):
 		if len(languages) != len(set(languages)):
 			frappe.throw(_("Add only one translation per language"))
 		before = self.get_doc_before_save()
+		if before and codes:
+			removed = {row.code for row in before.get("languages") or []} - set(codes)
+			from finbyzreach.email_template_builder.languages import languages_in_use
+
+			in_use = languages_in_use(removed) if removed else set()
+			if in_use:
+				frappe.throw(_("Language {0} is still used by emails or masters. Change those first, then remove it.").format(", ".join(sorted(in_use))))
 		stored = {row.language for row in (before.translations if before else []) or []}
 		# Translations saved before their language was removed are kept; only new ones are checked.
 		if set(languages) - allowed - stored:

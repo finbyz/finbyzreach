@@ -76,7 +76,7 @@ def get_context(context):
 				raise frappe.ValidationError
 			preferred_doc = frappe.get_doc("Contact", recipient.custom_contact)
 		preferred = (preferred_doc.get("custom_preferred_language") or preferred_doc.get("language")
-			or party.get("custom_preferred_language") or party.get("language") or "de").lower()[:2]
+			or party.get("custom_preferred_language") or party.get("language") or "de")
 		language = clean_language(frappe.form_dict.get("lang")) or clean_language(preferred, default_language())
 		campaign = frappe.db.get_value("Campaign", recipient.campaign_name, ["custom_subscription_topic", "custom_content_topic"], as_dict=True)
 		current_topic = (campaign.custom_content_topic or campaign.custom_subscription_topic) if campaign else None

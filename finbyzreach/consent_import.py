@@ -142,8 +142,12 @@ def _language(value, default):
 	text = _text(value).lower()
 	if not text:
 		return default
-	text = LANGUAGE_NAMES.get(text, text[:2] if len(text) <= 5 else text)
-	if text not in languages():
+	text = LANGUAGE_NAMES.get(text, text)
+	codes = languages()
+	if text not in codes and len(text) <= 5 and text[:2] in codes:
+		# "de-CH" or "DE_ch" means German; a configured code such as pt-br is kept as typed.
+		text = text[:2]
+	if text not in codes:
 		raise ValueError(value)
 	return text
 
@@ -410,7 +414,7 @@ def plan(records, *, consent_source, default_topics=(), default_language=None, d
 			try:
 				language = _language(record.get("language"), default_language)
 			except ValueError:
-				add(record, target, "", FAIL, _("Unknown language. Use de, en, fr or it"))
+				add(record, target, "", FAIL, _("Unknown language. Use one of: {0}").format(", ".join(languages())))
 				continue
 			names = _split_topics(record.get("topic")) or default_topics
 			if not names:
@@ -747,6 +751,9 @@ def template():
 		order_by="name asc", limit_page_length=2) or ["Newsletter"]
 	first_topic, second = names[0], names[-1]
 	both = f"{first_topic}, {second}" if second != first_topic else first_topic
+	# Topics (interests) are a second column, like the two lists on the import form.
+	topic = (frappe.get_all("Subscription Topic", filters={"disabled": 0, "category": "Topic"}, pluck="name",
+		order_by="name asc", limit_page_length=1) or [""])[0]
 
 	def first(doctype, filters):
 		names = frappe.get_list(doctype, filters=filters, pluck="name", order_by="creation desc", limit_page_length=1)
@@ -762,13 +769,13 @@ def template():
 		if contacts_with_email else None) or "Muster AG"
 	out = io.StringIO()
 	writer = csv.writer(out)
-	writer.writerow(["Email", "Record type", "Record", "Topic", "Opted in on", "Source", "Language"])
-	writer.writerow(["anna.muster@example.com", "", "", first_topic, "2025-03-14", "Swissbau 2025 sign-up form", "de"])
-	writer.writerow(["luca.rossi@example.com", "", "", both, "02.09.2025", "Website contact form", "it"])
-	writer.writerow(["marie.dupont@example.com", "", "", second, "", "", "fr"])
-	writer.writerow(["", "Lead", lead, first_topic, "2025-06-30", "Signed order form", "en"])
-	writer.writerow(["", "Contact", contact, first_topic, "2025-07-15", "Phone call", "de"])
-	writer.writerow(["", "Customer", customer, second, "2025-08-01", "Customer portal sign-up", "de"])
+	writer.writerow(["Email", "Record type", "Record", "Mailing type", "Topic", "Opted in on", "Source", "Language"])
+	writer.writerow(["anna.muster@example.com", "", "", first_topic, topic, "2025-03-14", "Swissbau 2025 sign-up form", "de"])
+	writer.writerow(["luca.rossi@example.com", "", "", both, "", "02.09.2025", "Website contact form", "it"])
+	writer.writerow(["marie.dupont@example.com", "", "", second, "", "", "", "fr"])
+	writer.writerow(["", "Lead", lead, first_topic, "", "2025-06-30", "Signed order form", "en"])
+	writer.writerow(["", "Contact", contact, first_topic, "", "2025-07-15", "Phone call", "de"])
+	writer.writerow(["", "Customer", customer, second, "", "2025-08-01", "Customer portal sign-up", "de"])
 	return out.getvalue()
 
 

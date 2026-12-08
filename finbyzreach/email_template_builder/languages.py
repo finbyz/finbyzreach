@@ -12,6 +12,20 @@ def email_languages():
 	return languages()
 
 
+EMAIL_DOCTYPES = ("Email Template", "Email Template Master")
+
+
+def languages_in_use(codes=None):
+	"""Languages that saved emails or masters still use (all of them, or only `codes`)."""
+	used = set()
+	for doctype in EMAIL_DOCTYPES:
+		if not frappe.db.has_column(doctype, "custom_language"):
+			continue
+		filters = {"custom_language": ["in", list(codes)]} if codes else {"custom_language": ["is", "set"]}
+		used.update(frappe.get_all(doctype, filters=filters, pluck="custom_language", distinct=True, limit_page_length=0))
+	return used
+
+
 def sync_language_options():
 	"""Offer the configured languages in the Language field of e-mails and master templates.
 
@@ -20,7 +34,8 @@ def sync_language_options():
 	"""
 	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-	options = "\n" + "\n".join(email_languages())
+	# A language that emails still use stays selectable, so they can be opened and saved.
+	options = "\n" + "\n".join(dict.fromkeys([*email_languages(), *sorted(languages_in_use())]))
 	for doctype in ("Email Template", "Email Template Master"):
 		if frappe.db.get_value("Property Setter", {"doc_type": doctype, "field_name": "custom_language", "property": "options"}, "value") == options:
 			continue
@@ -29,7 +44,8 @@ def sync_language_options():
 
 def validate_metadata(doc, method=None):
 	language = doc.get("custom_language")
-	if language and language not in email_languages():
+	# Only a new or changed language is checked: an email in a language that was removed later can still be edited.
+	if language and (doc.is_new() or doc.has_value_changed("custom_language")) and language not in email_languages():
 		frappe.throw(_("Choose a language from the language list"))
 	if doc.get("custom_email_type"):
 		from finbyzreach.consent import email_policy

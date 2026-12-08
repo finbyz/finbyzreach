@@ -1299,7 +1299,9 @@ def _test_email_language(campaign, payload):
 	"""Language of the tested email, so its links open the matching pages."""
 	template = campaign.custom_email_template if campaign else payload.get("email_template")
 	if template and frappe.db.has_column("Email Template", "custom_language"):
-		language = str(frappe.db.get_value("Email Template", template, "custom_language") or "").lower()[:2]
+		from finbyzreach.subscription_preferences import clean_language
+
+		language = clean_language(frappe.db.get_value("Email Template", template, "custom_language"))
 		if language:
 			return language
 	return "de"

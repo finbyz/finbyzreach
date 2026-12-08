@@ -50,7 +50,7 @@ class OptInImporter {
 							<span class="ci-file-name text-muted">${__("No file chosen")}</span>
 							<button type="button" class="btn btn-link btn-xs ci-clear-file hidden" data-clear-file>${__("Remove")}</button>
 						</div>
-						<p class="help-box small text-muted">${__("Columns: <b>Email</b>, <b>Topic</b> (one or more, separated by commas), <b>Opted in on</b> (YYYY-MM-DD or DD.MM.YYYY), <b>Source</b>, <b>Language</b> (de, en, fr, it). Instead of Email you can give <b>Record type</b> (Lead, Contact or Customer) and <b>Record</b> (its ID). Empty cells use the defaults below. CSV (comma or semicolon) or Excel .xlsx, up to 50,000 rows.")}
+						<p class="help-box small text-muted">${__("Columns: <b>Email</b>, <b>Mailing type</b> and <b>Topic</b> (one or more each, separated by commas), <b>Opted in on</b> (YYYY-MM-DD or DD.MM.YYYY), <b>Source</b>, <b>Language</b> (a language code from Subscription Center Settings, for example de, en, fr or it). Instead of Email you can give <b>Record type</b> (Lead, Contact or Customer) and <b>Record</b> (its ID). Empty cells use the defaults below. CSV (comma or semicolon) or Excel .xlsx, up to 50,000 rows.")}
 						<a href="#" data-example>${__("Download example file")}</a></p>
 					</div>
 				</div>
