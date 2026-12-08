@@ -178,6 +178,27 @@ def _save(email, topic, status, source, *, token_hash=None, expires=None, langua
 	return doc
 
 
+def _save_reopen_request(email, topic, source, token, language=None):
+	"""Store a confirmation token on an Unsubscribed row without changing its status.
+
+	The opt-out keeps blocking mail (also for types that deliver while pending) until confirm()
+	succeeds. A new request replaces the previous token.
+	"""
+	name = preference_name(email, topic)
+	doc = frappe.get_doc(PREFERENCE_DOCTYPE, name, for_update=True)
+	if doc.status != "Unsubscribed":
+		return _save(email, topic, "Pending", source, token_hash=hashlib.sha256(token.encode()).hexdigest(),
+			expires=now_datetime() + timedelta(days=2), language=language)
+	doc.requested_on = now_datetime()
+	doc.confirmation_hash = hashlib.sha256(token.encode()).hexdigest()
+	doc.confirmation_expires_on = now_datetime() + timedelta(days=2)
+	doc.consent_source = str(source or "")[:140]
+	if language in languages() and doc.meta.has_field("language"):
+		doc.language = language
+	doc.save(ignore_permissions=True)
+	return doc
+
+
 DOI_COPY = {
 	"de": {"subject": "Bitte bestätigen Sie Ihr Abonnement", "body": "Bitte bestätigen Sie Ihr Abonnement für «{0}».", "button": "Abonnement bestätigen",
 		"ignore": "Wenn Sie sich nicht angemeldet haben, können Sie diese E-Mail ignorieren."},
@@ -245,23 +266,33 @@ def request_subscription(email, topic, source="Preference center", language=None
 		frappe.throw(_("System email types are not subscription preferences"))
 	if is_subscribed(email, topic):
 		return "Subscribed"
-	if not needs_confirmation(option, source, unverified):
+	existing = frappe.db.get_value(
+		PREFERENCE_DOCTYPE, preference_name(email, topic),
+		["status", "requested_on", "confirmation_hash"], as_dict=True,
+	)
+	# Anyone can type any address on a public form, so such a request must never undo an opt-out.
+	# The row stays Unsubscribed until the owner of the mailbox opens the confirmation link.
+	reopen = bool(existing and existing.status == "Unsubscribed" and (unverified or source == "Public registration"))
+	if not reopen and not needs_confirmation(option, source, unverified):
 		_save(email, topic, "Subscribed", source, **consent_metadata)
 		return "Subscribed"
 
-	existing = frappe.db.get_value(PREFERENCE_DOCTYPE, preference_name(email, topic), ["status", "requested_on"], as_dict=True)
-	if not force and existing and existing.status == "Pending" and existing.requested_on and now_datetime() - get_datetime(existing.requested_on) < timedelta(minutes=10):
+	waiting = existing and (existing.status == "Pending" or (reopen and existing.confirmation_hash))
+	if not force and waiting and existing.requested_on and now_datetime() - get_datetime(existing.requested_on) < timedelta(minutes=10):
 		return "Pending"
 	from finbyzreach.consent import suppressed_addresses, policy_ready
 	if suppressed_addresses([email]):
 		frappe.throw(_("A confirmation email cannot be sent to this address"))
 	token = secrets.token_urlsafe(32)
-	doc = _save(
-		email, topic, "Pending", source,
-		token_hash=hashlib.sha256(token.encode()).hexdigest(),
-		expires=now_datetime() + timedelta(days=2),
-		**consent_metadata,
-	)
+	if reopen:
+		doc = _save_reopen_request(email, topic, source, token, **consent_metadata)
+	else:
+		doc = _save(
+			email, topic, "Pending", source,
+			token_hash=hashlib.sha256(token.encode()).hexdigest(),
+			expires=now_datetime() + timedelta(days=2),
+			**consent_metadata,
+		)
 	if subscriber_names:
 		remember_name(doc.name + ":" + hashlib.sha256(token.encode()).hexdigest(), **subscriber_names)
 	url = get_url(f"/confirm_subscription?preference={doc.name}&token={token}&lang={clean_language(language, default_language())}")
@@ -322,7 +353,11 @@ def _request_public_address(email, selected, language, first_name, last_name):
 		confirmation_batch=batch, subscriber_names={"first_name": first_name, "last_name": last_name}) for topic in selected]
 	if batch:
 		_queue_confirmation(email, batch[0][0], "<hr>".join(message for _, message in batch))
-	return "Pending" if "Pending" in results else "Subscribed"
+	# Mailing types always get the same answer, so the form does not reveal who is already subscribed.
+	# Topics are preferences only and subscribe at once.
+	if batch or "Pending" in results or any(_topic(topic, active=False).category != "Topic" for topic in selected):
+		return "Pending"
+	return "Subscribed"
 
 
 def _ensure_public_subscriber_lead(email, name_key=None):
@@ -360,7 +395,7 @@ def confirm(preference, token):
 	if doc.status == "Subscribed" and doc.confirmed_on and token_matches:
 		# Opening the link again (or a second tab) after confirming is not an error.
 		return doc.email
-	if doc.status != "Pending" or not doc.confirmation_hash or not doc.confirmation_expires_on:
+	if doc.status not in ("Pending", "Unsubscribed") or not doc.confirmation_hash or not doc.confirmation_expires_on:
 		frappe.throw(_("This confirmation link is invalid or expired"), frappe.PermissionError)
 	if now_datetime() > get_datetime(doc.confirmation_expires_on) or not token_matches:
 		frappe.throw(_("This confirmation link is invalid or expired"), frappe.PermissionError)

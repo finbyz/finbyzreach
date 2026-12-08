@@ -195,6 +195,59 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		self.assertEqual(save.call_args.args[2], "Subscribed")
 		ensure_lead.assert_not_called()
 
+	def _request(self, existing, source, **kwargs):
+		with (
+			patch.object(preferences, "_topic", return_value=SimpleNamespace(category="Mailing Type", double_opt_in=1, modified=None, description="")),
+			patch.object(preferences, "is_subscribed", return_value=False),
+			patch.object(preferences, "_save", return_value=SimpleNamespace(name="pref-1")) as save,
+			patch.object(preferences, "_save_reopen_request", return_value=SimpleNamespace(name="pref-1")) as reopen,
+			patch.object(preferences, "_queue_confirmation") as queue,
+			patch.object(preferences, "doi_message", return_value=("Subject", "Body")),
+			patch.object(preferences, "now_datetime", return_value=datetime(2026, 12, 8, 12, 0)),
+			patch.object(preferences, "get_url", side_effect=lambda path: "https://example.com" + path),
+			patch.object(preferences.frappe, "db", new=MagicMock(get_value=MagicMock(return_value=existing))),
+			patch("finbyzreach.consent.suppressed_addresses", return_value=[]),
+			patch("finbyzreach.consent.policy_ready", return_value=False),
+		):
+			result = preferences.request_subscription("person@example.com", "News", source, **kwargs)
+		return result, save, reopen, queue
+
+	def test_public_request_never_overwrites_an_unsubscribe(self):
+		existing = SimpleNamespace(status="Unsubscribed", requested_on=None, confirmation_hash=None)
+		for source, extra in (("Public registration", {}), ("Forms Pro", {"unverified": True})):
+			result, save, reopen, queue = self._request(existing, source, **extra)
+			self.assertEqual(result, "Pending")
+			save.assert_not_called()
+			reopen.assert_called_once()
+			queue.assert_called_once()
+
+	def test_signed_preference_center_can_still_resubscribe(self):
+		existing = SimpleNamespace(status="Unsubscribed", requested_on=None, confirmation_hash=None)
+		result, save, reopen, queue = self._request(existing, "Preference center")
+		reopen.assert_not_called()
+		self.assertEqual(save.call_args.args[2], "Pending")
+
+	def test_confirmation_link_reopens_an_unsubscribed_row(self):
+		import hashlib
+		token = "valid-token"
+		now = datetime(2026, 12, 8, 12, 0)
+		doc = SimpleNamespace(
+			status="Unsubscribed", confirmation_hash=hashlib.sha256(token.encode()).hexdigest(),
+			confirmation_expires_on=now + timedelta(days=1), confirmed_on=None,
+			email="person@example.com", subscription_topic="News", consent_source="Forms Pro",
+		)
+		with (
+			patch.object(preferences, "now_datetime", return_value=now),
+			patch.object(preferences, "_save") as save,
+			patch.object(preferences.frappe, "get_doc", return_value=doc),
+			patch.object(preferences.frappe, "db", new=SimpleNamespace(exists=lambda *args: True)),
+		):
+			self.assertEqual(preferences.confirm("preference", token), "person@example.com")
+			save.assert_called_once_with("person@example.com", "News", "Subscribed", "Double opt-in confirmation")
+			doc.confirmation_expires_on = now - timedelta(minutes=1)
+			with self.assertRaises(frappe.PermissionError):
+				preferences.confirm("preference", token)
+
 	def test_confirm_page_does_not_confirm_on_load(self):
 		from pathlib import Path
 		html = (Path(preferences.__file__).parent / "www" / "confirm_subscription.html").read_text()
