@@ -26,7 +26,9 @@
     // Megasol Marketing pages. They belong to a technical module (Finbyzreach, Forms Pro, Workflow
     // Builder), so a link without a sidebar segment, an old bookmark or a button elsewhere in Desk
     // would open them in that module's sidebar and drop the Megasol dock. The Marketing sidebar
-    // lists each page (hidden rows, see megasol_marketing_sidebar.css), so it can show them.
+    // lists each page, so it can show them. The rows must stay in frappe.boot.module_sidebars
+    // (a "hidden" row is dropped there and from entity_module), so they are left out of the drawn
+    // sidebar below instead.
     const MARKETING_SHELL = "Megasol Marketing Sidebar";
     const MARKETING_PAGES = new Set([
         "forms-pro-designer",
@@ -34,6 +36,24 @@
         "email-campaign-studio",
         "email-campaign-report",
     ]);
+
+    // Opt-in tools. Marketing opens them from buttons and pages, not from the menu.
+    const MENU_HIDDEN_LINKS = new Set([
+        "Email Template Master",
+        "forms-pro-designer",
+        "automation-workflow-designer",
+        "email-template-builder",
+        "import-opt-ins",
+        "email-campaign-studio",
+        "email-campaign-report",
+    ]);
+    const createSidebar = sidebar.create_sidebar;
+    sidebar.create_sidebar = function (items) {
+        if (this.current_module === MARKETING_SHELL && Array.isArray(items)) {
+            items = items.filter((item) => !(item?.type === "Link" && MENU_HIDDEN_LINKS.has(item.link_to)));
+        }
+        return createSidebar.call(this, items);
+    };
 
     const shellForRoute = sidebar.shell_for_route;
     sidebar.shell_for_route = function (route) {
