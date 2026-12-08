@@ -59,7 +59,7 @@ def get_context(context):
 	# validate signature
 	params = _verified_params()
 	if params is None:
-		context.error_message = _("This link is invalid or has expired.")
+		context.error_message = _("This link is invalid.")
 		return context
 
 	subject = ""

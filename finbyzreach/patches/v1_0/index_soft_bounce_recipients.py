@@ -1,4 +1,12 @@
-"""Backfill recent exact mailbox matches before evaluating the bounce threshold."""
+"""Backfill recent exact mailbox matches before evaluating the bounce threshold.
+
+Side effect: after filling Email Soft Bounce Recipient from the last 90 days of Communications, the
+patch runs capture_delivery_failure on every soft-bounced one. An address that already reached the
+soft-bounce limit gets a new Email Delivery Suppression row, so it stops receiving mail. This is
+intended (the limit is a rule, the old data was only never counted), but it can add suppressions on
+the first migrate after deploy. Cost: one pass over the soft-bounced Communications of the window,
+read in pages of 500 by name.
+"""
 import frappe
 from frappe.utils import add_days, now_datetime
 

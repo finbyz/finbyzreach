@@ -114,6 +114,6 @@ class ViewEmailPageTest(TestCase):
 		import os
 
 		path = os.path.join(os.path.dirname(view_email.__file__), "view_email.html")
-		html = frappe.render_template(open(path).read(), {"error_message": "This link is invalid or has expired.", "_": frappe._})
-		self.assertIn("This link is invalid or has expired.", html)
+		html = frappe.render_template(open(path).read(), {"error_message": "This link is invalid.", "_": frappe._})
+		self.assertIn("This link is invalid.", html)
 		self.assertNotIn("navbar", html)
