@@ -34,6 +34,39 @@ class TestMailgunSignature(TestCase):
 		self.assertTrue(mailgun.signature_valid(KEY, sign(timestamp=int(time.time()) - 6 * 3600), 1440))
 
 
+class TestMailgunReplay(TestCase):
+	def test_duplicate_signature_does_not_run_delivery_or_count_again(self):
+		stored = set()
+		payload = {"signature": sign(), "event-data": {"event": "delivered"}}
+		settings = MagicMock(signature_max_age_minutes=480)
+		settings.get_password.return_value = KEY
+
+		def receipt(**data):
+			def insert():
+				if data["name"] in stored:
+					raise frappe.DuplicateEntryError
+				stored.add(data["name"])
+			return MagicMock(db_insert=insert)
+
+		with (
+			patch.object(frappe.local, "request", MagicMock(**{"get_json.return_value": payload}), create=True),
+			patch.object(mailgun, "enabled", return_value=True),
+			patch.object(frappe, "get_cached_doc", return_value=settings),
+			patch.object(frappe, "get_doc", side_effect=receipt),
+			patch.object(frappe, "set_user"),
+			patch.object(mailgun, "apply_event", return_value="Delivered") as apply_event,
+			patch.object(mailgun, "_note_event") as note_event,
+			patch.object(frappe.db, "commit") as commit,
+			patch.object(frappe.db, "rollback") as rollback,
+		):
+			self.assertEqual(mailgun.webhook(), {"result": "Delivered"})
+			self.assertEqual(mailgun.webhook(), {"result": "already recorded"})
+		apply_event.assert_called_once_with(payload["event-data"])
+		note_event.assert_called_once_with("delivered")
+		commit.assert_called_once()
+		rollback.assert_called_once_with(save_point="mailgun_event_receipt")
+
+
 class TestMailgunOutcome(TestCase):
 	def test_events_map_to_statuses(self):
 		self.assertEqual(mailgun.outcome({"event": "delivered"}), ("delivered", None))

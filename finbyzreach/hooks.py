@@ -271,6 +271,7 @@ scheduler_events = {
         "finbyzreach.segment_automation.refresh_time_segments",
         "finbyzreach.segment_history.sample_all",
         "finbyzreach.subscription_preferences.expire_pending_confirmations",
+        "finbyzreach.mailgun.expire_event_receipts",
     ],
     # "hourly": [
     # 	"finbyzreach.tasks.hourly"

@@ -1,0 +1,19 @@
+{
+ "doctype": "DocType",
+ "name": "Mailgun Event Receipt",
+ "module": "Finbyzreach",
+ "engine": "InnoDB",
+ "field_order": [
+  "expires_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "expires_on",
+   "fieldtype": "Datetime",
+   "label": "Expires On",
+   "reqd": 1,
+   "search_index": 1
+  }
+ ],
+ "permissions": []
+}

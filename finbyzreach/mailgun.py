@@ -15,6 +15,7 @@ from frappe import _
 from frappe.utils import add_to_date, cint, now_datetime
 
 SETTINGS = "Mailgun Settings"
+EVENT_RECEIPT = "Mailgun Event Receipt"
 # A stronger outcome is never replaced by a weaker one (a late soft bounce after a hard bounce).
 RANK = {"Soft-Bounced": 1, "Bounced": 2, "Marked As Spam": 3}
 
@@ -41,7 +42,7 @@ def signature_valid(signing_key, signature, max_age_minutes):
 	"""Mailgun signs timestamp + token with the account's webhook signing key (HMAC SHA256, hex)."""
 	signature = signature if isinstance(signature, dict) else {}
 	timestamp, token, digest = (str(signature.get(key) or "") for key in ("timestamp", "token", "signature"))
-	if not (signing_key and timestamp and token and digest):
+	if not (signing_key and timestamp and token and digest and digest.isascii()):
 		return False
 	expected = hmac.new(signing_key.encode(), (timestamp + token).encode(), hashlib.sha256).hexdigest()
 	if not hmac.compare_digest(expected, digest):
@@ -200,20 +201,43 @@ def _note_event(event_name):
 	frappe.db.value_cache.pop(SETTINGS, None)
 
 
+def _record_signature(signature, max_age_minutes):
+	"""Claim the signed request in the same transaction as its delivery updates."""
+	name = hashlib.sha256(str(signature["signature"]).encode()).hexdigest()
+	expires_on = now_datetime() + timedelta(minutes=max(cint(max_age_minutes), 60) + 5)
+	savepoint = "mailgun_event_receipt"
+	frappe.db.savepoint(savepoint)
+	try:
+		frappe.get_doc(doctype=EVENT_RECEIPT, name=name, expires_on=expires_on).db_insert()
+	except frappe.DuplicateEntryError:
+		frappe.db.rollback(save_point=savepoint)
+		return False
+	return True
+
+
+def expire_event_receipts():
+	frappe.db.delete(EVENT_RECEIPT, {"expires_on": ["<", now_datetime()]})
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def webhook():
 	"""Address that Mailgun calls for each event. Only a correctly signed event is accepted."""
 	if not enabled():
 		frappe.throw(_("Mailgun events are not switched on."), frappe.PermissionError)
 	payload = frappe.request.get_json(silent=True) or {}
+	if not isinstance(payload, dict):
+		frappe.throw(_("Invalid signature"), frappe.AuthenticationError)
 	settings = frappe.get_cached_doc(SETTINGS)
 	key = settings.get_password("webhook_signing_key", raise_exception=False)
-	if not signature_valid(key, payload.get("signature"), settings.signature_max_age_minutes):
+	signature = payload.get("signature")
+	if not signature_valid(key, signature, settings.signature_max_age_minutes):
 		frappe.throw(_("Invalid signature"), frappe.AuthenticationError)
 	event_data = payload.get("event-data") or {}
 	if not isinstance(event_data, dict):
 		return {"result": "ignored"}
 	frappe.set_user("Administrator")
+	if not _record_signature(signature, settings.signature_max_age_minutes):
+		return {"result": "already recorded"}
 	result = apply_event(event_data)
 	_note_event(str(event_data.get("event") or ""))
 	frappe.db.commit()
