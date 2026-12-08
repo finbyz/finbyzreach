@@ -1,5 +1,6 @@
 frappe.ui.form.on("Subscription Topic", {
     refresh(frm) {
+        if (!frm.has_perm("write")) return;
         frm.add_custom_button(__("Add Translation"), () => {
             const existing = new Set((frm.doc.translations || []).map(row => row.language));
             const available = ["de", "en", "fr", "it"].filter(language => !existing.has(language));

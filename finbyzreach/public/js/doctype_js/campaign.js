@@ -27,12 +27,16 @@ frappe.ui.form.on("Campaign", {
 		}, __("Email Broadcast"));
 
 		const status = frm.doc.custom_broadcast_status || "Draft";
+		// The server checks Write and Email on this Campaign for the delivery actions below.
+		const can_manage = frm.has_perm("write") && frm.has_perm("email");
 		frm.set_intro(__("Email broadcast status: {0}", [status]), broadcast_indicator(status));
 
 		if (status === "Draft") {
 			frm.add_custom_button(__("Preview Audience"), () => preview_audience(frm), __("Email Broadcast"));
 		}
-		frm.add_custom_button(__("Send Test"), () => show_test_dialog(frm), __("Email Broadcast"));
+		if (frm.has_perm("email")) {
+			frm.add_custom_button(__("Send Test"), () => show_test_dialog(frm), __("Email Broadcast"));
+		}
 		// ERPNext's core View Leads action uses Lead UTM fields. Broadcast audiences are
 		// frozen in Email Campaign recipient rows, so replace that action after all
 		// refresh handlers have finished adding their buttons.
@@ -47,14 +51,14 @@ frappe.ui.form.on("Campaign", {
 			}
 		}, 0);
 
-		if (status === "Draft") {
+		if (status === "Draft" && can_manage) {
 			frm.add_custom_button(
 				__("Review & Schedule"),
 				() => open_email_campaign_studio(frm),
 				__("Email Broadcast")
 			);
 		}
-		if (status === "Failed" && Number(frm.doc.custom_failed_count || 0) > 0) {
+		if (can_manage && status === "Failed" && Number(frm.doc.custom_failed_count || 0) > 0) {
 			frm.add_custom_button(
 				__("Retry Failed Recipients"),
 				() => confirm_campaign_action(
@@ -66,28 +70,28 @@ frappe.ui.form.on("Campaign", {
 				__("Email Broadcast")
 			);
 		}
-		if (["Scheduled", "Sending"].includes(status)) {
+		if (can_manage && ["Scheduled", "Sending"].includes(status)) {
 			frm.add_custom_button(
 				__("Pause"),
 				() => confirm_campaign_action(frm, "pause_campaign", __("Pause future batches? Emails already queued may still be delivered.")),
 				__("Email Broadcast")
 			);
 		}
-		if (status === "Paused") {
+		if (can_manage && status === "Paused") {
 			frm.add_custom_button(
 				__("Resume"),
 				() => confirm_campaign_action(frm, "resume_campaign", __("Resume all remaining planned recipients from the next valid sending slot?")),
 				__("Email Broadcast")
 			);
 		}
-		if (["Scheduled", "Sending", "Paused"].includes(status)) {
+		if (can_manage && ["Scheduled", "Sending", "Paused"].includes(status)) {
 			frm.add_custom_button(
 				__("Cancel"),
 				() => confirm_campaign_action(frm, "cancel_campaign", __("Cancel every recipient that has not yet been queued? This preserves delivery history and cannot be undone.")),
 				__("Email Broadcast")
 			);
 		}
-		if (!["Draft", "Preparing Audience"].includes(status)) {
+		if (frm.has_perm("write") && !["Draft", "Preparing Audience"].includes(status)) {
 			frm.add_custom_button(
 				__("Refresh Metrics"),
 				() => campaign_action(frm, "refresh_campaign_metrics_api"),

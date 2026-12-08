@@ -19,11 +19,17 @@ frappe.ui.form.on("Outbound Email", {
 		);
 
 		if (held.length) {
+			// The server allows System Manager with Write on this record (approve_emails).
+			const can_approve = frappe.user.has_role("System Manager") && frm.has_perm("write");
 			frm.dashboard.set_headline_alert(
-				__("{0} email(s) waiting for approval. Nothing is sent until you approve.", [held.length]),
+				can_approve
+					? __("{0} email(s) waiting for approval. Nothing is sent until you approve.", [held.length])
+					: __("{0} email(s) waiting for approval. Nothing is sent until a System Manager approves them.", [held.length]),
 				"orange"
 			);
+		}
 
+		if (held.length && frappe.user.has_role("System Manager") && frm.has_perm("write")) {
 			frm.add_custom_button(__("Approve & Send"), () => {
 				frappe.confirm(
 					__("Approve {0} email(s)? The first will be sent shortly; later steps wait for their branch condition.", [held.length]),

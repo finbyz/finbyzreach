@@ -3,6 +3,8 @@ frappe.ui.form.on("Lead", {
         if (frm.fields_dict.custom_subscriptions) frm.set_df_property("custom_subscriptions", "hidden", 1);
         if (frm.fields_dict.custom_unsubscribe_topics) frm.set_df_property("custom_unsubscribe_topics", "hidden", 1);
         window.finbyzreachPreferences?.render(frm);
+        // The research is saved into the Lead, so it needs Write on this Lead.
+        if (!frm.has_perm("write")) return;
         frm.add_custom_button("Research", function () {
             frappe.call({
                 method: "finbyzreach.api.lead.research_lead",

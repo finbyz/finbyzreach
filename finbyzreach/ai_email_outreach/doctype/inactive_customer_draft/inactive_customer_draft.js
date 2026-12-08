@@ -2,6 +2,15 @@ frappe.ui.form.on("Inactive Customer Draft", {
 	refresh(frm) {
 		if (frm.is_new() || !["Awaiting Approval", "Failed"].includes(frm.doc.status)) return;
 
+		// The server allows these roles with Write on this draft (_check_reviewer).
+		if (!(frappe.user.has_role(["System Manager", "Sales Manager"]) && frm.has_perm("write"))) {
+			frm.dashboard.set_headline_alert(
+				__("Nothing is sent until it is approved. Only a Sales Manager or System Manager can approve or reject this email."),
+				"orange"
+			);
+			return;
+		}
+
 		frm.dashboard.set_headline_alert(
 			__("Nothing is sent until you approve. You can edit the subject and body first."),
 			"orange"

@@ -10,13 +10,20 @@ frappe.ui.form.on("Email Template", {
 			});
 		}
 		frm.set_df_property("response_html", "read_only", visual ? 1 : 0);
-		if (!frm.is_new() && can_design) {
+		// The builder saves into this email, so it needs the designer role and Write on this email.
+		const can_edit_design = can_design && frm.has_perm("write");
+		if (!frm.is_new() && can_edit_design) {
 			frm.add_custom_button(__(visual ? "Open Visual Builder" : "Start Visual Builder"), () => {
 				frappe.email_template_library.open_builder(frm.doc.name);
 			}, __("Builder"));
+		}
+		// A master is a new record, so it needs Create on Email Template Master.
+		if (!frm.is_new() && can_design && frappe.model.can_create("Email Template Master")) {
 			frm.add_custom_button(__("Create Master from Email"), () => {
 				frappe.email_template_library.create_master_from_email(frm.doc.name);
 			}, __("Builder"));
+		}
+		if (!frm.is_new() && can_edit_design) {
 			if (visual) {
 				frm.add_custom_button(__("Switch to Raw HTML"), () => {
 					frappe.confirm(__("Raw HTML mode unlocks the generated HTML for manual editing. The visual schema is retained for later use."), async () => {

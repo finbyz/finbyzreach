@@ -4,7 +4,8 @@ frappe.ui.form.on("Email Subscription Preference", {
 		if (frm.doc.status === "Expired") {
 			frm.dashboard.set_headline(__("The confirmation link expired on {0}. This address is not subscribed.", [frappe.datetime.str_to_user(frm.doc.confirmation_expires_on) || "?"]), "orange");
 		}
-		if (!frappe.user.has_role(["Marketing Manager", "System Manager"])) return;
+		// The server needs the role and Write on this record.
+		if (!frappe.user.has_role(["Marketing Manager", "System Manager"]) || !frm.has_perm("write")) return;
 		frm.add_custom_button(__("Resend confirmation"), () => {
 			frappe.call({method: "finbyzreach.subscription_preferences.language_choices", type: "GET"}).then(({message}) => {
 				const options = (message || []).map(([value, label]) => ({value, label}));
