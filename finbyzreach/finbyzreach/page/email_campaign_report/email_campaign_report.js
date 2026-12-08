@@ -596,11 +596,24 @@ class EmailCampaignReport {
 		}
 	}
 
-	async loadWorkflowUsage() {
+	async loadWorkflowUsage(attempt = 0, request = Symbol()) {
 		// EM-27: e-mails sent by workflows are counted here, apart from the campaigns above.
 		this.$workflowUsage = this.page.main.find(".ecr-workflow-usage");
+		if (!attempt) {
+			this.workflowUsageRequest = request;
+		}
 		try {
 			const {message: data} = await frappe.call({method: "finbyzreach.workflow_email_stats.workflow_email_usage", type: "GET", args: {days: this.days || 30}});
+			if (this.workflowUsageRequest !== request) return;
+			if (data.preparing) {
+				this.$workflowUsage.prop("hidden", false).text(__("Preparing workflow email statistics. Refresh the report to check again."));
+				if (attempt < 15) {
+					setTimeout(() => {
+						if (this.workflowUsageRequest === request) this.loadWorkflowUsage(attempt + 1, request);
+					}, 3000);
+				}
+				return;
+			}
 			const rows = data.rows || [];
 			const body = rows.map(r => `<tr><td>${this.esc(r.workflow_title)}</td><td>${this.esc(r.email_template || "—")}</td><td>${this.number(r.sent)}</td><td>${this.number(r.opened)}</td><td>${this.number(r.clicked)}</td><td>${this.number(r.bounced)}</td><td>${this.number(r.unsubscribed)}</td></tr>`).join("");
 			const totals = data.totals || {};
@@ -609,7 +622,7 @@ class EmailCampaignReport {
 				<tbody>${body || `<tr><td colspan="7" class="ecr-empty">${this.esc(__("No workflow e-mails were sent in this period."))}</td></tr>`}</tbody>
 				${rows.length ? `<tfoot><tr><th colspan="2">${this.esc(__("Total"))}</th><th>${this.number(totals.sent)}</th><th>${this.number(totals.opened)}</th><th>${this.number(totals.clicked)}</th><th>${this.number(totals.bounced)}</th><th>${this.number(totals.unsubscribed)}</th></tr></tfoot>` : ""}</table></div>`);
 		} catch (error) {
-			this.$workflowUsage.empty().prop("hidden", true);
+			if (this.workflowUsageRequest === request) this.$workflowUsage.empty().prop("hidden", true);
 		}
 	}
 	number(value) { return new Intl.NumberFormat().format(Number(value || 0)); }

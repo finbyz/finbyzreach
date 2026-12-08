@@ -80,6 +80,7 @@ def sync_record(doctype, name):
 
 
 def capture_change(doc, method=None, enqueue=True):
+    from hashlib import sha256
     from finbyzreach.segment_service import AUDIENCE_TYPES
     if doc.doctype not in (*AUDIENCE_TYPES, 'Email Subscription Preference') or not frappe.db.table_exists('Reach Segment Pending Record'):
         return
@@ -87,17 +88,25 @@ def capture_change(doc, method=None, enqueue=True):
         return
     from uuid import uuid4
     from frappe.utils import now_datetime
-    # Each committed change owns its row. A deterministic identity key races
-    # with a drain deleting that key, and can abort the caller with MariaDB 1020.
-    # Append in the caller's transaction, so rollback also removes the change.
-    key = uuid4().hex
+    # Each transaction owns its row for this record. Independent saves cannot
+    # race with the drain deleting their key. Repeating the insert also works
+    # after a savepoint rollback, since the database decides whether it exists.
+    if _reset_capture_transaction not in frappe.db.before_commit._functions:
+        frappe.db._reach_segment_capture_transaction = uuid4().hex
+        frappe.db.before_commit.add(_reset_capture_transaction)
+    transaction = frappe.db._reach_segment_capture_transaction
+    key = sha256(f'{transaction}\0{doc.doctype}\0{doc.name}'.encode()).hexdigest()
     now = now_datetime()
     user = frappe.session.user
     frappe.db.bulk_insert('Reach Segment Pending Record',
         ['name','creation','modified','owner','modified_by','record_doctype','record_name'],
-        [(key,now,now,user,user,doc.doctype,doc.name)])
+        [(key,now,now,user,user,doc.doctype,doc.name)], ignore_duplicates=True)
     if enqueue:
         enqueue_changes()
+
+
+def _reset_capture_transaction():
+    frappe.db._reach_segment_capture_transaction = None
 
 
 def capture_customer_change(doc, method=None):
@@ -264,7 +273,7 @@ def pending_batch(limit=DRAIN_BATCH_SIZE):
 
 def _other_pending_rows(row):
     """Names of the other pending rows of the same record (M7: one row is queued per save)."""
-    names = frappe.db.get_all('Reach Segment Pending Record', pluck='name', limit_page_length=0,
+    names = frappe.db.get_all('Reach Segment Pending Record', pluck='name', limit_page_length=500,
         filters={'record_doctype': row.record_doctype, 'record_name': row.record_name, 'name': ['!=', row.name]})
     return [name for name in names or [] if isinstance(name, str)]
 

@@ -30,12 +30,28 @@ PURGE_BATCH = 5000
 PURGE_INLINE_LIMIT = 20000
 
 
-def purge_segment_rows(segment_name, commit=False):
+def needs_background_purge(segment_name):
+    # Check each table with a capped read so history-heavy segments also go to the worker.
+    remaining = PURGE_INLINE_LIMIT
+    for doctype in PURGE_DOCTYPES:
+        remaining -= len(frappe.get_all(doctype, filters={'segment': segment_name}, pluck='name',
+                                        limit_page_length=remaining + 1))
+        if remaining < 0:
+            return True
+    return False
+
+
+def purge_segment_rows(segment_name, commit=False, created_before=None):
     """Delete the rows that belong to a segment in batches, so no statement locks the whole set."""
+    where = "`segment` = %s"
+    values = (segment_name,)
+    if created_before is not None:
+        where += " AND `creation` <= %s"
+        values += (created_before,)
     for doctype in PURGE_DOCTYPES:
         while True:
-            frappe.db.sql(f'DELETE FROM `tab{doctype}` WHERE `segment` = %s LIMIT {PURGE_BATCH}', segment_name)
-            if not frappe.db.sql(f'SELECT 1 FROM `tab{doctype}` WHERE `segment` = %s LIMIT 1', segment_name):
+            frappe.db.sql(f'DELETE FROM `tab{doctype}` WHERE {where} LIMIT {PURGE_BATCH}', values)
+            if not frappe.db.sql(f'SELECT 1 FROM `tab{doctype}` WHERE {where} LIMIT 1', values):
                 break
             if commit:
                 frappe.db.commit()
@@ -43,9 +59,11 @@ def purge_segment_rows(segment_name, commit=False):
         frappe.db.commit()
 
 
-def purge_large_segment(segment_name):
+def purge_large_segment(segment_name, created_before=None):
     """Background job for a segment too big to clear inside the delete request."""
-    purge_segment_rows(segment_name, commit=True)
+    if created_before is None and frappe.db.exists("Reach Segment", segment_name):
+        return
+    purge_segment_rows(segment_name, commit=True, created_before=created_before)
 
 
 TRUSTED_FLAG = 'reach_segment_trusted_render'

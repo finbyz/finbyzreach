@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 from finbyzreach import segment_automation as automation
+from frappe.utils import CallbackManager
 
 
 class PendingRecordCaptureTest(TestCase):
@@ -14,8 +15,9 @@ class PendingRecordCaptureTest(TestCase):
         self.addCleanup(self.connection.close)
         self.connection.execute('CREATE TABLE pending (name TEXT PRIMARY KEY, creation TEXT, modified TEXT, owner TEXT, modified_by TEXT, record_doctype TEXT, record_name TEXT)')
         self.db = MagicMock()
-        self.db.bulk_insert.side_effect = lambda doctype, fields, rows: self.connection.executemany(
-            'INSERT INTO pending VALUES (?,?,?,?,?,?,?)', rows)
+        self.db.before_commit = CallbackManager()
+        self.db.bulk_insert.side_effect = lambda doctype, fields, rows, **kwargs: self.connection.executemany(
+            'INSERT OR IGNORE INTO pending VALUES (?,?,?,?,?,?,?)', rows)
         self.db.get_value.side_effect = lambda doctype, name, *a, **k: name
         self.db.delete.side_effect = lambda doctype, filters: self.connection.execute(
             'DELETE FROM pending WHERE name=?', (filters['name'],))
@@ -31,20 +33,27 @@ class PendingRecordCaptureTest(TestCase):
         return [frappe._dict(name=r[0], record_doctype=r[1], record_name=r[2]) for r in
                 self.connection.execute('SELECT name,record_doctype,record_name FROM pending')]
 
-    def test_same_identity_appends_independent_rows_in_parent_transaction(self):
+    def test_repeated_saves_share_one_pending_row_in_the_parent_transaction(self):
         automation.capture_change(self.doc)
         automation.capture_change(self.doc)
         rows = self.rows()
-        self.assertEqual(len(rows), 2)
-        self.assertNotEqual(rows[0].name, rows[1].name)
+        self.assertEqual(len(rows), 1)
         self.db.commit.assert_not_called()
         self.db.rollback.assert_not_called()
         self.connection.rollback()
         self.assertEqual(self.rows(), [])
 
+    def test_savepoint_rollback_does_not_drop_a_later_capture(self):
+        self.connection.execute('SAVEPOINT contact_save')
+        automation.capture_change(self.doc)
+        self.connection.execute('ROLLBACK TO contact_save')
+        automation.capture_change(self.doc)
+        self.assertEqual(len(self.rows()), 1)
+
     def test_capture_during_drain_is_not_deleted_with_the_old_change(self):
         automation.capture_change(self.doc)
         batch = self.rows()
+        self.db.before_commit.run()
         with (patch.object(automation, 'pending_batch', return_value=batch),
               patch.object(automation, 'sync_record', side_effect=lambda *a: automation.capture_change(self.doc) or set()),
               patch.object(automation, 'schedule_dependents')):
@@ -56,6 +65,7 @@ class PendingRecordCaptureTest(TestCase):
 
     def test_drain_coalesces_same_identity_but_consumes_every_captured_row(self):
         automation.capture_change(self.doc)
+        self.db.before_commit.run()
         automation.capture_change(self.doc)
         with (patch.object(automation, 'pending_batch', return_value=self.rows()),
               patch.object(automation, 'sync_record', return_value=set()) as sync,
@@ -67,6 +77,7 @@ class PendingRecordCaptureTest(TestCase):
     def test_drain_removes_repeat_rows_of_a_record_outside_the_batch_but_not_newer_commits(self):
         for _ in range(3):
             automation.capture_change(self.doc)
+            self.db.before_commit.run()
         first, *repeats = self.rows()
 
         def get_all(doctype, pluck=None, filters=None, **kwargs):

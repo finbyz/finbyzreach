@@ -84,20 +84,21 @@ def email_sendings(template_names):
 	result = {name: None for name in names}
 	if not names or not frappe.has_permission("Campaign", "read"):
 		return result
-	rows = frappe.get_list(
-		"Campaign",
-		filters={"custom_email_template": ["in", names]},
-		fields=["name", "campaign_name", "custom_email_template", "custom_broadcast_status", "custom_queued", "custom_start_on"],
-		order_by="modified desc, name desc",
-		limit_page_length=0,
-	)
 	can_duplicate = can_duplicate_campaign()
-	for row in rows:
-		if result.get(row.custom_email_template):
+	for name in names:
+		rows = frappe.get_list(
+			"Campaign",
+			filters={"custom_email_template": name},
+			fields=["name", "campaign_name", "custom_broadcast_status", "custom_queued", "custom_start_on"],
+			order_by="modified desc, name desc",
+			limit_page_length=1,
+		)
+		if not rows:
 			continue
+		row = rows[0]
 		status = "Queued for scheduling" if row.custom_queued else row.custom_broadcast_status or "Draft"
 		can_manage = frappe.has_permission("Campaign", "write", doc=row.name) and frappe.has_permission("Campaign", "email", doc=row.name)
-		result[row.custom_email_template] = {
+		result[name] = {
 			"campaign": row.name,
 			"title": row.campaign_name or row.name,
 			"status": status,

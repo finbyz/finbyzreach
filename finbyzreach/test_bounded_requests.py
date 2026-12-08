@@ -4,11 +4,51 @@ from unittest.mock import patch
 
 import frappe
 
-from finbyzreach import segment_service
+from finbyzreach import marketing_actions, segment_service, workflow_email_stats
 from finbyzreach.email_template_builder import languages
 
 
 class TestBoundedRequests(TestCase):
+	def test_email_sendings_fetches_one_readable_campaign_per_template(self):
+		campaign = frappe._dict(name="CAMP", campaign_name="Newsletter", custom_broadcast_status="Draft")
+		with (
+			patch.object(frappe, "has_permission", return_value=True),
+			patch.object(frappe, "get_list", side_effect=[["Email A", "Email B"], [campaign], []]) as get_list,
+		):
+			result = marketing_actions.email_sendings(["Email A", "Email B"])
+		self.assertEqual(result["Email A"]["campaign"], "CAMP")
+		self.assertIsNone(result["Email B"])
+		self.assertEqual(
+			[(call.kwargs["filters"]["custom_email_template"], call.kwargs["limit_page_length"])
+				for call in get_list.call_args_list[1:]],
+			[("Email A", 1), ("Email B", 1)],
+		)
+
+	def test_segment_with_small_membership_and_large_history_uses_background_purge(self):
+		def get_all(doctype, **kwargs):
+			if doctype == "Reach Segment Membership Event":
+				return ["history"] * kwargs["limit_page_length"]
+			return []
+
+		with patch.object(frappe, "get_all", side_effect=get_all):
+			self.assertTrue(segment_service.needs_background_purge("SEG"))
+
+	def test_workflow_report_queues_only_when_missing_and_serves_cached_result(self):
+		cached = {"rows": [{"workflow": "Welcome"}], "totals": {"sent": 1}, "days": 30}
+		with (
+			patch.object(frappe, "has_permission") as permission,
+			patch.object(frappe.db, "table_exists", return_value=True),
+			patch.object(frappe.cache, "get_value", side_effect=[None, cached]),
+			patch.object(frappe, "enqueue") as enqueue,
+			patch.object(workflow_email_stats, "_sent_workflow_rows") as scan,
+		):
+			self.assertTrue(workflow_email_stats.workflow_email_usage(30)["preparing"])
+			self.assertEqual(workflow_email_stats.workflow_email_usage(30), cached)
+		permission.assert_called_with("Email Template", "read", throw=True)
+		enqueue.assert_called_once()
+		self.assertTrue(enqueue.call_args.kwargs["deduplicate"])
+		scan.assert_not_called()
+
 	def test_purge_segment_rows_deletes_in_batches_until_empty(self):
 		remaining = {"Reach Segment Member": 3}
 		calls = []

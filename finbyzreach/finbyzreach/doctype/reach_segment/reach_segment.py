@@ -19,18 +19,19 @@ class ReachSegment(Document):
             schedule_reconciliation(self.name)
 
     def on_trash(self):
-        from finbyzreach.segment_service import assert_unused, MEMBER
+        from finbyzreach.segment_service import assert_unused, needs_background_purge, purge_segment_rows
         assert_unused(self, blocking=True)
         from finbyzreach.segment_automation import segment_references
         dependent = [row.name for row in frappe.get_all('Reach Segment',fields=['name','exclude_segments_json','filter_expression_json'])
                      if row.name != self.name and self.name in segment_references(row)]
         if dependent:
             frappe.throw(frappe._('Segment is referenced by: {0}').format(', '.join(dependent)))
-        from finbyzreach.segment_service import PURGE_INLINE_LIMIT, purge_segment_rows
-        if frappe.db.count(MEMBER, {'segment': self.name}) > PURGE_INLINE_LIMIT:
+        if needs_background_purge(self.name):
             # A big segment is cleared in the background, so the delete request does not time out
             # or hold row locks for minutes. Nothing reads these rows once the segment is gone.
+            from frappe.utils import now_datetime
+
             frappe.enqueue('finbyzreach.segment_service.purge_large_segment', segment_name=self.name,
-                queue='long', enqueue_after_commit=True)
+                created_before=now_datetime(), queue='long', enqueue_after_commit=True)
         else:
             purge_segment_rows(self.name)

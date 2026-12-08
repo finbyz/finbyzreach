@@ -166,26 +166,37 @@ def decide(campaign_name):
 			return {"deferred": waiting}
 	stats = results(campaign_name)
 	winner = choose_winner(stats, campaign.custom_ab_metric)
-	rest = frappe.get_all(
-		"Email Campaign",
-		filters={"campaign_name": campaign_name, "custom_ab_phase": "Rest", "custom_delivery_status": "Planned"},
-		fields=["name"],
-		order_by="name asc",
-		limit_page_length=0,
-	)
-	if rest:
-		batches = mail.calculate_delivery_batches(campaign, len(rest), start_local=now_datetime())
-		mail._reschedule_recipient_batches(rest, batches)
-		# A rest group can hold 100k rows: update it in chunks, not with one huge IN list.
-		for start in range(0, len(rest), 1000):
-			frappe.db.set_value(
-				"Email Campaign",
-				{"name": ["in", [row.name for row in rest[start : start + 1000]]]},
-				"custom_ab_variant", winner, update_modified=False,
-			)
+	filters = {"campaign_name": campaign_name, "custom_ab_phase": "Rest", "custom_delivery_status": "Planned"}
+	rest_count = frappe.db.count("Email Campaign", filters)
+	released = 0
+	if rest_count:
+		batches = mail.calculate_delivery_batches(campaign, rest_count, start_local=now_datetime())
+		released = _release_rest(filters, batches, winner)
 		frappe.db.set_value("Campaign", campaign_name, "custom_last_scheduled_at", batches[-1].scheduled_at, update_modified=False)
 	frappe.db.set_value("Campaign", campaign_name, {"custom_ab_status": "Decided", "custom_ab_winner": winner}, update_modified=False)
-	return {"winner": winner, "stats": stats, "released": len(rest)}
+	return {"winner": winner, "stats": stats, "released": released}
+
+
+def _release_rest(filters, batches, winner):
+	cursor = None
+	released = 0
+	for batch in batches:
+		for offset in range(0, batch.size, 1000):
+			page = {**filters, "name": [">", cursor]} if cursor else filters
+			names = frappe.get_all(
+				"Email Campaign", filters=page, pluck="name", order_by="name asc",
+				limit_page_length=min(1000, batch.size - offset),
+			)
+			if not names:
+				return released
+			frappe.db.set_value(
+				"Email Campaign", {"name": ["in", names]},
+				{"custom_ab_variant": winner, "custom_scheduled_at": batch.scheduled_at,
+					"custom_batch_number": batch.number}, update_modified=False,
+			)
+			cursor = names[-1]
+			released += len(names)
+	return released
 
 
 def _backoff_minutes(failures):

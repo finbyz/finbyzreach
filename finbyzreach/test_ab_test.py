@@ -81,27 +81,43 @@ class AbDecisionTest(TestCase):
 		batches = [frappe._dict(scheduled_at=datetime(2026, 11, 20, 9), size=rest, number=1)]
 		with patch.object(frappe, "get_doc", return_value=campaign), \
 				patch.object(ab_test, "results", return_value=winner_stats or stats(10, 2, 10, 6)), \
-				patch.object(frappe, "get_all", return_value=[frappe._dict(name=f"R{i}") for i in range(rest)]), \
+				patch.object(frappe.db, "count", side_effect=[0, rest]), \
+				patch.object(frappe, "get_all", return_value=[f"R{i}" for i in range(rest)]) as get_all, \
 				patch.object(email_marketing, "calculate_delivery_batches", return_value=batches), \
-				patch.object(email_marketing, "_reschedule_recipient_batches") as reschedule, \
 				patch.object(frappe.db, "set_value") as set_value:
-			return ab_test.decide("CAMP"), reschedule, set_value
+			return ab_test.decide("CAMP"), get_all, set_value
 
 	def test_winner_is_sent_to_the_rest_and_recorded(self):
-		result, reschedule, set_value = self._decide()
+		result, get_all, set_value = self._decide()
 		self.assertEqual(result["winner"], "B")
 		self.assertEqual(result["released"], 3)
-		reschedule.assert_called_once()
+		get_all.assert_called_once()
+		self.assertEqual(get_all.call_args.kwargs["limit_page_length"], 3)
 		final = set_value.call_args_list[-1]
 		self.assertEqual(final.args[:3], ("Campaign", "CAMP", {"custom_ab_status": "Decided", "custom_ab_winner": "B"}))
-		variant_call = next(call for call in set_value.call_args_list if call.args[2] == "custom_ab_variant")
-		self.assertEqual(variant_call.args[3], "B")
+		self.assertEqual(set_value.call_args_list[0].args[2]["custom_ab_variant"], "B")
+
+	def test_large_release_pages_with_the_same_batch_schedule(self):
+		when = datetime(2026, 11, 20, 9)
+		batches = [frappe._dict(scheduled_at=when, size=1002, number=1)]
+		first = [f"R{i:04d}" for i in range(1000)]
+		last = ["R1000", "R1001"]
+		with (
+			patch.object(frappe, "get_all", side_effect=[first, last]) as get_all,
+			patch.object(frappe.db, "set_value") as set_value,
+		):
+			self.assertEqual(ab_test._release_rest({"campaign_name": "CAMP"}, batches, "A"), 1002)
+		second = get_all.call_args_list[1].kwargs
+		self.assertEqual((second["limit_page_length"], second["filters"]["name"]), (2, [">", "R0999"]))
+		self.assertEqual(set_value.call_args.args[2], {
+			"custom_ab_variant": "A", "custom_scheduled_at": when, "custom_batch_number": 1,
+		})
 
 	def test_nothing_happens_for_a_paused_or_already_decided_campaign(self):
 		for status, broadcast in (("Decided", "Sending"), ("Testing", "Paused")):
-			result, reschedule, _set = self._decide(status=status, broadcast=broadcast)
+			result, get_all, _set = self._decide(status=status, broadcast=broadcast)
 			self.assertIsNone(result)
-			reschedule.assert_not_called()
+			get_all.assert_not_called()
 
 
 class AbDecideDueTestsTest(TestCase):
@@ -147,7 +163,7 @@ class AbDecideDueTestsTest(TestCase):
 			campaign = frappe._dict(custom_ab_status="Testing", custom_broadcast_status="Sending",
 				custom_ab_metric="Opens", custom_ab_ends_at=ends_at)
 			with patch.object(frappe, "get_doc", return_value=campaign), \
-					patch.object(frappe.db, "count", return_value=waiting), \
+					patch.object(frappe.db, "count", side_effect=[waiting, 0]), \
 					patch.object(ab_test, "results", return_value=stats(10, 2, 10, 6)), \
 					patch.object(frappe, "get_all", return_value=[]), \
 					patch.object(frappe.db, "set_value"):

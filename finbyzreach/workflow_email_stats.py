@@ -83,8 +83,9 @@ def _sent_workflow_rows(ledger_rows):
 		or (row["email_queue"] not in existing and row["communication"] in delivered)]
 
 
-USAGE_TIME_BUDGET_SECONDS = 20
+USAGE_TIME_BUDGET_SECONDS = 600
 USAGE_CACHE_SECONDS = 300
+USAGE_CACHE_PREFIX = "finbyzreach:workflow_email_usage:"
 
 
 @frappe.whitelist(methods=["GET"])
@@ -95,11 +96,21 @@ def workflow_email_usage(days=30):
 		return {"rows": [], "totals": {}}
 	# The report offers at most 366 days; a larger window reads too many ledger rows.
 	days = max(1, min(int(days or 30), 366))
-	# The scan is read-only and heavy, so a repeat open within minutes reuses it.
-	cache_key = f"finbyzreach:workflow_email_usage:{days}"
+	cache_key = f"{USAGE_CACHE_PREFIX}{days}"
 	cached = frappe.cache.get_value(cache_key)
 	if cached:
 		return cached
+	frappe.enqueue(
+		refresh_workflow_email_usage,
+		queue="long",
+		job_id=cache_key,
+		deduplicate=True,
+		days=days,
+	)
+	return {"rows": [], "totals": {}, "days": days, "preparing": True}
+
+
+def refresh_workflow_email_usage(days):
 	started = time.monotonic()
 	truncated = False
 	since = add_days(now_datetime(), -days)
@@ -134,11 +145,10 @@ def workflow_email_usage(days=30):
 		if len(found) < 500:
 			break
 		if time.monotonic() - started > USAGE_TIME_BUDGET_SECONDS:
-			# Do not hold a web worker for minutes; the report says the numbers are partial.
 			truncated = True
 			break
 	rows = sorted(groups.values(), key=lambda row: (-row["sent"], row["workflow_title"]))
 	totals = {key: sum(row[key] for row in rows) for key in ("sent", "opened", "clicked", "bounced", "unsubscribed")}
 	result = {"rows": rows, "totals": totals, "days": days, "truncated": truncated}
-	frappe.cache.set_value(cache_key, result, expires_in_sec=USAGE_CACHE_SECONDS)
+	frappe.cache.set_value(f"{USAGE_CACHE_PREFIX}{days}", result, expires_in_sec=USAGE_CACHE_SECONDS)
 	return result

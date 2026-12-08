@@ -320,7 +320,13 @@ override_doctype_dashboards = {
 # Ignore links to specified DocTypes when deleting documents
 # -----------------------------------------------------------
 
-# ignore_links_on_delete = ["Communication", "ToDo"]
+ignore_links_on_delete = [
+    "Reach Segment Member",
+    "Reach Segment Exclusion",
+    "Reach Segment Snapshot Row",
+    "Reach Segment Membership Event",
+    "Reach Segment Size Sample",
+]
 
 # Request Events
 # ----------------
