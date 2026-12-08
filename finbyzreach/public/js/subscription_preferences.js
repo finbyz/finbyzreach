@@ -3,11 +3,15 @@ window.finbyzreachPreferences = {
         const field = frm.fields_dict.custom_email_preferences_html;
         if (!field || frm.is_new()) return;
         const $root = field.$wrapper.empty();
+        // A form refreshes more than once after a save. Only the newest answer may draw the panel,
+        // or each answer adds its own and the section shows twice.
+        const request = (field.preferencesRequest = (field.preferencesRequest || 0) + 1);
         frappe.call({
             method: "finbyzreach.subscription_preferences.get_person_preferences",
             args: { doctype: frm.doctype, name: frm.doc.name, email: email || "" },
             callback({ message }) {
-                if (!message) return;
+                if (!message || request !== field.preferencesRequest) return;
+                $root.empty();
                 const topics = message.topics || [];
                 const appendStatus = ($target, topic) => {
                     const unknown = topic.status === "Unknown";
