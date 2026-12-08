@@ -36,3 +36,4 @@ finbyzreach.patches.v1_0.backfill_email_type_language
 finbyzreach.patches.v1_0.subscription_center_languages
 finbyzreach.patches.v1_0.expire_pending_subscriptions
 finbyzreach.patches.v1_0.expire_pending_topic_subscriptions
+finbyzreach.patches.v1_0.review_inactive_followup_by_default

@@ -51,6 +51,9 @@ frappe.ui.form.on("Lead Followup Setting", {
             frm.add_custom_button(__("Preview Inactive Customers"), function() {
                 preview_inactive_customers(frm);
             });
+            frm.add_custom_button(__("Win-back Drafts"), function() {
+                frappe.set_route("List", "Inactive Customer Draft", { status: "Awaiting Approval" });
+            });
         }
     }
 });
