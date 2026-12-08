@@ -14,7 +14,7 @@ class EmailListActionsTest(TestCase):
 			frappe._dict(name="C-1", campaign_name="Old", custom_email_template="Mail A", custom_broadcast_status="Completed", custom_start_on="2026-10-01 08:00:00", modified="2026-10-02"),
 		]
 		def get_all(doctype, **kwargs):
-			return [frappe._dict(workflow="WF-1")]
+			return [frappe._dict(workflow="WF-1", graph_json='{"template": "Mail A"}')]
 		def get_list(doctype, **kwargs):
 			# Lists are permission-aware: only readable emails, campaigns and workflows count.
 			if doctype == "Email Template":
