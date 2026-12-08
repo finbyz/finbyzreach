@@ -1,5 +1,16 @@
 frappe.ui.form.on("Subscription Center Settings", {
     refresh(frm) {
+        if (!frm.is_new()) {
+            frappe.xcall("finbyzreach.preference_center.untranslated_language_pages").then((missing) => {
+                const codes = Object.keys(missing || {});
+                if (!codes.length) return;
+                const labels = codes.map((code) => frappe.utils.escape_html(code));
+                frm.dashboard.set_headline_alert(
+                    __("These languages still show English texts on the subscription pages and the confirmation email: {0}. Translate them in Subscriptions & consent.", [labels.join(", ")]),
+                    "orange"
+                );
+            });
+        }
         frm.add_custom_button(__("Get Embed Code"), () => {
             const origin = window.location.origin;
             const dialog = new frappe.ui.Dialog({

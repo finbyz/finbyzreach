@@ -67,6 +67,24 @@ class PreferenceCenterConfigTest(TestCase):
 		self.assertEqual(pc.page_context(config, "xx")["text"]["h"], pc.DEFAULT_TEXTS["de"]["h"])
 
 
+class UntranslatedLanguagesTest(TestCase):
+	def test_added_language_is_listed_until_marketing_translates_its_texts(self):
+		with patch.object(pc, "languages", return_value=("de", "en", "es")):
+			config = pc.clean_config({})
+			self.assertEqual(
+				set(pc.untranslated_pages(config)["es"]), {"manage", "subscribe", "confirm", "email"}
+			)
+			config["texts"]["es"]["h"] = "Actualice sus suscripciones"
+			config["subscribe"]["texts"]["es"]["h"] = "Suscribirse"
+			config["confirm"]["texts"]["es"]["button"] = "Confirmar"
+			config["email"]["texts"]["es"]["subject"] = "Confirme su suscripcion"
+			self.assertEqual(pc.untranslated_pages(config), {})
+
+	def test_built_in_languages_are_never_listed(self):
+		with patch.object(pc, "languages", return_value=("de", "en", "fr", "it")):
+			self.assertEqual(pc.untranslated_pages(pc.clean_config({})), {})
+
+
 class DoubleOptInCopyTest(TestCase):
 	def test_message_in_each_language_and_escaped(self):
 		with patch.object(prefs, "topic_label", return_value="<b>News</b>"):

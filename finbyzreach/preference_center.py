@@ -171,6 +171,35 @@ def _language_texts(texts, lang):
 	return copy.deepcopy(texts.get(lang) or texts["en"])
 
 
+def untranslated_pages(config=None):
+	"""Languages without built-in texts whose page texts are still the English defaults.
+
+	A language added in Subscription Center Settings starts from English. Marketing translates the
+	texts in Subscriptions & consent; until then the unsubscribe, sign-up, confirmation and double
+	opt-in pages show English. Returns {language code: [page names still in English]}.
+	"""
+	config = config or published_config()
+	result = {}
+	for lang in languages():
+		if lang in DEFAULT_TEXTS:
+			continue
+		pending = []
+		for page, spec in PAGES.items():
+			stored = (config if page == "manage" else config.get(page, {})).get("texts", {}).get(lang) or {}
+			english = spec["texts"]["en"]
+			if all(stored.get(key, value) == value for key, value in english.items()):
+				pending.append(page)
+		if pending:
+			result[lang] = pending
+	return result
+
+
+@frappe.whitelist(methods=["GET"])
+def untranslated_language_pages():
+	_require_editor()
+	return untranslated_pages()
+
+
 def _default_page(page):
 	spec = PAGES[page]
 	return {"order": list(spec["sections"]), "hidden": [], "custom": [],
