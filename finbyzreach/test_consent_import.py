@@ -268,6 +268,13 @@ class TestConsentImportLeads(ConsentImportDB):
 
 	def test_example_file_imports_cleanly_with_site_topics(self):
 		self.lead("lead.example@example.com")
+		# The example names the newest records of this site. A site with no customer whose primary
+		# contact has an address would fall back to a placeholder customer that does not exist.
+		customer = frappe.get_doc({"doctype": "Customer", "customer_name": "_Opt-in Example AG", "customer_type": "Company"}).insert(ignore_permissions=True)
+		contact = frappe.get_doc({"doctype": "Contact", "first_name": "Example", "last_name": "Contact",
+			"email_ids": [{"email_id": "example.contact@example.com", "is_primary": 1}],
+			"links": [{"link_doctype": "Customer", "link_name": customer.name}]}).insert(ignore_permissions=True)
+		frappe.db.set_value("Customer", customer.name, "customer_primary_contact", contact.name)
 		text = ci.template()
 		items = ci.plan(records(text), consent_source="Example")
 		self.assertEqual([i["action"] for i in items if i["action"] == ci.FAIL], [])
