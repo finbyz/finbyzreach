@@ -5,6 +5,7 @@ import json
 import re
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission
 from frappe import _
 from frappe.utils.jinja import validate_template
 
@@ -43,7 +44,7 @@ def get_campaign_snapshot(
 	template_doctype = normalize_template_doctype(template_doctype)
 	template = frappe.get_doc(template_doctype, template_name)
 	if check_permission:
-		template.check_permission("read")
+		check_doc_permission(template, "read")
 	meta = frappe.get_meta(template_doctype)
 	mode = template.get("custom_builder_mode") if meta.has_field("custom_builder_mode") else "Standard"
 	reference_doctype = (

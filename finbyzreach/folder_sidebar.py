@@ -1,6 +1,7 @@
 """Permission-checked folder actions shared by the native Reach list sidebars."""
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission
 from frappe import _
 
 ROOTS = {
@@ -17,7 +18,7 @@ def rename_folder(doctype: str, name: str, new_name: str):
     if doctype not in ROOTS:
         frappe.throw(_("This folder type cannot be renamed."))
     folder = frappe.get_doc(doctype, name)
-    folder.check_permission("write")
+    check_doc_permission(folder, "write")
     if name == ROOTS[doctype]:
         frappe.throw(_("The root folder cannot be renamed."))
     new_name = (new_name or "").strip()
@@ -53,7 +54,7 @@ def _rename_workflow_folder(folder, label):
     names = [old, *(value for value in candidates if value.startswith(old + "/"))]
     renamed = {value: new + value[len(old):] for value in names}
     for source, target in renamed.items():
-        frappe.get_doc(doctype, source).check_permission("write")
+        check_doc_permission(frappe.get_doc(doctype, source), "write")
         if len(target) > 140:
             frappe.throw(_("The new name makes a subfolder path longer than 140 characters."))
         if frappe.db.exists(doctype, target):

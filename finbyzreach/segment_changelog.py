@@ -6,6 +6,7 @@ plain sentences: which condition was added or removed, and by whom.
 import json
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission
 from frappe import _
 from frappe.utils import cint
 
@@ -122,7 +123,7 @@ def describe(doctype, values):
 def definition_changes(segment_name, start=0, page_length=20):
     """Newest first. Each entry lists the conditions added and removed, plus other settings that changed."""
     segment = frappe.get_doc('Reach Segment', segment_name)
-    segment.check_permission('read')
+    check_doc_permission(segment, 'read')
     doctype = segment.audience_doctype or 'Lead'
     page_length = min(max(cint(page_length), 1), 100)
     rows = frappe.get_all('Version', filters={'ref_doctype': 'Reach Segment', 'docname': segment_name},

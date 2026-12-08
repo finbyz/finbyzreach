@@ -9,6 +9,7 @@ import secrets
 from datetime import timedelta
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission, require_role
 from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.utils import get_datetime, get_url, now_datetime, validate_email_address
@@ -515,7 +516,7 @@ def get_person_preferences(doctype, name, email=None):
 	if doctype not in ("Lead", "Contact"):
 		frappe.throw(_("Unsupported record"), frappe.PermissionError)
 	doc = frappe.get_doc(doctype, name)
-	doc.check_permission("read")
+	check_doc_permission(doc, "read")
 	emails = [doc.email_id] if doctype == "Lead" else [row.email_id for row in doc.get("email_ids") or []]
 	emails = list(dict.fromkeys(normalize_email(value) for value in emails if value))
 	chosen = normalize_email(email) if email else (emails[0] if emails else None)
@@ -534,9 +535,8 @@ def set_person_preference(doctype, name, topic, subscribed, email=None, language
 	if doctype not in ("Lead", "Contact"):
 		frappe.throw(_("Unsupported record"), frappe.PermissionError)
 	doc = frappe.get_doc(doctype, name)
-	doc.check_permission("write")
-	if not (set(frappe.get_roles()) & {"Marketing Manager", "System Manager"}):
-		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	check_doc_permission(doc, "write")
+	require_role("Marketing Manager", "System Manager", what=_("change a person's subscriptions"))
 	person = get_person_preferences(doctype, name, email)
 	if not person["email"]:
 		frappe.throw(_("This record has no email address"))
@@ -647,9 +647,8 @@ def expire_pending_confirmations():
 def resend_confirmation(name, language=None):
 	"""Desk: send a new confirmation email for a pending or expired double opt-in."""
 	doc = frappe.get_doc(PREFERENCE_DOCTYPE, name)
-	doc.check_permission("write")
-	if not (set(frappe.get_roles()) & {"Marketing Manager", "System Manager"}):
-		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	check_doc_permission(doc, "write")
+	require_role("Marketing Manager", "System Manager", what=_("resend a confirmation email"))
 	if doc.status not in ("Pending", "Expired"):
 		frappe.throw(_("Only a pending or expired confirmation can be sent again"))
 	language = clean_language(language) or clean_language(doc.get("language")) or default_language()

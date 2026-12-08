@@ -1,9 +1,10 @@
 import frappe
+from finbyzreach.permission_messages import require_permission
 
 
 @frappe.whitelist(methods=["GET"])
 def overview():
-	frappe.has_permission("Subscription Topic", "read", throw=True)
+	require_permission("Subscription Topic", "read")
 	from finbyzreach.consent import policy_ready
 	if not policy_ready():
 		frappe.throw("Apply the consent policy migration to enable this page")
@@ -24,7 +25,7 @@ def overview():
 
 @frappe.whitelist(methods=["GET"])
 def address_preview(email):
-	frappe.has_permission("Email Subscription Preference", "read", throw=True)
+	require_permission("Email Subscription Preference", "read")
 	from finbyzreach.subscription_preferences import normalize_email
 	from finbyzreach.consent import consent_exclusion, suppressed_addresses, POLICY_FIELDS
 	email = normalize_email(email)
@@ -67,7 +68,7 @@ def _people(emails):
 @frappe.whitelist(methods=["GET"])
 def consent_log(search=None, status=None, topic=None, source=None, start=0):
 	"""CS-10: consent log with search, filters and the matching contact or lead."""
-	frappe.has_permission("Email Subscription Event", "read", throw=True)
+	require_permission("Email Subscription Event", "read")
 	filters, or_filters = _log_filters(search, status, topic, source)
 	start = max(0, frappe.utils.cint(start))
 	rows = frappe.get_list("Email Subscription Event", filters=filters, or_filters=or_filters, fields=LOG_FIELDS,
@@ -82,7 +83,7 @@ def consent_log(search=None, status=None, topic=None, source=None, start=0):
 
 @frappe.whitelist(methods=["GET"])
 def export_consent_log(search=None, status=None, topic=None, source=None):
-	frappe.has_permission("Email Subscription Event", "export", throw=True)
+	require_permission("Email Subscription Event", "export")
 	from frappe.utils.csvutils import to_csv
 	filters, or_filters = _log_filters(search, status, topic, source)
 	rows = frappe.get_list("Email Subscription Event", filters=filters, or_filters=or_filters, fields=LOG_FIELDS,
@@ -106,7 +107,7 @@ def save_languages(languages):
 	Each row is {code, label}; codes are ISO style ("de", "fr", "de-ch"). Existing translations of
 	removed languages are kept, so adding a language back brings its texts back.
 	"""
-	frappe.has_permission("Subscription Center Settings", "write", throw=True)
+	require_permission("Subscription Center Settings", "write")
 	from finbyzreach.subscription_preferences import LANGUAGE_CODE, SETTINGS, clear_language_cache, language_options
 
 	rows = frappe.parse_json(languages) if isinstance(languages, str) else languages

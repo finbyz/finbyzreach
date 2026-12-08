@@ -1,6 +1,9 @@
 from urllib.parse import urlencode
 
 import frappe
+from frappe import _
+
+from finbyzreach.permission_messages import require_role
 
 no_cache = 1
 
@@ -8,8 +11,7 @@ no_cache = 1
 def get_context():
 	if frappe.session.user == "Guest":
 		_redirect(f"/login?{urlencode({'redirect-to': frappe.local.request.full_path or '/builder'})}")
-	if not {"Email Designer", "System Manager"}.intersection(frappe.get_roles()):
-		frappe.throw("The Email Designer role is required", frappe.PermissionError)
+	require_role("Email Designer", "System Manager", what=_("use the email builder"))
 
 	csrf_token = frappe.sessions.get_csrf_token()
 	# Manually commit the CSRF token here

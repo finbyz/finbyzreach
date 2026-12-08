@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import json
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission, require_permission
 from frappe import _
 from frappe.utils import cint, getdate, nowdate
 
@@ -51,18 +52,18 @@ COHORT_NOTE = (
 
 
 def _campaign_names(scope, value):
-    frappe.has_permission("Campaign", "read", throw=True)
-    frappe.has_permission("Email Campaign", "read", throw=True)
+    require_permission("Campaign", "read")
+    require_permission("Email Campaign", "read")
     if scope not in ("campaign", "template") or not value:
         frappe.throw(_("Select a campaign or email template"))
     value = str(value)
     if scope == "campaign":
         campaign = frappe.get_doc("Campaign", value)
-        campaign.check_permission("read")
+        check_doc_permission(campaign, "read")
         if not campaign.custom_email_template:
             frappe.throw(_("Select an email broadcast campaign"))
         return [campaign.name]
-    frappe.has_permission("Email Template", "read", throw=True)
+    require_permission("Email Template", "read")
     if not frappe.db.exists("Email Template", value):
         frappe.throw(_("Email Template does not exist"))
     return frappe.get_list(
@@ -142,7 +143,7 @@ def _period_range(period="previous_month", from_date=None, to_date=None):
 
 def _read_reporting_permissions():
     for doctype in ("Campaign", "Email Campaign", "Lead"):
-        frappe.has_permission(doctype, "read", throw=True)
+        require_permission(doctype, "read")
 
 
 def _broadcast_names():
@@ -166,7 +167,7 @@ def get_comparison_options(scope="campaign"):
     )
     if scope == "campaign":
         return sorted(row.name for row in campaigns if row.custom_email_template)
-    frappe.has_permission("Email Template", "read", throw=True)
+    require_permission("Email Template", "read")
     template_names = {row.custom_email_template for row in campaigns if row.custom_email_template}
     if not template_names:
         return []
@@ -531,7 +532,7 @@ def export_metric(scope="campaign", value=None, metric="opened"):
     if metric not in METRICS:
         frappe.throw(_("Invalid metric"))
     names = _campaign_names(scope, value)
-    frappe.has_permission("Email Campaign", "export", throw=True)
+    require_permission("Email Campaign", "export")
     base, condition_args, timestamp, _unused = _metric_query(names, metric)
     rows = frappe.db.sql(
         f"""select ec.custom_recipient_email email, ec.email_campaign_for audience, ec.recipient record,

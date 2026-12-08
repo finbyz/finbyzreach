@@ -1,4 +1,5 @@
 import frappe
+from finbyzreach.permission_messages import check_doc_permission
 from frappe import _
 
 
@@ -41,7 +42,7 @@ def analyze_communication(doc_name):
         doc_name: Name of the Communication document
     """
     doc = frappe.get_doc("Communication", doc_name)
-    doc.check_permission("read")
+    check_doc_permission(doc, "read")
     
     if not doc.reference_doctype or not doc.reference_name:
         return
@@ -61,7 +62,7 @@ def analyze_communication(doc_name):
             return
         
         # Update the reference document based on its type
-        frappe.get_doc(doc.reference_doctype, doc.reference_name).check_permission("write")
+        check_doc_permission(frappe.get_doc(doc.reference_doctype, doc.reference_name), "write")
         updated = update_reference_document(doc.reference_doctype, doc.reference_name, category)
         
         if updated:

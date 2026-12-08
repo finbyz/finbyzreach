@@ -6,6 +6,7 @@ import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission, require_permission, require_role
 from frappe.email.email_body import get_formatted_html
 from frappe import _
 from frappe.utils import cint, get_datetime, get_system_timezone, get_url, validate_email_address
@@ -30,15 +31,14 @@ from .tokens import compile_tokens, token_fields, validate_semantic_tokens
 
 
 def _require_designer():
-	if not {"Email Designer", "System Manager"}.intersection(frappe.get_roles()):
-		frappe.throw(_("The Email Designer role is required"), frappe.PermissionError)
+	require_role("Email Designer", "System Manager", what=_("use the email builder"))
 
 
 def _template(name, ptype="read", for_update=False, template_doctype=None):
 	_require_designer()
 	doctype = normalize_template_doctype(template_doctype)
 	doc = frappe.get_doc(doctype, name, for_update=for_update)
-	doc.check_permission(ptype)
+	check_doc_permission(doc, ptype)
 	return doc
 
 
@@ -98,11 +98,10 @@ def _permitted_reference_fields(doctype):
 def _reference_context(doctype, name=None):
 	if not doctype:
 		return {}
-	if not frappe.has_permission(doctype, "read"):
-		frappe.throw(_("You do not have permission to inspect this DocType"), frappe.PermissionError)
+	require_permission(doctype, "read", action=_("read the fields of"))
 	if name:
 		doc = frappe.get_doc(doctype, name)
-		doc.check_permission("read")
+		check_doc_permission(doc, "read")
 		values = frappe._dict({fieldname: doc.get(fieldname) for fieldname in _permitted_reference_fields(doctype)})
 		values.update({"name": doc.name, "doctype": doc.doctype})
 	else:
@@ -136,7 +135,7 @@ def _validate_reference_usage(schema, subject, preheader, reference_doctype, val
 	for visibility in visibilities:
 		for condition in visibility.get("segment_conditions") or []:
 			segment = frappe.get_doc("Reach Segment", condition["segment"])
-			segment.check_permission("read")
+			check_doc_permission(segment, "read")
 			if segment.get("archived") or segment.audience_doctype != reference_doctype:
 				frappe.throw(_("Visibility segments must be active and match the Reference DocType"))
 
@@ -323,7 +322,7 @@ def _manual_html_state(doc):
 def create_visual_template(template_name, subject=None, template_doctype=None, folder=None, email_type=None, language=None):
 	_require_designer()
 	template_doctype = normalize_template_doctype(template_doctype)
-	frappe.has_permission(template_doctype, "create", throw=True)
+	require_permission(template_doctype, "create")
 	template_name = str(template_name or "").strip()[:140]
 	subject_source = validate_semantic_tokens(str(subject or template_name or "").strip()[:140])
 	if not template_name:
@@ -379,8 +378,9 @@ def create_visual_template(template_name, subject=None, template_doctype=None, f
 @frappe.whitelist(methods=["GET"])
 def get_merge_fields(reference_doctype):
 	_require_designer()
-	if not reference_doctype or not frappe.has_permission(reference_doctype, "read"):
-		frappe.throw(_("You do not have permission to inspect this DocType"), frappe.PermissionError)
+	if not reference_doctype:
+		frappe.throw(_("Choose a document type first"))
+	require_permission(reference_doctype, "read", action=_("read the fields of"))
 	return reference_field_rows(reference_doctype)
 
 
@@ -392,11 +392,21 @@ def get_link_merge_fields(reference_doctype, link_fieldname):
 	returned with a dotted path such as ``lead_owner.full_name``.
 	"""
 	_require_designer()
-	if not reference_doctype or not frappe.has_permission(reference_doctype, "read"):
-		frappe.throw(_("You do not have permission to inspect this DocType"), frappe.PermissionError)
+	if not reference_doctype:
+		frappe.throw(_("Choose a document type first"))
+	require_permission(reference_doctype, "read", action=_("read the fields of"))
 	target_doctype = link_target_doctype(reference_doctype, str(link_fieldname or "").strip())
 	if not target_doctype:
-		frappe.throw(_("This Link field is unavailable or you cannot read its linked DocType"), frappe.PermissionError)
+		frappe.throw(
+			"<br>".join(
+				[
+					_("This Link field is not available, or your account cannot read the document type it links to."),
+					_("Ask your administrator to grant you access."),
+				]
+			),
+			frappe.PermissionError,
+			title=_("Not Permitted"),
+		)
 	root = str(link_fieldname or "").strip()
 	from .latest_documents import is_virtual_root, virtual_child_rows
 	return {
@@ -437,7 +447,7 @@ def _image_file_payload(row, template_name, template_doctype=EMAIL_TEMPLATE_DOCT
 def list_builder_images(template_name, scope="template", search="", start=0, page_length=24, template_doctype=None):
 	template_doctype = normalize_template_doctype(template_doctype)
 	_template(template_name, "read", template_doctype=template_doctype)
-	frappe.has_permission("File", "read", throw=True)
+	require_permission("File", "read")
 	scope = str(scope or "template").strip().lower()
 	search = str(search or "").strip()[:120]
 	page_length = max(1, min(cint(page_length) or 24, 60))
@@ -494,7 +504,7 @@ def list_builder_files(template_name, search="", page_length=30, template_doctyp
 	"""EM-06: public files for a "Public file" button. Private files are never listed."""
 	template_doctype = normalize_template_doctype(template_doctype)
 	_template(template_name, "read", template_doctype=template_doctype)
-	frappe.has_permission("File", "read", throw=True)
+	require_permission("File", "read")
 	search = str(search or "").strip()[:120]
 	page_length = max(1, min(cint(page_length) or 30, 60))
 	filters = {"is_folder": 0, "is_private": 0, "file_url": ["like", "/files/%"]}
@@ -517,7 +527,7 @@ def attach_builder_image(template_name, file_name, template_doctype=None):
 	if not file_name:
 		frappe.throw(_("Choose an image first"))
 	file_doc = frappe.get_doc("File", file_name)
-	file_doc.check_permission("read")
+	check_doc_permission(file_doc, "read")
 	row = file_doc.as_dict()
 	if not _is_public_image_file(row):
 		frappe.throw(_("Only public image files can be used in email templates"))
@@ -784,7 +794,7 @@ def send_test_email(
 @frappe.whitelist(methods=["GET"])
 def list_components(start=0, page_length=20, category=None):
 	_require_designer()
-	frappe.has_permission("Email Builder Component", "read", throw=True)
+	require_permission("Email Builder Component", "read")
 	filters = {"enabled": 1}
 	if category:
 		filters["category"] = category
@@ -801,9 +811,9 @@ def list_components(start=0, page_length=20, category=None):
 @frappe.whitelist(methods=["GET", "POST"])
 def load_component(component_name):
 	_require_designer()
-	frappe.has_permission("Email Builder Component", "read", throw=True)
+	require_permission("Email Builder Component", "read")
 	doc = frappe.get_doc("Email Builder Component", component_name)
-	doc.check_permission("read")
+	check_doc_permission(doc, "read")
 	if not cint(doc.enabled):
 		frappe.throw(_("This saved component is disabled."))
 	return _normalized_component_payload(doc)
@@ -813,7 +823,7 @@ def load_component(component_name):
 def list_revisions(template_name, start=0, page_length=50, template_doctype=None):
 	template_doctype = normalize_template_doctype(template_doctype)
 	_template(template_name, "read", template_doctype=template_doctype)
-	frappe.has_permission("Email Builder Revision", "read", throw=True)
+	require_permission("Email Builder Revision", "read")
 	revisions = frappe.get_list(
 		"Email Builder Revision",
 		filters=target_reference_filters(template_doctype, template_name),
@@ -840,7 +850,7 @@ THEME_KEYS = {
 def list_themes():
 	"""EM-14: saved design settings (colours, fonts, buttons) that can be applied to any e-mail."""
 	_require_designer()
-	frappe.has_permission("Email Builder Theme", "read", throw=True)
+	require_permission("Email Builder Theme", "read")
 	rows = frappe.get_list("Email Builder Theme", fields=["name", "theme_name", "settings_json", "modified"], order_by="theme_name asc", limit=100)
 	for row in rows:
 		row["settings"] = json.loads(row.pop("settings_json") or "{}")
@@ -859,9 +869,9 @@ def save_theme(theme_name, settings):
 	cleaned = {key: cleaned[key] for key in THEME_KEYS if key in cleaned and key in payload}
 	if frappe.db.exists("Email Builder Theme", name):
 		doc = frappe.get_doc("Email Builder Theme", name)
-		doc.check_permission("write")
+		check_doc_permission(doc, "write")
 	else:
-		frappe.has_permission("Email Builder Theme", "create", throw=True)
+		require_permission("Email Builder Theme", "create")
 		doc = frappe.new_doc("Email Builder Theme")
 		doc.theme_name = name
 	doc.settings_json = json.dumps(cleaned, separators=(",", ":"))
@@ -873,7 +883,7 @@ def save_theme(theme_name, settings):
 def delete_theme(name):
 	_require_designer()
 	doc = frappe.get_doc("Email Builder Theme", name)
-	doc.check_permission("delete")
+	check_doc_permission(doc, "delete")
 	frappe.delete_doc("Email Builder Theme", name)
 	return {"deleted": name}
 
@@ -886,9 +896,9 @@ def save_component(component):
 	name = component.get("name")
 	if name:
 		doc = frappe.get_doc("Email Builder Component", name)
-		doc.check_permission("write")
+		check_doc_permission(doc, "write")
 	else:
-		frappe.has_permission("Email Builder Component", "create", throw=True)
+		require_permission("Email Builder Component", "create")
 		doc = frappe.new_doc("Email Builder Component")
 	doc.component_name = str(component.get("component_name") or "")[:140]
 	if not doc.component_name:
@@ -913,7 +923,7 @@ def render_revision_preview(template_name, revision_name, template_doctype=None)
 	template_doctype = normalize_template_doctype(template_doctype)
 	_template(template_name, "read", template_doctype=template_doctype)
 	revision = frappe.get_doc("Email Builder Revision", revision_name)
-	revision.check_permission("read")
+	check_doc_permission(revision, "read")
 	if not reference_matches(revision, template_doctype, template_name):
 		frappe.throw(_("The revision does not belong to this template"))
 	schema, compiled, compiled_subject = _revision_compiled(revision)
@@ -947,7 +957,7 @@ def restore_revision(template_name, revision_name, expected_modified=None, clien
 	doc = _template(template_name, "write", for_update=True, template_doctype=template_doctype)
 	_check_modified(doc, expected_modified)
 	revision = frappe.get_doc("Email Builder Revision", revision_name)
-	revision.check_permission("read")
+	check_doc_permission(revision, "read")
 	if not reference_matches(revision, template_doctype, template_name):
 		frappe.throw(_("The revision does not belong to this template"))
 	schema, compiled, compiled_subject = _revision_compiled(revision)

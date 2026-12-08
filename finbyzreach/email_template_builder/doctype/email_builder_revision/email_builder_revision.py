@@ -1,4 +1,5 @@
 import frappe
+from finbyzreach.permission_messages import require_role
 from frappe import _
 from frappe.model.document import Document
 
@@ -11,5 +12,4 @@ class EmailBuilderRevision(Document):
 	def on_trash(self):
 		if self.flags.get("email_builder_retention"):
 			return
-		if "System Manager" not in frappe.get_roles():
-			frappe.throw(_("Only a System Manager can delete builder revisions"), frappe.PermissionError)
+		require_role("System Manager", what=_("delete email builder revisions"))

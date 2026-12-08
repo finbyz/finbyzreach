@@ -9,6 +9,7 @@ from email.utils import formataddr
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission, require_permission
 from frappe import _
 from frappe.query_builder.functions import Count
 from frappe.utils import (
@@ -42,12 +43,12 @@ STUDIO_STEPS = ("what", "design", "sender", "who", "when", "check")
 
 
 def _check_permission(ptype="create", audience_doctype="Lead"):
-	frappe.has_permission("Campaign", ptype=ptype, throw=True)
+	require_permission("Campaign", ptype=ptype)
 	if audience_doctype not in ("Lead", "Contact", "Customer"):
 		frappe.throw(_("Unsupported campaign audience"))
-	frappe.has_permission(audience_doctype, ptype="read", throw=True)
+	require_permission(audience_doctype, ptype="read")
 	if audience_doctype == "Customer":
-		frappe.has_permission("Contact", ptype="read", throw=True)
+		require_permission("Contact", ptype="read")
 
 
 def _time_string(value):
@@ -143,7 +144,7 @@ def _segment_name_list(value):
 
 def _mailing_segment(name, audience_doctype):
 	segment = frappe.get_doc("Reach Segment", name)
-	segment.check_permission("read")
+	check_doc_permission(segment, "read")
 	if (segment.get("audience_doctype") or "Lead") != audience_doctype:
 		frappe.throw(_("Segment {0} targets a different audience type").format(segment.name))
 	if segment.get("archived"):
@@ -200,7 +201,7 @@ def _audience_context(
 	static_leads = None
 	if segment_name:
 		segment = frappe.get_doc("Reach Segment", segment_name)
-		segment.check_permission("read")
+		check_doc_permission(segment, "read")
 		if (segment.get("audience_doctype") or "Lead") != audience_doctype:
 			frappe.throw(_("Selected segment targets a different audience type"))
 		if segment.get("archived"):
@@ -640,7 +641,7 @@ def _campaign_for_studio(campaign_name):
 	if not campaign_name:
 		return None
 	campaign = frappe.get_doc("Campaign", campaign_name)
-	campaign.check_permission("read")
+	check_doc_permission(campaign, "read")
 	start_on = _system_to_studio_datetime(campaign.custom_start_on) if campaign.custom_start_on else None
 	from finbyzreach.marketing_actions import actions_for_status
 
@@ -717,7 +718,7 @@ def _sample_document(payload, sample_name):
 	audience_doctype = payload.get("audience_doctype") or "Lead"
 	_check_permission("read", audience_doctype)
 	party = frappe.get_doc(audience_doctype, sample_name)
-	party.check_permission("read")
+	check_doc_permission(party, "read")
 	if audience_doctype != "Customer":
 		return party, {"customer": None, "contact": party if audience_doctype == "Contact" else None}
 	from finbyzreach.customer_campaign import customer_contacts
@@ -725,7 +726,7 @@ def _sample_document(payload, sample_name):
 	if not contacts:
 		frappe.throw(_("Choose a Customer with a linked Contact for preview"))
 	contact = frappe.get_doc("Contact", contacts[0])
-	contact.check_permission("read")
+	check_doc_permission(contact, "read")
 	selected = contact if payload.get("personalization_doctype") == "Contact" else party
 	return selected, {"customer": party, "contact": contact}
 
@@ -746,7 +747,7 @@ def get_bootstrap(campaign_name=None):
 			# Composing a reusable workflow email must not require Campaign creation
 			# or access to campaign recipients. Sending endpoints keep their checks.
 			if not frappe.has_permission("Email Template", ptype="create"):
-				frappe.has_permission("Email Template", ptype="write", throw=True)
+				require_permission("Email Template", ptype="write")
 	accounts = frappe.get_list(
 		"Email Account",
 		filters={"enable_outgoing": 1},
@@ -811,7 +812,7 @@ def preview_audience(
 	_check_permission("read", audience_doctype)
 	if campaign_name:
 		campaign = frappe.get_doc("Campaign", campaign_name)
-		campaign.check_permission("read")
+		check_doc_permission(campaign, "read")
 		if (campaign.custom_broadcast_status or "Draft") != "Draft":
 			return _frozen_preview_response(
 				campaign, eligible_page, eligible_page_length, excluded_page, search_text
@@ -841,7 +842,7 @@ def preview_email(payload=None, sample_lead=None):
 	campaign = None
 	if source_campaign:
 		campaign = frappe.get_doc("Campaign", source_campaign)
-		campaign.check_permission("read")
+		check_doc_permission(campaign, "read")
 		if campaign.custom_broadcast_status != "Draft":
 			payload.audience_doctype = campaign.get("custom_audience_doctype") or "Lead"
 			payload.contact_mode = campaign.get("custom_contact_mode") or "Primary Contact"
@@ -936,9 +937,9 @@ def _campaign_title_available(title, source_campaign=None):
 @frappe.whitelist(methods=["GET"])
 def check_campaign_title(title, source_campaign=None):
 	"""Return availability only; do not expose another campaign's details."""
-	frappe.has_permission("Campaign", "write" if source_campaign else "create", throw=True)
+	require_permission("Campaign", "write" if source_campaign else "create")
 	if source_campaign:
-		frappe.get_doc("Campaign", source_campaign).check_permission("write")
+		check_doc_permission(frappe.get_doc("Campaign", source_campaign), "write")
 	title = _normalized_campaign_title(title)
 	return {"available": _campaign_title_available(title, source_campaign)}
 
@@ -1075,7 +1076,7 @@ def create_campaign(payload=None, launch="schedule"):
 	_ensure_utm_campaign(values["campaign_name"])
 	if source_campaign:
 		campaign = frappe.get_doc("Campaign", source_campaign, for_update=True)
-		campaign.check_permission("write")
+		check_doc_permission(campaign, "write")
 		if campaign.custom_queued:
 			frappe.throw(_("Cannot edit campaign while it is being queued for scheduling."))
 		if (campaign.custom_broadcast_status or "Draft") not in EDITABLE_BROADCAST_STATUSES:
@@ -1147,7 +1148,7 @@ def send_test(payload=None, recipient=None, sample_lead=None, recipients=None):
 	campaign = None
 	if source_campaign:
 		campaign = frappe.get_doc("Campaign", source_campaign)
-		campaign.check_permission("email")
+		check_doc_permission(campaign, "email")
 	frozen = bool(campaign and campaign.custom_broadcast_status != "Draft")
 	if frozen:
 		payload.audience_doctype = campaign.get("custom_audience_doctype") or "Lead"
@@ -1185,7 +1186,7 @@ def send_test(payload=None, recipient=None, sample_lead=None, recipients=None):
 		else _required(payload, "email_account", _("Email Account"))
 	)
 	account = frappe.get_doc("Email Account", account_name)
-	account.check_permission("read")
+	check_doc_permission(account, "read")
 	if not cint(account.enable_outgoing):
 		frappe.throw(_("Email Account {0} is not enabled for outgoing mail").format(account_name))
 	lead, sample_context = _sample_document(payload, sample_lead)
@@ -1316,7 +1317,7 @@ def _test_email_language(campaign, payload):
 def ab_results(campaign_name):
 	"""Sent, opened and clicked counts of email A and B in the test group."""
 	campaign = frappe.get_doc("Campaign", campaign_name)
-	campaign.check_permission("read")
+	check_doc_permission(campaign, "read")
 	from finbyzreach import ab_test
 	return {
 		"status": campaign.get("custom_ab_status") or "",
@@ -1335,10 +1336,10 @@ def set_email_type(template_name, email_type):
 	if not email_policy(email_type).available:
 		frappe.throw(_("Choose an active email type"))
 	template = frappe.get_doc("Email Template", template_name, for_update=True)
-	template.check_permission("read")
+	check_doc_permission(template, "read")
 	if template.get("custom_email_type") == email_type:
 		return {"updated": False}
-	template.check_permission("write")
+	check_doc_permission(template, "write")
 	template.custom_email_type = email_type
 	template.save()
 	return {"updated": True}
@@ -1384,7 +1385,7 @@ def create_studio_email(language, email_type=None, campaign_title=None, folder=N
 		from finbyzreach.email_template_builder.library import create_email_from_master
 
 		master = frappe.get_doc("Email Template Master", master_name)
-		master.check_permission("read")
+		check_doc_permission(master, "read")
 		if not master.enabled or master.custom_language != language or master.custom_email_type != email_type:
 			frappe.throw(_("Choose an enabled template that matches the email type and language."))
 		result = create_email_from_master(master_name, name)
@@ -1408,7 +1409,7 @@ def launch_checklist(payload=None):
 	from finbyzreach.consent import email_has_unsubscribe
 
 	payload = _parse_payload(payload)
-	frappe.has_permission("Campaign", "read", throw=True)
+	require_permission("Campaign", "read")
 	items = []
 
 	def add(key, label, ok, reason=""):
@@ -1424,7 +1425,7 @@ def launch_checklist(payload=None):
 		add("versions", _("A/B versions"), len(versions) > 1, _("Add another version in Design."))
 	templates = [row for row in versions if row[1]]
 	for _letter, template, _subject in templates:
-		frappe.get_doc("Email Template", template).check_permission("read")
+		check_doc_permission(frappe.get_doc("Email Template", template), "read")
 	add("email", _("Email"), bool(payload.get("email_template")), _("Create or choose the email in step Design."))
 	missing_subject = [letter for letter, template, subject in templates if not _email_subject(template, subject)]
 	add("subject", _("Subject"), templates and not missing_subject,
@@ -1518,7 +1519,7 @@ def duplicate_campaign(campaign):
 	at step What so the user checks it before scheduling.
 	"""
 	source = frappe.get_doc("Campaign", campaign)
-	source.check_permission("read")
+	check_doc_permission(source, "read")
 	audience_doctype = source.get("custom_audience_doctype") or "Lead"
 	_check_permission("create", audience_doctype)
 	doc = frappe.copy_doc(source)

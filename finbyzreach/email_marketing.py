@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from frappe.rate_limiter import rate_limit
 import frappe
+from finbyzreach.permission_messages import check_doc_permission
 from bs4 import BeautifulSoup
 from frappe import _
 from frappe.core.doctype.communication.email import make
@@ -395,7 +396,7 @@ def validate_campaign(doc, require_ready=False, skip_queued_check=False):
 
 	if doc.custom_email_account:
 		account = frappe.get_cached_doc("Email Account", doc.custom_email_account)
-		account.check_permission("read")
+		check_doc_permission(account, "read")
 		if not account.enable_outgoing:
 			frappe.throw(
 				_("Email Account {0} is not enabled for outgoing mail").format(doc.custom_email_account)
@@ -624,7 +625,7 @@ def _lead_names_from_filter_groups(filters_json, require_filters=False, audience
 			and group[0][3][0] in ("#STATIC_SEGMENT#", "#REACH_SEGMENT#")):
 			from finbyzreach.segment_service import member_names
 			segment = frappe.get_doc("Reach Segment", group[0][3][1])
-			segment.check_permission("read")
+			check_doc_permission(segment, "read")
 			from finbyzreach.segments import require_ready
 			require_ready(segment)
 			if segment.get("archived"):
@@ -1232,8 +1233,8 @@ def validate_schedule_preflight(campaign, eligible_count=None):
 
 	The worker repeats this check because related records may change while it waits.
 	"""
-	campaign.check_permission("write")
-	campaign.check_permission("email")
+	check_doc_permission(campaign, "write")
+	check_doc_permission(campaign, "email")
 	if campaign.custom_broadcast_status != "Draft":
 		frappe.throw(_("Only a Draft broadcast can be scheduled"))
 	if frappe.db.exists("Email Campaign", {"campaign_name": campaign.name}):
@@ -1294,8 +1295,8 @@ def _schedule_campaign_internal(campaign_name):
 @frappe.whitelist(methods=["POST"])
 def pause_campaign(campaign_name):
 	campaign = frappe.get_doc("Campaign", campaign_name, for_update=True)
-	campaign.check_permission("write")
-	campaign.check_permission("email")
+	check_doc_permission(campaign, "write")
+	check_doc_permission(campaign, "email")
 	if campaign.custom_broadcast_status not in ("Preparing Audience", "Scheduled", "Sending"):
 		frappe.throw(_("Only a preparing, scheduled or sending campaign can be paused"))
 	campaign.db_set("custom_broadcast_status", "Paused")
@@ -1305,8 +1306,8 @@ def pause_campaign(campaign_name):
 @frappe.whitelist(methods=["POST"])
 def resume_campaign(campaign_name):
 	campaign = frappe.get_doc("Campaign", campaign_name, for_update=True)
-	campaign.check_permission("write")
-	campaign.check_permission("email")
+	check_doc_permission(campaign, "write")
+	check_doc_permission(campaign, "email")
 	if campaign.custom_broadcast_status != "Paused":
 		frappe.throw(_("Only a paused campaign can be resumed"))
 	from finbyzreach.campaign_preparation import STAGING
@@ -1347,8 +1348,8 @@ def resume_campaign(campaign_name):
 @frappe.whitelist(methods=["POST"])
 def cancel_campaign(campaign_name):
 	campaign = frappe.get_doc("Campaign", campaign_name, for_update=True)
-	campaign.check_permission("write")
-	campaign.check_permission("email")
+	check_doc_permission(campaign, "write")
+	check_doc_permission(campaign, "email")
 	if campaign.custom_broadcast_status not in ("Preparing Audience", "Scheduled", "Sending", "Paused"):
 		frappe.throw(_("This campaign cannot be cancelled"))
 	recipient = frappe.qb.DocType("Email Campaign")
@@ -1378,8 +1379,8 @@ def cancel_campaign(campaign_name):
 def retry_failed_recipients(campaign_name):
 	"""Retry only terminal failures while preserving sent/skipped recipient history."""
 	campaign = frappe.get_doc("Campaign", campaign_name, for_update=True)
-	campaign.check_permission("write")
-	campaign.check_permission("email")
+	check_doc_permission(campaign, "write")
+	check_doc_permission(campaign, "email")
 	if campaign.custom_broadcast_status != "Failed":
 		frappe.throw(_("Only a failed campaign can retry failed recipients"))
 	if frappe.db.count(
@@ -2125,7 +2126,7 @@ def send_campaign_test(campaign_name, recipient, sample_lead):
 	if frappe.db.get_value("Campaign", campaign_name, "custom_audience_doctype") == "Customer":
 		from finbyzreach.finbyzreach.page.email_campaign_studio.email_campaign_studio import send_test
 		campaign = frappe.get_doc("Campaign", campaign_name)
-		campaign.check_permission("email")
+		check_doc_permission(campaign, "email")
 		return send_test({
 			"source_campaign": campaign.name,
 			"audience_doctype": "Customer",
@@ -2148,7 +2149,7 @@ def send_campaign_test(campaign_name, recipient, sample_lead):
 
 	_check_test_email_rate_limit()
 	campaign = frappe.get_doc("Campaign", campaign_name)
-	campaign.check_permission("email")
+	check_doc_permission(campaign, "email")
 	if not _is_email_broadcast(campaign):
 		frappe.throw(_("This Campaign is not an Email Campaign Studio broadcast"))
 	exclusion_reason = test_recipient_exclusion(
@@ -2159,7 +2160,7 @@ def send_campaign_test(campaign_name, recipient, sample_lead):
 			_("Test email blocked by recipient suppression: {0}").format(exclusion_reason)
 		)
 	lead = frappe.get_doc("Lead", sample_lead)
-	lead.check_permission("read")
+	check_doc_permission(lead, "read")
 	frozen = campaign.custom_broadcast_status != "Draft"
 	if frozen and not (
 		campaign.custom_snapshot_subject and campaign.custom_snapshot_html
@@ -2208,14 +2209,14 @@ def send_campaign_test(campaign_name, recipient, sample_lead):
 @frappe.whitelist(methods=["GET"])
 def preview_campaign_audience_api(campaign_name):
 	campaign = frappe.get_doc("Campaign", campaign_name)
-	campaign.check_permission("read")
+	check_doc_permission(campaign, "read")
 	return preview_campaign_audience(campaign)
 
 
 @frappe.whitelist(methods=["POST"])
 def refresh_campaign_metrics_api(campaign_name):
 	campaign = frappe.get_doc("Campaign", campaign_name)
-	campaign.check_permission("write")
+	check_doc_permission(campaign, "write")
 	return refresh_campaign_metrics(campaign.name)
 
 

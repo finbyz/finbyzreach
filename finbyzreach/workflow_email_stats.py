@@ -3,6 +3,7 @@ import json
 import time
 
 import frappe
+from finbyzreach.permission_messages import require_permission
 from frappe import _
 from frappe.utils import add_days, now_datetime, validate_email_address
 
@@ -91,7 +92,7 @@ USAGE_CACHE_PREFIX = "finbyzreach:workflow_email_usage:"
 @frappe.whitelist(methods=["GET"])
 def workflow_email_usage(days=30):
 	"""Per workflow and e-mail: sent, opened, clicked, bounced and unsubscribed in the last N days."""
-	frappe.has_permission("Email Template", "read", throw=True)
+	require_permission("Email Template", "read")
 	if not frappe.db.table_exists("Automation Effect Ledger"):
 		return {"rows": [], "totals": {}}
 	# The report offers at most 366 days; a larger window reads too many ledger rows.

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission, require_permission
 from frappe import _
 from frappe.utils.jinja import validate_template
 
@@ -32,7 +33,7 @@ COPY_FIELDS = (
 def _master(name: str, ptype: str = "read"):
 	_require_designer()
 	doc = frappe.get_doc(EMAIL_TEMPLATE_MASTER_DOCTYPE, name)
-	doc.check_permission(ptype)
+	check_doc_permission(doc, ptype)
 	return doc
 
 
@@ -76,7 +77,7 @@ def create_email_from_master(master_name, template_name, subject=None):
 	master = _master(str(master_name or "").strip())
 	if not master.enabled:
 		frappe.throw(_("This master template is disabled"))
-	frappe.has_permission(EMAIL_TEMPLATE_DOCTYPE, "create", throw=True)
+	require_permission(EMAIL_TEMPLATE_DOCTYPE, "create")
 
 	template_name = str(template_name or "").strip()[:140]
 	if not template_name:
@@ -130,8 +131,8 @@ def create_master_from_email(template_name, master_name, folder=None):
 	"""Create a new independently editable master from an existing Email Template."""
 	_require_designer()
 	source = frappe.get_doc(EMAIL_TEMPLATE_DOCTYPE, template_name)
-	source.check_permission("read")
-	frappe.has_permission(EMAIL_TEMPLATE_MASTER_DOCTYPE, "create", throw=True)
+	check_doc_permission(source, "read")
+	require_permission(EMAIL_TEMPLATE_MASTER_DOCTYPE, "create")
 	master_name = str(master_name or "").strip()[:140]
 	if not master_name:
 		frappe.throw(_("Master template name is required"))

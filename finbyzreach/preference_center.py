@@ -11,6 +11,7 @@ import json
 import re
 
 import frappe
+from finbyzreach.permission_messages import require_permission
 from frappe import _
 from frappe.utils import cint, get_url, now_datetime
 
@@ -340,7 +341,7 @@ def draft_config():
 
 
 def _require_editor():
-	frappe.has_permission(SETTINGS, "write", throw=True)
+	require_permission(SETTINGS, "write")
 
 
 @frappe.whitelist(methods=["GET"])

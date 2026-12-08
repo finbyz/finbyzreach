@@ -1,5 +1,6 @@
 """EM-40: filter the e-mail list by sending status, using the words of its Status column."""
 import frappe
+from finbyzreach.permission_messages import require_permission
 from frappe import _
 
 # The campaign status the e-mail was last used with, in the words the list shows.
@@ -34,7 +35,7 @@ def sending_statuses():
 @frappe.whitelist()
 def emails_by_sending_status(status):
 	"""Names of the e-mails with this sending status, for the list filter."""
-	frappe.has_permission("Email Template", "read", throw=True)
+	require_permission("Email Template", "read")
 	if status not in STATUSES:
 		frappe.throw(_("Unknown sending status"))
 	used = sending_statuses()

@@ -1,6 +1,7 @@
 """Live segments of CRM records whose primary email subscribed to an option."""
 import json
 import frappe
+from finbyzreach.permission_messages import check_doc_permission, require_permission
 from frappe import _
 from frappe.query_builder.functions import Lower, Trim
 
@@ -8,8 +9,8 @@ from frappe.query_builder.functions import Lower, Trim
 def subscription_condition(doctype, node):
 	if doctype not in ("Lead", "Contact", "Customer"):
 		frappe.throw(_("Subscription conditions require Lead, Contact or Customer"))
-	frappe.has_permission("Email Subscription Preference", "read", throw=True)
-	frappe.get_doc("Subscription Topic", node.get("topic")).check_permission("read")
+	require_permission("Email Subscription Preference", "read")
+	check_doc_permission(frappe.get_doc("Subscription Topic", node.get("topic")), "read")
 	# Consent is stored per email address (chapter 16). "Not subscribed" means no
 	# preference row for this option at all.
 	status = node.get("status") or "Subscribed"
@@ -31,11 +32,11 @@ def subscription_condition(doctype, node):
 def create_subscriber_segment(topic, audience_doctype, segment_name):
 	if audience_doctype not in ("Lead", "Contact", "Customer"):
 		frappe.throw(_("Choose Lead, Contact or Customer"))
-	frappe.has_permission(audience_doctype, "read", throw=True)
-	frappe.has_permission("Reach Segment", "create", throw=True)
-	frappe.has_permission("Email Subscription Preference", "read", throw=True)
+	require_permission(audience_doctype, "read")
+	require_permission("Reach Segment", "create")
+	require_permission("Email Subscription Preference", "read")
 	option = frappe.get_doc("Subscription Topic", topic)
-	option.check_permission("read")
+	check_doc_permission(option, "read")
 	if option.disabled or option.category == "System":
 		frappe.throw(_("Choose an active subscription option"))
 	doc = frappe.get_doc({"doctype": "Reach Segment", "segment_name": str(segment_name or "").strip(),

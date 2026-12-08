@@ -1,4 +1,5 @@
 import frappe
+from finbyzreach.permission_messages import check_doc_permission
 from frappe import _
 
 from finbyzai.ai.agent.agent_service import AgentService
@@ -23,8 +24,8 @@ def research_company(party_type: str, party_name: str, enforce_permissions: bool
 
     doc = frappe.get_doc(party_type, party_name)
     if enforce_permissions:
-        doc.check_permission("read")
-        doc.check_permission("write")
+        check_doc_permission(doc, "read")
+        check_doc_permission(doc, "write")
     
     lead_info = {}
     if party_type == "Lead":
@@ -97,8 +98,8 @@ def research_person(contact_name: str, enforce_permissions: bool = False) -> str
     """
     contact = frappe.get_doc("Contact", contact_name)
     if enforce_permissions:
-        contact.check_permission("read")
-        contact.check_permission("write")
+        check_doc_permission(contact, "read")
+        check_doc_permission(contact, "write")
 
     # Find linked Lead or Customer
     party_type, party_doc = None, None
@@ -107,7 +108,7 @@ def research_person(contact_name: str, enforce_permissions: bool = False) -> str
             party_type = link.link_doctype
             party_doc = frappe.get_doc(link.link_doctype, link.link_name)
             if enforce_permissions:
-                party_doc.check_permission("read")
+                check_doc_permission(party_doc, "read")
             break
 
     # Collect company / lead info

@@ -12,6 +12,7 @@ import re
 from datetime import date, datetime
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission, require_permission, require_role
 from frappe import _
 from frappe.utils import cint, now_datetime, validate_email_address
 
@@ -48,8 +49,7 @@ DATE_FORMATS = ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:
 
 
 def _require_role():
-	if not set(frappe.get_roles()) & set(ROLES):
-		frappe.throw(_("Only a Marketing Manager can import consent"), frappe.PermissionError)
+	require_role(*ROLES, what=_("import or search consent records"))
 
 
 # ---------------------------------------------------------------- reading the file
@@ -493,8 +493,7 @@ def summary(items, total_rows):
 
 def _file_content(file_url):
 	file = frappe.get_doc("File", {"file_url": file_url})
-	if not frappe.has_permission("File", "read", file):
-		frappe.throw(_("You cannot read this file"), frappe.PermissionError)
+	require_permission("File", "read", doc=file)
 	return file.get_content(), file.file_name
 
 
@@ -570,7 +569,7 @@ def check(consent_source, import_file=None, leads=None, contacts=None, customers
 		"default_opted_in_on": default_opted_in_on or None}
 	if name:
 		doc = frappe.get_doc(DOCTYPE, name)
-		doc.check_permission("write")
+		check_doc_permission(doc, "write")
 		if doc.status != "Draft":
 			frappe.throw(_("This import has already started"))
 		doc.update(values)
@@ -590,7 +589,7 @@ def check(consent_source, import_file=None, leads=None, contacts=None, customers
 def start(name, consent_confirmed=0):
 	_require_role()
 	doc = frappe.get_doc(DOCTYPE, name)
-	doc.check_permission("write")
+	check_doc_permission(doc, "write")
 	if doc.status != "Draft":
 		frappe.throw(_("This import has already started"))
 	if not cint(consent_confirmed):
@@ -683,7 +682,7 @@ def _attach_result(doc, items):
 def status(name):
 	_require_role()
 	doc = frappe.get_doc(DOCTYPE, name)
-	doc.check_permission("read")
+	check_doc_permission(doc, "read")
 	result = {key: doc.get(key) for key in ("name", "status", "total_rows", "subscribed", "skipped", "failed",
 		"started_on", "finished_on", "result_file", "consent_source", "error")}
 	result["progress"] = frappe.cache.get_value(f"consent_import_progress:{doc.name}") or {}

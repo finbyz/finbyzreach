@@ -7,6 +7,7 @@ from hashlib import sha256
 from itertools import islice
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission
 from frappe import _
 from frappe.utils import now_datetime
 
@@ -75,8 +76,8 @@ def process(campaign_name):
     from finbyzreach import email_marketing as mail
     campaign = frappe.get_doc('Campaign', campaign_name, for_update=True)
     if campaign.custom_broadcast_status != 'Draft':
-        campaign.check_permission('write')
-        campaign.check_permission('email')
+        check_doc_permission(campaign, 'write')
+        check_doc_permission(campaign, 'email')
     if campaign.custom_broadcast_status in ('Completed','Failed'):
         frappe.throw(_('Only a Draft or preparing campaign can be scheduled'))
     if campaign.custom_broadcast_status == 'Draft':

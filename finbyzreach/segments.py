@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission, require_permission
 from frappe import _
 
 from finbyzreach import email_marketing
@@ -51,7 +52,7 @@ def _calculate_static_leads(filter_groups_json, exclude_filters_json, exclude_em
 
 @frappe.whitelist(methods=["POST"])
 def create_segment(segment_name, segment_type, filter_groups, exclude_filters="[]", exclude_email_groups="[]", audience_doctype="Lead"):
-	frappe.has_permission("Reach Segment", "create", throw=True)
+	require_permission("Reach Segment", "create")
 	segment_name = str(segment_name or "").strip()[:140]
 	if not segment_name:
 		frappe.throw(_("Segment name is required"))
@@ -90,7 +91,7 @@ def create_segment(segment_name, segment_type, filter_groups, exclude_filters="[
 @frappe.whitelist(methods=["GET"])
 def get_segment_filters(segment_name):
 	segment = frappe.get_doc("Reach Segment", segment_name)
-	segment.check_permission("read")
+	check_doc_permission(segment, "read")
 	filters = _filters_for_segment(segment)
 	exclude_filters = []
 	if segment.segment_type != "Static":
@@ -107,9 +108,9 @@ def get_segment_filters(segment_name):
 
 @frappe.whitelist(methods=["POST"])
 def update_segment(segment_name, filter_groups, exclude_filters="[]", exclude_email_groups="[]"):
-	frappe.has_permission("Reach Segment", "write", throw=True)
+	require_permission("Reach Segment", "write")
 	doc = frappe.get_doc("Reach Segment", segment_name)
-	doc.check_permission("write")
+	check_doc_permission(doc, "write")
 	filter_groups_json = email_marketing.validate_lead_filter_groups(
 		filter_groups, require_filters=doc.segment_type == "Active", audience_doctype=doc.get("audience_doctype") or "Lead"
 	)
@@ -123,9 +124,9 @@ def update_segment(segment_name, filter_groups, exclude_filters="[]", exclude_em
 
 @frappe.whitelist(methods=["POST"])
 def refresh_static_segment_leads(segment_name):
-	frappe.has_permission("Reach Segment", "write", throw=True)
+	require_permission("Reach Segment", "write")
 	doc = frappe.get_doc("Reach Segment", segment_name)
-	doc.check_permission("write")
+	check_doc_permission(doc, "write")
 	
 	if doc.segment_type != "Static":
 		frappe.throw(_("Only Static segments can have their members refreshed from filters."))
@@ -141,9 +142,9 @@ def refresh_static_segment_leads(segment_name):
 
 @frappe.whitelist(methods=["GET"])
 def preview_segment_audience(segment_name, limit=None):
-	frappe.has_permission("Reach Segment", "read", throw=True)
+	require_permission("Reach Segment", "read")
 	doc = frappe.get_doc("Reach Segment", segment_name)
-	doc.check_permission("read")
+	check_doc_permission(doc, "read")
 	from finbyzreach.segment_service import member_names
 	from frappe.utils import cint
 	return member_names(doc, limit=max(1, min(cint(limit) or 200, 1000)))
@@ -151,8 +152,8 @@ def preview_segment_audience(segment_name, limit=None):
 
 def _segment(name, permission='read', lock=False):
     doc = frappe.get_doc('Reach Segment', name, for_update=lock)
-    doc.check_permission(permission)
-    frappe.has_permission(doc.audience_doctype or 'Lead', 'read', throw=True)
+    check_doc_permission(doc, permission)
+    require_permission(doc.audience_doctype or 'Lead', 'read')
     return doc
 
 
@@ -272,10 +273,10 @@ def preview_segment_page(segment_name=None, definition=None, after=None, page_le
         # A read-only user cannot edit filters, so show the saved segment instead of refusing.
         definition = None
     if definition:
-        frappe.has_permission('Reach Segment', 'create' if not segment_name else 'write', throw=True)
+        require_permission('Reach Segment', 'create' if not segment_name else 'write')
         base = _segment(segment_name, 'write') if segment_name else None
         if not base:
-            frappe.new_doc('Reach Segment').check_permission('create')
+            check_doc_permission(frappe.new_doc('Reach Segment'), 'create')
         payload = frappe.parse_json(definition)
         if not isinstance(payload, dict):
             frappe.throw(_('Invalid segment definition'))
@@ -292,7 +293,7 @@ def preview_segment_page(segment_name=None, definition=None, after=None, page_le
     else:
         doc = _segment(segment_name)
     doctype = doc.get('audience_doctype') or 'Lead'
-    frappe.has_permission(doctype, 'read', throw=True)
+    require_permission(doctype, 'read')
     table = frappe.qb.DocType(doctype)
     query = member_query(doc)
     search_condition = None
@@ -488,7 +489,7 @@ def duplicate_segment(segment_name, new_name, copy_members=0):
     from finbyzreach.segment_service import MEMBER, EXCLUSION, _insert_members, member_names
     doc = _segment(segment_name)
     require_ready(doc)
-    frappe.has_permission('Reach Segment', 'create', throw=True)
+    require_permission('Reach Segment', 'create')
     duplicate = frappe.copy_doc(doc)
     duplicate.segment_name = str(new_name or '').strip()[:140]
     duplicate.archived = 0
@@ -522,7 +523,7 @@ def record_segments(doctype, name, after=None, paginated=0):
     from pypika.terms import ValueWrapper
     if doctype not in AUDIENCE_TYPES:
         frappe.throw(_('Unsupported segment audience'))
-    frappe.get_doc(doctype, name).check_permission('read')
+    check_doc_permission(frappe.get_doc(doctype, name), 'read')
     filters = {'audience_doctype':doctype, 'archived':0}
     if after:
         filters['name'] = ['>',str(after)]
@@ -548,7 +549,7 @@ def export_segment(segment_name, file_format='csv', columns=None, header_languag
     from frappe.model import get_permitted_fields
     from frappe.utils.csvutils import to_csv
     doc = _segment(segment_name)
-    doc.check_permission('export')
+    check_doc_permission(doc, 'export')
     require_ready(doc)
     if scope not in ('members', 'excluded'):
         frappe.throw(_('Choose members or excluded records'))
@@ -607,7 +608,7 @@ def export_headers(doctype, columns, header_language=None):
 @frappe.whitelist(methods=['POST'])
 def request_segment_export(segment_name, file_format='csv', columns=None, header_language=None, scope='members'):
     doc = _segment(segment_name)
-    doc.check_permission('export')
+    check_doc_permission(doc, 'export')
     require_ready(doc)
     columns = effective_columns(doc, columns)
     if file_format not in ('csv','xlsx'):
@@ -659,7 +660,7 @@ def is_segment_member(segment_name, record):
         segment = _segment(segment_name)
         if segment.archived or segment.audience_doctype != record.get('doctype'):
             return False
-        frappe.has_permission(segment.audience_doctype, 'read', record['name'], throw=True)
+        require_permission(segment.audience_doctype, 'read', record['name'])
         table = frappe.qb.DocType(segment.audience_doctype)
         return bool(member_query(segment).select(table.name).where(table.name == record['name']).limit(1).run())
     # Rendering a saved email: template validation checked the author on save.

@@ -813,6 +813,7 @@ class TestEmailCampaignStudio(UnitTestCase):
 
 		module = "finbyzreach.finbyzreach.page.email_campaign_studio.email_campaign_studio"
 		with patch(module + ".frappe.has_permission", side_effect=permission), \
+			patch("finbyzreach.permission_messages.build_message", return_value="Not permitted"), \
 			patch(module + ".frappe.get_list") as get_list:
 			with self.assertRaises(frappe.PermissionError):
 				get_bootstrap()

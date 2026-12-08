@@ -5,6 +5,7 @@ Thin, permission-checked wrappers over existing behaviour: campaign pause / resu
 """
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission, require_permission
 from frappe import _
 from frappe.utils import add_days, cint, now_datetime
 
@@ -48,8 +49,8 @@ def campaign_action(campaign_name, action):
 	if action not in CAMPAIGN_ACTIONS:
 		frappe.throw(_("Unknown action"))
 	campaign = frappe.get_doc("Campaign", campaign_name)
-	campaign.check_permission("write")
-	campaign.check_permission("email")
+	check_doc_permission(campaign, "write")
+	check_doc_permission(campaign, "email")
 	from finbyzreach import email_marketing
 
 	handler = {
@@ -77,7 +78,7 @@ def duplicate_campaign(campaign_name):
 @frappe.whitelist(methods=["POST"])
 def email_sendings(template_names):
 	"""Latest sending per e-mail on screen: campaign, raw status, send time and allowed actions."""
-	frappe.has_permission("Email Template", "read", throw=True)
+	require_permission("Email Template", "read")
 	names = _names(template_names)
 	if names:
 		names = frappe.get_list("Email Template", filters={"name": ["in", names]}, pluck="name", limit_page_length=0)
@@ -151,7 +152,7 @@ def move_forms_to_folder(form_names, folder=None):
 	if folder and not frappe.db.exists("FP Form Folder", folder):
 		frappe.throw(_("Folder {0} does not exist").format(folder))
 	for name in names:
-		frappe.has_permission("Form", "write", doc=name, throw=True)
+		require_permission("Form", "write", doc=name)
 	for name in names:
 		frappe.db.set_value("Form", name, "folder", folder)
 	return {"moved": len(names)}
@@ -177,7 +178,7 @@ def duplicate_forms(form_names):
 	names = _names(form_names)
 	# A copy shows everything in the source form, so the user must be able to read the source.
 	for name in names:
-		frappe.has_permission("Form", "read", doc=name, throw=True)
+		require_permission("Form", "read", doc=name)
 	return [duplicate_form(form_name=name) for name in names]
 
 
@@ -187,7 +188,7 @@ def archive_forms(form_names):
 
 	names = _names(form_names)
 	for name in names:
-		frappe.has_permission("Form", "write", doc=name, throw=True)
+		require_permission("Form", "write", doc=name)
 	for name in names:
 		archive_form(form_name=name)
 	return {"archived": len(names)}
@@ -200,7 +201,7 @@ def restore_forms(form_names):
 
 	names = _names(form_names)
 	for name in names:
-		frappe.has_permission("Form", "write", doc=name, throw=True)
+		require_permission("Form", "write", doc=name)
 	for name in names:
 		restore_form(form_name=name)
 	return {"restored": len(names)}
@@ -213,7 +214,7 @@ def delete_forms(form_names):
 
 	names = _names(form_names)
 	for name in names:
-		frappe.has_permission("Form", "delete", doc=name, throw=True)
+		require_permission("Form", "delete", doc=name)
 	for name in names:
 		delete_form(form_name=name)
 	return {"deleted": len(names)}

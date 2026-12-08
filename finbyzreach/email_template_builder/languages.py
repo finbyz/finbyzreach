@@ -1,5 +1,6 @@
 """Language-aware email setup and independently editable language versions."""
 import frappe
+from finbyzreach.permission_messages import check_doc_permission, require_permission
 from frappe import _
 
 from finbyzreach.email_status import STATUS_OF_CAMPAIGN
@@ -59,7 +60,7 @@ def validate_metadata(doc, method=None):
 
 @frappe.whitelist(methods=["GET"])
 def suggested_master(email_type, language):
-	frappe.has_permission("Email Template Master", "read", throw=True)
+	require_permission("Email Template Master", "read")
 	if language not in email_languages():
 		frappe.throw(_("Unsupported email language"))
 	rows = frappe.get_list("Email Template Master", filters={"enabled": 1, "custom_email_type": email_type,
@@ -72,9 +73,9 @@ def configure_email(template_name, email_type, language, folder=None):
 	if language not in email_languages():
 		frappe.throw(_("Choose an email language"))
 	doc = frappe.get_doc("Email Template", template_name)
-	doc.check_permission("write")
+	check_doc_permission(doc, "write")
 	if folder:
-		frappe.get_doc("Email Folder", folder).check_permission("read")
+		check_doc_permission(frappe.get_doc("Email Folder", folder), "read")
 	values = {"custom_email_type": email_type, "custom_language": language, "custom_folder": folder or None}
 	if all(doc.get(key) == value for key, value in values.items()):
 		return {"updated": False}
@@ -87,9 +88,9 @@ def configure_email(template_name, email_type, language, folder=None):
 def add_language_version(template_name, language, new_name, master_name=None):
 	if language not in email_languages():
 		frappe.throw(_("Choose an email language"))
-	frappe.has_permission("Email Template", "create", throw=True)
+	require_permission("Email Template", "create")
 	source = frappe.get_doc("Email Template", template_name, for_update=True)
-	source.check_permission("write")
+	check_doc_permission(source, "write")
 	group = source.get("custom_version_group") or source.name
 	frappe.db.get_value("Email Template", group, "name", for_update=True)
 	if source.custom_language == language or frappe.db.exists("Email Template", {"custom_version_group": group, "custom_language": language}):
@@ -98,7 +99,7 @@ def add_language_version(template_name, language, new_name, master_name=None):
 		source.db_set("custom_version_group", group, update_modified=False)
 	if master_name:
 		master = frappe.get_doc("Email Template Master", master_name)
-		master.check_permission("read")
+		check_doc_permission(master, "read")
 		if not master.enabled or master.custom_language != language or master.custom_email_type != source.custom_email_type:
 			frappe.throw(_("Choose a master for the target language and email type"))
 		from finbyzreach.email_template_builder.library import create_email_from_master
@@ -122,7 +123,7 @@ def add_language_version(template_name, language, new_name, master_name=None):
 @frappe.whitelist(methods=["GET"])
 def email_setup(template_name):
 	doc = frappe.get_doc("Email Template", template_name)
-	doc.check_permission("read")
+	check_doc_permission(doc, "read")
 	return {
 		"language": doc.get("custom_language") or "", "folder": doc.get("custom_folder") or "",
 		"email_type": doc.get("custom_email_type") or "", "has_unsubscribe": _has_unsubscribe(doc.name),
@@ -142,9 +143,9 @@ def _has_unsubscribe(template_name):
 @frappe.whitelist(methods=["POST"])
 def duplicate_email(template_name, new_name=None):
 	"""EM-41: an independent copy of an email (its own name, no shared language group)."""
-	frappe.has_permission("Email Template", "create", throw=True)
+	require_permission("Email Template", "create")
 	source = frappe.get_doc("Email Template", template_name)
-	source.check_permission("read")
+	check_doc_permission(source, "read")
 	base = str(new_name or "").strip() or f"{source.name} (copy)"
 	if len(base) > 140:
 		frappe.throw(_("Choose a name of at most 140 characters"))
@@ -168,11 +169,11 @@ def move_emails_to_folder(template_names, folder=None):
 	if not isinstance(names, list) or not names or len(names) > 200:
 		frappe.throw(_("Select between 1 and 200 emails"))
 	if folder:
-		frappe.get_doc("Email Folder", folder).check_permission("read")
+		check_doc_permission(frappe.get_doc("Email Folder", folder), "read")
 	moved = 0
 	for name in names:
 		doc = frappe.get_doc("Email Template", name)
-		doc.check_permission("write")
+		check_doc_permission(doc, "write")
 		if (doc.get("custom_folder") or None) != (folder or None):
 			doc.db_set("custom_folder", folder or None)
 			moved += 1
@@ -186,7 +187,7 @@ def email_usage(template_names):
 	if not isinstance(names, list):
 		frappe.throw(_("Invalid list of emails"))
 	names = [str(name) for name in names[:100] if name]
-	frappe.has_permission("Email Template", "read", throw=True)
+	require_permission("Email Template", "read")
 	if names:
 		names = frappe.get_list("Email Template", filters={"name": ["in", names]}, pluck="name", limit_page_length=0)
 	result = {name: {"status": "", "used_in": [], "send_time": ""} for name in names}

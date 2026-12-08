@@ -1,6 +1,7 @@
 """A win-back email held for a person to read, edit and approve before it is sent."""
 
 import frappe
+from finbyzreach.permission_messages import check_doc_permission
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, now_datetime
@@ -70,7 +71,7 @@ class InactiveCustomerDraft(Document):
 
 	def _check_reviewer(self):
 		frappe.only_for(REVIEWER_ROLES)
-		self.check_permission("write")
+		check_doc_permission(self, "write")
 
 	def _close(self, status, message=None, sent=False):
 		values = {"status": status, "reviewed_by": frappe.session.user, "error_message": message}

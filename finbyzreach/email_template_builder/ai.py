@@ -5,6 +5,7 @@ import re
 from copy import deepcopy
 
 import frappe
+from finbyzreach.permission_messages import require_permission
 from frappe import _
 
 from frappe.utils.jinja import validate_template
@@ -756,7 +757,7 @@ def create_template_with_ai(prompt, template_name=None, subject=None, reference_
 	"""
 	_require_designer()
 	template_doctype = normalize_template_doctype(template_doctype)
-	frappe.has_permission(template_doctype, "create", throw=True)
+	require_permission(template_doctype, "create")
 
 	settings = _settings()
 	prompt = str(prompt or "").strip()
