@@ -6,6 +6,8 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from frappe.utils import now_datetime
+
 from finbyzreach import ab_test, email_marketing
 
 
@@ -100,6 +102,62 @@ class AbDecisionTest(TestCase):
 			result, reschedule, _set = self._decide(status=status, broadcast=broadcast)
 			self.assertIsNone(result)
 			reschedule.assert_not_called()
+
+
+class AbDecideDueTestsTest(TestCase):
+	def run_job(self, names, decide_side_effect=None, due=None):
+		due = due or (lambda name: True)
+		with patch.object(frappe.db, "has_column", return_value=True), \
+				patch.object(frappe, "get_all", return_value=names), \
+				patch.object(ab_test, "_due_for_retry", side_effect=due), \
+				patch.object(ab_test, "decide", side_effect=decide_side_effect) as decide, \
+				patch.object(ab_test, "_record_failure", return_value=1) as record, \
+				patch.object(frappe.db, "commit"), patch.object(frappe.db, "rollback"), \
+				patch.object(frappe, "log_error"), patch.object(frappe.cache, "delete_value"):
+			ab_test.decide_due_tests()
+		return decide, record
+
+	def test_failing_campaigns_in_backoff_do_not_starve_the_others(self):
+		failing = [f"BAD-{i}" for i in range(50)]
+		decide, _record = self.run_job(failing + ["GOOD"], due=lambda name: not name.startswith("BAD"))
+		decide.assert_called_once_with("GOOD")
+
+	def test_a_failure_is_recorded_and_does_not_stop_the_run(self):
+		def fail_first(name):
+			if name == "A":
+				raise RuntimeError("boom")
+
+		decide, record = self.run_job(["A", "B"], decide_side_effect=fail_first)
+		self.assertEqual([call.args[0] for call in decide.call_args_list], ["A", "B"])
+		record.assert_called_once_with("A")
+
+	def test_backoff_grows_and_is_capped_and_gives_up_after_five_failures(self):
+		self.assertEqual([ab_test._backoff_minutes(n) for n in (1, 2, 3, 4, 5, 6, 9)], [10, 20, 40, 80, 160, 320, 360])
+		with patch.object(ab_test, "_failure_state", return_value={"count": ab_test.MAX_DECIDE_FAILURES, "retry_at": None}):
+			self.assertFalse(ab_test._due_for_retry("X"))
+		with patch.object(ab_test, "_failure_state", return_value={"count": 2, "retry_at": "2999-01-01 00:00:00"}):
+			self.assertFalse(ab_test._due_for_retry("X"))
+		with patch.object(ab_test, "_failure_state", return_value={"count": 2, "retry_at": "2000-01-01 00:00:00"}):
+			self.assertTrue(ab_test._due_for_retry("X"))
+
+	def test_a_test_waits_while_test_mails_are_still_in_the_queue(self):
+		from frappe.utils import add_to_date
+
+		def decide_with(ends_at, waiting):
+			campaign = frappe._dict(custom_ab_status="Testing", custom_broadcast_status="Sending",
+				custom_ab_metric="Opens", custom_ab_ends_at=ends_at)
+			with patch.object(frappe, "get_doc", return_value=campaign), \
+					patch.object(frappe.db, "count", return_value=waiting), \
+					patch.object(ab_test, "results", return_value=stats(10, 2, 10, 6)), \
+					patch.object(frappe, "get_all", return_value=[]), \
+					patch.object(frappe.db, "set_value"):
+				return ab_test.decide("CAMP")
+
+		recent = add_to_date(now_datetime(), hours=-1)
+		stale = add_to_date(now_datetime(), hours=-(ab_test.DECIDE_GRACE_HOURS + 1))
+		self.assertEqual(decide_with(recent, 4), {"deferred": 4})
+		self.assertEqual(decide_with(stale, 4)["winner"], "B")
+		self.assertEqual(decide_with(recent, 0)["winner"], "B")
 
 
 class AbVariantContentTest(TestCase):

@@ -97,6 +97,12 @@ def variant_content(campaign, recipient):
 
 # Email Campaign delivery statuses reached only after SMTP handoff.
 HANDED_OFF_STATUSES = ("Sent", "Bounced", "Soft-Bounced", "Marked As Spam")
+# Test recipients that have not left the queue yet. A winner picked now would be chosen on partial data.
+IN_FLIGHT_STATUSES = ("Planned", "Processing", "Queued")
+# How long past its end time a test waits for the last test mails to leave before it is decided anyway.
+DECIDE_GRACE_HOURS = 6
+MAX_DECIDE_FAILURES = 5
+FAILURE_KEY = "finbyzreach_ab_decide_failure|"
 
 
 def results(campaign_name):
@@ -149,6 +155,15 @@ def decide(campaign_name):
 	campaign = frappe.get_doc("Campaign", campaign_name, for_update=True)
 	if campaign.custom_ab_status != "Testing" or campaign.custom_broadcast_status not in ("Scheduled", "Sending"):
 		return None
+	waiting = frappe.db.count(
+		"Email Campaign",
+		{"campaign_name": campaign_name, "custom_ab_phase": "Test", "custom_delivery_status": ["in", list(IN_FLIGHT_STATUSES)]},
+	)
+	if waiting:
+		ends_at = campaign.get("custom_ab_ends_at")
+		if not ends_at or now_datetime() < add_to_date(get_datetime(ends_at), hours=DECIDE_GRACE_HOURS):
+			# Sending stalled or is slow: wait for the test mails instead of choosing on partial results.
+			return {"deferred": waiting}
 	stats = results(campaign_name)
 	winner = choose_winner(stats, campaign.custom_ab_metric)
 	rest = frappe.get_all(
@@ -173,20 +188,62 @@ def decide(campaign_name):
 	return {"winner": winner, "stats": stats, "released": len(rest)}
 
 
+def _backoff_minutes(failures):
+	return min(10 * 2 ** (max(failures, 1) - 1), 360)
+
+
+def _failure_state(name):
+	state = frappe.cache.get_value(FAILURE_KEY + name)
+	return state if isinstance(state, dict) else {"count": 0, "retry_at": None}
+
+
+def _due_for_retry(name):
+	"""A test that keeps failing waits longer each time and is given up on after a few tries."""
+	state = _failure_state(name)
+	if state["count"] >= MAX_DECIDE_FAILURES:
+		return False
+	return not state["retry_at"] or now_datetime() >= get_datetime(state["retry_at"])
+
+
+def _record_failure(name):
+	count = _failure_state(name)["count"] + 1
+	frappe.cache.set_value(
+		FAILURE_KEY + name,
+		{"count": count, "retry_at": str(add_to_date(now_datetime(), minutes=_backoff_minutes(count)))},
+		expires_in_sec=7 * 86400,
+	)
+	return count
+
+
 def decide_due_tests():
-	"""Scheduler job: decide every test whose time is over."""
+	"""Scheduler job: decide every test whose time is over.
+
+	A test that fails is retried with a growing pause (10 min, 20 min, ... up to 6 h) and left alone after
+	five failures, so a handful of broken campaigns cannot use up every run and starve the others.
+	"""
 	if not frappe.db.has_column("Campaign", "custom_ab_status"):
 		return
+	decided = 0
 	for name in frappe.get_all(
 		"Campaign",
 		filters={"custom_ab_status": "Testing", "custom_broadcast_status": ["in", ["Scheduled", "Sending"]], "custom_ab_ends_at": ["<=", now_datetime()]},
 		order_by="custom_ab_ends_at asc, name asc",
 		pluck="name",
-		limit_page_length=50,
+		limit_page_length=500,
 	):
+		if decided >= 50:
+			break
+		if not _due_for_retry(name):
+			continue
+		decided += 1
 		try:
 			decide(name)
 			frappe.db.commit()
+			frappe.cache.delete_value(FAILURE_KEY + name)
 		except Exception:
 			frappe.db.rollback()
-			frappe.log_error(title=f"A/B test decision failed for {name}")
+			count = _record_failure(name)
+			title = f"A/B test decision failed for {name}"
+			if count >= MAX_DECIDE_FAILURES:
+				title = f"A/B test decision given up for {name} after {count} failures"
+			frappe.log_error(title=title)
