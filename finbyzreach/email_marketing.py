@@ -71,7 +71,7 @@ WEEKDAY_FIELDS = (
 	"send_saturday",
 	"send_sunday",
 )
-from finbyzreach.consent import email_policy, consent_exclusion, suppressed_addresses
+from finbyzreach.consent import email_policy, consent_exclusion, effective_status, suppressed_addresses
 
 FEEDBACK_DELIVERY_STATUSES = ("Bounced", "Soft-Bounced", "Marked As Spam")
 # Delivery outcomes also written as Email Tracking Events, for segment and workflow conditions.
@@ -843,10 +843,13 @@ def resolve_campaign_audience(campaign):
 			preference_rows.extend(frappe.get_all(
 				"Email Subscription Preference",
 				filters={"email": ["in", emails]},
-				fields=["email", "subscription_topic", "status"],
+				fields=["email", "subscription_topic", "status", "confirmation_expires_on"],
 				limit_page_length=0,
 			))
-	preference_statuses = {(row.email, row.subscription_topic): row.status for row in preference_rows}
+	preference_statuses = {
+		(row.email, row.subscription_topic): effective_status(row.status, row.get("confirmation_expires_on"))
+		for row in preference_rows
+	}
 	global_unsubscribed = _globally_unsubscribed_emails(
 		{email for email in normalized_by_lead.values() if email}
 	)

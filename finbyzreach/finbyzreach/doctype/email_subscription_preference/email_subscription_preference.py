@@ -18,3 +18,7 @@ class EmailSubscriptionPreference(Document):
 		if self.status not in ("Pending", "Subscribed", "Unsubscribed", "Expired"):
 			frappe.throw("Invalid subscription status")
 		
+
+def on_doctype_update():
+	# Preferences are read by address in the preference center and in every consent check.
+	frappe.db.add_index("Email Subscription Preference", ["email"])

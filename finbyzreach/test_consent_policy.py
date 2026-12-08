@@ -23,6 +23,22 @@ class TestConsentPolicy(TestCase):
 			clock.start()
 			self.addCleanup(clock.stop)
 
+	def test_expired_pending_does_not_deliver_even_when_pending_is_allowed(self):
+		p = policy(); p.deliver_while_pending = 1
+		past, future = datetime(2026, 11, 24, 11), datetime(2026, 11, 25, 12)
+		self.assertEqual(consent.effective_status("Pending", past), "Expired")
+		self.assertEqual(consent.effective_status("Pending", future), "Pending")
+		self.assertEqual(consent.effective_status("Subscribed", past), "Subscribed")
+		row = frappe._dict(status="Pending", confirmation_expires_on=past)
+		with patch.object(consent.frappe.db, "get_value", return_value=row) as get_value:
+			reason = consent.consent_exclusion("person@example.com", "Updates", policy=p, suppressions={})
+		self.assertIsNotNone(reason)
+		# Looked up by record name (primary key), not by an unindexed email filter.
+		self.assertEqual(get_value.call_args.args[1], preferences.preference_name("person@example.com", "Updates"))
+		row.confirmation_expires_on = future
+		with patch.object(consent.frappe.db, "get_value", return_value=row):
+			self.assertIsNone(consent.consent_exclusion("person@example.com", "Updates", policy=p, suppressions={}))
+
 	def test_required_consent_and_pending_policy_matrix(self):
 		for pending in (0, 1):
 			for state in (None, "Unsubscribed", "Pending", "Subscribed"):

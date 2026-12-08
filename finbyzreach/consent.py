@@ -5,7 +5,7 @@ from hashlib import sha256
 
 import frappe
 from frappe import _
-from frappe.utils import cint, now_datetime
+from frappe.utils import cint, get_datetime, now_datetime
 
 TRANSACTIONAL = "Transactional"
 UNSUBSCRIBE_MISSING = "The email has no unsubscribe link. Add an Unsubscribe link block to the email, or use the Transactional email type."
@@ -65,6 +65,13 @@ def suppressed_addresses(emails):
 	return result
 
 
+def effective_status(status, confirmation_expires_on=None):
+	"""A Pending double opt-in whose link has run out counts as Expired, before the daily job marks it."""
+	if status == "Pending" and confirmation_expires_on and get_datetime(confirmation_expires_on) < now_datetime():
+		return "Expired"
+	return status
+
+
 def consent_exclusion(email, email_type, *, policy=None, status=None, status_loaded=False, suppressions=None):
 	"""Return one reason or None. Batch callers pass loaded policy/status/blocks."""
 	email = str(email or "").strip().lower()
@@ -79,7 +86,11 @@ def consent_exclusion(email, email_type, *, policy=None, status=None, status_loa
 	if email_type == TRANSACTIONAL:
 		return None
 	if not status_loaded:
-		status = frappe.db.get_value("Email Subscription Preference", {"email": email, "subscription_topic": email_type}, "status")
+		# The record name is a hash of (email, type), so this is a primary key read, not a table scan.
+		from finbyzreach.subscription_preferences import preference_name
+		row = frappe.db.get_value("Email Subscription Preference", preference_name(email, email_type),
+			["status", "confirmation_expires_on"], as_dict=True)
+		status = effective_status(row.status, row.confirmation_expires_on) if row else None
 	if status == "Unsubscribed":
 		return _("Unsubscribed from {0}").format(email_type)
 	if not cint(policy.consent_required):

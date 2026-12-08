@@ -21,9 +21,12 @@ class ConsentRegressionTest(TestCase):
 
     def test_optional_consent_loads_the_real_preference(self):
         policy = frappe._dict(available=True, name="Updates", consent_required=0)
-        with patch.object(frappe.db, "get_value", return_value="Unsubscribed") as read:
+        row = frappe._dict(status="Unsubscribed", confirmation_expires_on=None)
+        with patch.object(frappe.db, "get_value", return_value=row) as read:
             self.assertIsNotNone(consent.consent_exclusion("a@example.com", "Updates", policy=policy, suppressions={}))
-        read.assert_any_call("Email Subscription Preference", {"email": "a@example.com", "subscription_topic": "Updates"}, "status")
+        from finbyzreach.subscription_preferences import preference_name
+        read.assert_any_call("Email Subscription Preference", preference_name("a@example.com", "Updates"),
+            ["status", "confirmation_expires_on"], as_dict=True)
 
     def test_soft_bounce_lookup_is_exact_and_bounded(self):
         with patch.object(frappe, "get_all", return_value=[]) as lookup:

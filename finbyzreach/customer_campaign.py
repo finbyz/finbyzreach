@@ -7,7 +7,7 @@ from frappe import _
 from frappe.utils import cint
 
 from finbyzreach.subscription_preferences import is_subscribed
-from finbyzreach.consent import email_policy, consent_exclusion, suppressed_addresses
+from finbyzreach.consent import email_policy, consent_exclusion, effective_status, suppressed_addresses
 
 
 def contact_for_customer(customer_name, contact_name):
@@ -93,9 +93,10 @@ def resolve_customer_audience(campaign):
 			for row in frappe.get_all(
 				"Email Subscription Preference",
 				filters={"email": ["in", emails], "subscription_topic": ["in", topics]},
-				fields=["email", "subscription_topic", "status"], limit_page_length=0,
+				fields=["email", "subscription_topic", "status", "confirmation_expires_on"], limit_page_length=0,
 			):
-				preference_statuses_by_email.setdefault(row.email, {})[row.subscription_topic] = row.status
+				preference_statuses_by_email.setdefault(row.email, {})[row.subscription_topic] = effective_status(
+					row.status, row.get("confirmation_expires_on"))
 	policy = email_policy(campaign.get("custom_subscription_topic"))
 	blocks = suppressed_addresses(contact_emails)
 	seen = set()
