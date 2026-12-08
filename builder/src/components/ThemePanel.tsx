@@ -2,6 +2,7 @@ import { useFrappeGetCall, useFrappePostCall } from 'frappe-react-sdk'
 import { useState } from 'react'
 
 import { API_METHODS } from '../lib/api'
+import { useBuilder } from '../hooks/useBuilder'
 import { useNotifications } from '../hooks/useNotifications'
 import type { ApiResponse, BuilderSettings } from '../types'
 
@@ -22,6 +23,7 @@ export function ThemePanel({ settings, readOnly, onSetting }: {
   onSetting: (key: keyof BuilderSettings, value: string | number) => void
 }) {
   const { notify } = useNotifications()
+  const { permissions } = useBuilder()
   const list = useFrappeGetCall<ApiResponse<ThemeRow[]>>(API_METHODS.listThemes, undefined, API_METHODS.listThemes, { shouldRetryOnError: false, revalidateOnFocus: false })
   const save = useFrappePostCall<ApiResponse<ThemeRow>>(API_METHODS.saveTheme)
   const remove = useFrappePostCall<ApiResponse<{ deleted: string }>>(API_METHODS.deleteTheme)
@@ -77,12 +79,12 @@ export function ThemePanel({ settings, readOnly, onSetting }: {
     </label>
     <div className="button-row">
       <button type="button" className="secondary-button" disabled={readOnly || !current} onClick={apply}>Apply to this email</button>
-      <button type="button" className="secondary-button" disabled={readOnly || !current || remove.loading} onClick={() => void deleteSelected()}>Delete theme</button>
+      <button type="button" className="secondary-button" disabled={readOnly || !permissions.delete_theme || !current || remove.loading} title={permissions.delete_theme ? undefined : 'Your account has no Delete permission on Email Builder Theme'} onClick={() => void deleteSelected()}>Delete theme</button>
     </div>
     <label className="field"><span>Save this design as a theme</span>
       <input value={name} placeholder={current ? `Name (empty replaces “${current.theme_name}”)` : 'Theme name'} onChange={(event) => setName(event.target.value)} aria-label="Theme name" />
     </label>
-    <button type="button" className="secondary-button" disabled={readOnly || save.loading} onClick={() => void saveCurrent()}>{save.loading ? 'Saving…' : 'Save theme'}</button>
+    <button type="button" className="secondary-button" disabled={readOnly || !permissions.create_theme || save.loading} title={permissions.create_theme ? undefined : 'Your account has no Create permission on Email Builder Theme'} onClick={() => void saveCurrent()}>{save.loading ? 'Saving…' : 'Save theme'}</button>
     <p className="helper-text">A theme keeps colors, fonts, button style and dark-mode colors. It never changes the content of an email.</p>
   </div>
 }

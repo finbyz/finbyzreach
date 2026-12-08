@@ -142,6 +142,22 @@ export type BuilderDocument = {
   metadata: BuilderMetadata
 }
 
+export type BuilderPermissions = {
+  write: boolean
+  email: boolean
+  create_component: boolean
+  create_theme: boolean
+  delete_theme: boolean
+}
+
+export const DEFAULT_BUILDER_PERMISSIONS: BuilderPermissions = {
+  write: true,
+  email: true,
+  create_component: true,
+  create_theme: true,
+  delete_theme: true,
+}
+
 export type BuilderLoadResponse = {
   name: string
   template_doctype: BuilderTemplateDoctype
@@ -151,6 +167,7 @@ export type BuilderLoadResponse = {
   schema: BuilderSchema
   modified: string
   can_write?: boolean
+  permissions?: Partial<BuilderPermissions>
   reference_doctype: string
   preview_document: string
   validate_dynamic_fields?: boolean

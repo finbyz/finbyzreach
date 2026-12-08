@@ -1,11 +1,12 @@
 import { useCallback, useReducer } from 'react'
 
 import type { RecoveryDraft } from '../components/BuilderDialogs'
+import { DEFAULT_BUILDER_PERMISSIONS, type BuilderPermissions } from '../types'
 
 type TemplateState = {
   modified: string
   mode: string
-  canWrite: boolean
+  permissions: BuilderPermissions
   requiresOverwrite: boolean
   saving: boolean
   saveConflict: string
@@ -24,7 +25,7 @@ type TemplateAction =
 const INITIAL_TEMPLATE_STATE: TemplateState = {
   modified: '',
   mode: 'Visual',
-  canWrite: true,
+  permissions: DEFAULT_BUILDER_PERMISSIONS,
   requiresOverwrite: false,
   saving: false,
   saveConflict: '',

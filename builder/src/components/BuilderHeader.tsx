@@ -11,6 +11,7 @@ export const BuilderHeader = memo(function BuilderHeader() {
     templateDoctype,
     mode,
     isReadOnly,
+    permissions,
     dirty,
     saving,
     saveConflict,
@@ -93,7 +94,7 @@ export const BuilderHeader = memo(function BuilderHeader() {
           <div className="builder-action-cluster builder-action-cluster--primary" aria-label="Send and save">
             {aiEnabled && <button type="button" className="button button--secondary button--ai" data-action="ai-rewrite" onClick={openAiRewrite} disabled={isReadOnly} title="Rewrite this email with AI" aria-label="AI rewrite"><Sparkles size={15} /><span>AI Rewrite</span></button>}
             <button type="button" className="button button--secondary" data-action="preview" onClick={retryPreview} disabled={sdk.preview.loading} title="Preview" aria-label="Preview"><Eye size={15} /><span>Preview</span></button>
-            <button type="button" className="button button--secondary" data-action="test" onClick={openTestDialog} title="Send test email" aria-label="Send test email"><Send size={15} /><span>Test email</span></button>
+            <button type="button" className="button button--secondary" data-action="test" onClick={openTestDialog} disabled={!permissions.email} title={permissions.email ? 'Send test email' : 'Your account has no Email permission on this email'} aria-label="Send test email"><Send size={15} /><span>Test email</span></button>
             <button type="button" className="button button--primary" data-action="save" onClick={saveTemplate} disabled={isReadOnly || saving || !dirty} title={saveLabel} aria-label={saveLabel}><Save size={15} /><span>{saving ? 'Saving' : 'Save'}</span></button>
           </div>
         </div>

@@ -21,7 +21,7 @@ import { getErrorMessage, isConcurrencyError } from '../lib/errors'
 import { documentLabel, documentNoun } from '../lib/naming'
 import { analyzeReferenceDoctypeUsage, defaultReferenceDoctype, removeReferenceDependentContent, type PendingReferenceDoctypeChange } from '../lib/referenceDoctype'
 import { collectBuilderSuggestions } from '../lib/suggestions'
-import type { BlockType, BuilderBlock, BuilderDocument, BuilderSection, BuilderTemplateDoctype, LayoutType, Selection } from '../types'
+import { DEFAULT_BUILDER_PERMISSIONS, type BlockType, type BuilderBlock, type BuilderDocument, type BuilderSection, type BuilderTemplateDoctype, type LayoutType, type Selection } from '../types'
 import type { RecoveryDraft } from '../components/BuilderDialogs'
 
 const AUTOSAVE_IDLE_DELAY_MS = 4000
@@ -49,7 +49,7 @@ export function useEmailBuilderController() {
   const {
     modified,
     mode,
-    canWrite,
+    permissions,
     requiresOverwrite,
     saving,
     saveConflict,
@@ -144,7 +144,7 @@ export function useEmailBuilderController() {
 
   useEffect(() => () => { mounted.current = false }, [])
 
-  const readOnlyReason = !canWrite ? 'no-write' : saveConflict ? 'conflict' : mode !== 'Visual' && !visualEditingUnlocked ? 'raw-html' : ''
+  const readOnlyReason = !permissions.write ? 'no-write' : saveConflict ? 'conflict' : mode !== 'Visual' && !visualEditingUnlocked ? 'raw-html' : ''
   const isReadOnly = Boolean(readOnlyReason)
 
   const {
@@ -226,7 +226,7 @@ export function useEmailBuilderController() {
     patchTemplateState({
       modified: loaded.modified,
       mode: loaded.mode,
-      canWrite: loaded.can_write !== false,
+      permissions: { ...DEFAULT_BUILDER_PERMISSIONS, ...loaded.permissions, write: loaded.can_write !== false && loaded.permissions?.write !== false },
       requiresOverwrite: Boolean(loaded.requires_overwrite_confirmation),
       saveConflict: '',
       recoveryDraft: browserDraft,
@@ -702,11 +702,15 @@ export function useEmailBuilderController() {
   const requestSaveComponent = useCallback((selected: NonNullable<Selection>) => {
     if (isReadOnly) return
     if (!document) return
+    if (!permissions.create_component) {
+      notify('Your account has no Create permission on Email Builder Component. Ask your administrator to grant you access.', 'error')
+      return
+    }
     setSelection(selected)
     setComponentName('')
     setComponentCategory(selected.kind === 'block' && findBlock(document.schema, selected.id)?.block.type === 'button' ? 'CTA' : 'Content')
     setModal('save-component')
-  }, [document, isReadOnly, setComponentCategory, setComponentName, setModal, setSelection])
+  }, [document, isReadOnly, notify, permissions.create_component, setComponentCategory, setComponentName, setModal, setSelection])
 
   const insertSavedComponent = useCallback(async (componentNameToInsert: string) => {
     if (isReadOnly) return
@@ -748,6 +752,10 @@ export function useEmailBuilderController() {
 
 
   const restoreRevision = useCallback(async (name: string) => {
+    if (!permissions.write) {
+      notify('Your account has no Write permission on this email. Ask your administrator to grant you access.', 'error')
+      return
+    }
     if (isReadOnly) {
       setModal(saveConflict ? 'conflict' : 'visual-unlock')
       return
@@ -764,7 +772,7 @@ export function useEmailBuilderController() {
     } catch (error) {
       if (!handleConcurrentEdit(error)) notify(getErrorMessage(error, 'Revision could not be restored.'), 'error')
     }
-  }, [documentRef, draftKey, handleConcurrentEdit, isReadOnly, modified, notify, realtime.clientId, saveConflict, sdk.load, sdk.restoreRevision, setDocument, setModal, templateDoctype, templateName])
+  }, [documentRef, draftKey, handleConcurrentEdit, isReadOnly, modified, notify, permissions.write, realtime.clientId, saveConflict, sdk.load, sdk.restoreRevision, setDocument, setModal, templateDoctype, templateName])
 
   const components = sdk.components.data?.message ?? EMPTY_COMPONENTS
   const mergeFields = sdk.mergeFields.data?.message ?? EMPTY_MERGE_FIELDS
@@ -796,6 +804,7 @@ export function useEmailBuilderController() {
     mode,
     isReadOnly,
     readOnlyReason,
+    permissions,
     visualEditingUnlocked,
     requestVisualEditing,
     confirmVisualEditing,

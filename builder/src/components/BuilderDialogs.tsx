@@ -182,7 +182,7 @@ function ImagePickerDialog() {
   </Modal>
 }
 
-function RevisionCard({ revision, latest, onPreview, onRestore }: { revision: RevisionSummary; latest: boolean; onPreview: (name: string) => void; onRestore: (name: string) => void }) {
+function RevisionCard({ revision, latest, canRestore, onPreview, onRestore }: { revision: RevisionSummary; latest: boolean; canRestore: boolean; onPreview: (name: string) => void; onRestore: (name: string) => void }) {
   return (
     <article className={'revision-card' + (latest ? ' is-latest' : '')}>
       <div className="revision-card__main">
@@ -201,7 +201,7 @@ function RevisionCard({ revision, latest, onPreview, onRestore }: { revision: Re
       </div>
       <div className="revision-card__actions">
         <button type="button" className="button button--secondary" onClick={() => onPreview(revision.name)}><Eye size={14} /> Preview</button>
-        <button type="button" className="button button--secondary revision-restore" onClick={() => onRestore(revision.name)}><RotateCcw size={14} /> Restore</button>
+        <button type="button" className="button button--secondary revision-restore" disabled={!canRestore} title={canRestore ? undefined : 'Your account has no Write permission on this email'} onClick={() => onRestore(revision.name)}><RotateCcw size={14} /> Restore</button>
       </div>
     </article>
   )
@@ -808,6 +808,7 @@ export const BuilderDialogs = memo(function BuilderDialogs() {
     saveReusableContent,
     retryRevisions,
     restoreRevisionByName,
+    permissions,
     previewRevisionByName,
     backToHistory,
     discardRecoveryDraft,
@@ -903,7 +904,7 @@ export const BuilderDialogs = memo(function BuilderDialogs() {
       </Modal>}
 
       {modal === 'history' && <Modal title="Revision history" onClose={closeModal} width={820}>
-        {sdk.revisions.isLoading ? <Spinner label="Loading revisions" /> : sdk.revisions.error ? <div className="history-error"><strong>Revision history could not be loaded</strong><span>{getErrorMessage(sdk.revisions.error)}</span><button type="button" className="button button--secondary" onClick={retryRevisions}>Try again</button></div> : <div className="history-panel"><div className="history-summary"><span><strong>{revisions.length}</strong><small>saved revisions</small></span><p>Restore creates a new revision, so historical versions stay immutable.</p></div><div className="revision-list">{revisions.map((revision, index) => <RevisionCard key={revision.name} revision={revision} latest={index === 0} onPreview={previewRevisionByName} onRestore={restoreRevisionByName} />)}{!revisions.length && <p className="empty-dialog">No saved revisions yet.</p>}</div></div>}
+        {sdk.revisions.isLoading ? <Spinner label="Loading revisions" /> : sdk.revisions.error ? <div className="history-error"><strong>Revision history could not be loaded</strong><span>{getErrorMessage(sdk.revisions.error)}</span><button type="button" className="button button--secondary" onClick={retryRevisions}>Try again</button></div> : <div className="history-panel"><div className="history-summary"><span><strong>{revisions.length}</strong><small>saved revisions</small></span><p>Restore creates a new revision, so historical versions stay immutable.</p></div><div className="revision-list">{revisions.map((revision, index) => <RevisionCard key={revision.name} revision={revision} latest={index === 0} canRestore={permissions.write} onPreview={previewRevisionByName} onRestore={restoreRevisionByName} />)}{!revisions.length && <p className="empty-dialog">No saved revisions yet.</p>}</div></div>}
       </Modal>}
 
       {modal === 'suggestions' && <Modal title="Builder suggestions" onClose={closeModal} width={720}>
