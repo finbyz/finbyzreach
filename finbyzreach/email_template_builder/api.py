@@ -588,6 +588,14 @@ def load_builder(template_name, template_doctype=None):
 		"can_save": can_save,
 		# Write permission on this one email. Without it the builder opens read-only.
 		"can_write": bool(doc.has_permission("write")),
+		# What this user may do from inside the builder. The buttons follow it.
+		"permissions": {
+			"write": bool(doc.has_permission("write")),
+			"email": bool(doc.has_permission("email")),
+			"create_component": bool(frappe.has_permission("Email Builder Component", "create")),
+			"create_theme": bool(frappe.has_permission("Email Builder Theme", "create")),
+			"delete_theme": bool(frappe.has_permission("Email Builder Theme", "delete")),
+		},
 		"schema_version": doc.get("custom_builder_schema_version") or 1,
 		"content_hash": doc.get("custom_builder_content_hash") or "",
 		"preheader": doc.get("custom_preheader_text") or "",

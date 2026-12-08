@@ -929,7 +929,8 @@ def generate_ai_rewrite(template_name, schema, metadata=None, prompt=None, chat_
 	saves through the normal path.
 	"""
 	template_doctype = normalize_template_doctype(template_doctype)
-	doc = _template(template_name, template_doctype=template_doctype)
+	# The AI run costs money and only makes sense for someone who can save the result.
+	doc = _template(template_name, "write", template_doctype=template_doctype)
 
 	settings = _settings()
 	prompt = str(prompt or "").strip()

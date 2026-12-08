@@ -122,3 +122,12 @@ class TestPermissionMessages(IntegrationTestCase):
 
 		source = open(api.__file__).read()
 		self.assertIn('"can_write": bool(doc.has_permission("write"))', source)
+		for key in ("write", "email", "create_component", "create_theme", "delete_theme"):
+			self.assertIn(f'"{key}": bool(', source)
+
+	def test_ai_rewrite_needs_write_on_the_template(self):
+		from finbyzreach.email_template_builder import ai
+
+		source = open(ai.__file__).read()
+		start = source.index("def generate_ai_rewrite")
+		self.assertIn('_template(template_name, "write", template_doctype=template_doctype)', source[start : start + 1200])
