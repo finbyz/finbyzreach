@@ -11,6 +11,17 @@ from finbyzreach import legacy_subscription_reconfirmation as legacy
 
 
 class TestSubscriptionPreferences(unittest.TestCase):
+	def test_public_topic_only_response_is_independent_of_address_state(self):
+		from finbyzreach import consent
+
+		request = preferences._request_public_address.__wrapped__
+		with (
+			patch.object(consent, "suppressed_addresses", side_effect=[{"person@example.com"}, set(), set()]),
+			patch.object(preferences, "request_subscription", side_effect=["Subscribed", "Pending"]),
+		):
+			replies = [request("person@example.com", ["Topic"], None, None, None) for _ in range(3)]
+		self.assertEqual(replies, ["Pending", "Pending", "Pending"])
+
 	def test_renewed_confirmation_is_not_expired(self):
 		now = datetime(2026, 11, 30, 12)
 		doc = SimpleNamespace(

@@ -349,15 +349,13 @@ def _request_public_address(email, selected, language, first_name, last_name):
 	if suppressed_addresses([email]):
 		return "Pending"
 	batch = []
-	results = [request_subscription(email, topic, "Public registration", language=language,
-		confirmation_batch=batch, subscriber_names={"first_name": first_name, "last_name": last_name}) for topic in selected]
+	for topic in selected:
+		request_subscription(email, topic, "Public registration", language=language,
+			confirmation_batch=batch, subscriber_names={"first_name": first_name, "last_name": last_name})
 	if batch:
 		_queue_confirmation(email, batch[0][0], "<hr>".join(message for _, message in batch))
-	# Mailing types always get the same answer, so the form does not reveal who is already subscribed.
-	# Topics are preferences only and subscribe at once.
-	if batch or "Pending" in results or any(_topic(topic, active=False).category != "Topic" for topic in selected):
-		return "Pending"
-	return "Subscribed"
+	# The public response is independent of the address's consent and suppression status.
+	return "Pending"
 
 
 def _ensure_public_subscriber_lead(email, name_key=None):
