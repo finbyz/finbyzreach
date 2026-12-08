@@ -71,6 +71,7 @@ class OutboundEmail(Document):
         if party_link and party_link.link_doctype == 'Lead':
             website = frappe.get_value('Lead', party_link.link_name, 'website') or ''
             country = frappe.get_value('Lead', party_link.link_name, 'country') or ''
+        country = country or contact_country(contact)
 
         if not person_details:
             frappe.throw("Insufficient data in Contact to generate emails. Needs person_details.")
@@ -207,6 +208,16 @@ class OutboundEmail(Document):
         }
         return context
 
+
+
+def contact_country(contact):
+    """The country a Contact carries itself (custom_country), used when no linked Lead has one.
+
+    Conditional e-mail blocks for a person who is only a Contact would otherwise get an empty country.
+    """
+    if not frappe.get_meta('Contact').has_field('custom_country'):
+        return ''
+    return contact.get('custom_country') or ''
 
 
 def get_schedule_objective(schedule, index):
