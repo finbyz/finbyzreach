@@ -137,3 +137,9 @@ class TestMailgunApply(TestCase):
 		with patch.object(mailgun, "find_communication", return_value=None):
 			self.assertEqual(mailgun.apply_event({"event": "delivered"}), "unknown message")
 		self.assertEqual(mailgun.apply_event({"event": "opened"}), "ignored")
+
+
+class TestMailgunAddresses(TestCase):
+	def test_cc_and_bcc_count_as_recipients(self):
+		doc = frappe._dict(recipients="To <a@example.com>", cc="b@example.com, A@Example.com", bcc="c@example.com")
+		self.assertEqual(mailgun._addresses(doc), ["a@example.com", "b@example.com", "c@example.com"])

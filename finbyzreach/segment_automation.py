@@ -419,6 +419,12 @@ def validate_main_customer(doc, method=None):
     if main and main not in customers:
         # Customer deletion unlinks Contacts through their normal validation hook.
         doc.custom_reach_main_customer = next(iter(customers)) if len(customers) == 1 else None
+        # This used to be an error. Say what happened, so the change on a saved field is not silent.
+        frappe.msgprint(
+            frappe._('Main customer {0} is not linked to this contact, so it was {1}.').format(
+                main, frappe._('changed to {0}').format(doc.custom_reach_main_customer)
+                if doc.custom_reach_main_customer else frappe._('cleared')),
+            alert=True, indicator='orange')
 
 
 def queue_identity(doctype, name):

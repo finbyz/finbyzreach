@@ -125,9 +125,12 @@ def apply_event(event_data):
 
 
 def _addresses(doc):
-	from finbyzreach.consent import _bounce_addresses
+	"""Every address the mail was sent to: To, Cc and Bcc (Mailgun reports events per address)."""
+	from email.utils import getaddresses
 
-	return _bounce_addresses(doc)
+	values = [str(doc.get(field) or "") for field in ("recipients", "cc", "bcc")]
+	return sorted({address.strip().lower() for _name, address in getaddresses(values)
+		if frappe.utils.validate_email_address(address.strip(), throw=False)})
 
 
 def _suppress_one(doc, event_data, status):

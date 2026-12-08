@@ -178,3 +178,18 @@ class AdditionalBoundaryRegressions(TestCase):
             preferences.request_subscription('a@example.com', 'News', 'Public registration',
                 confirmation_batch=[], subscriber_names={'first_name':'Alice','last_name':'One'})
         remember.assert_called_once_with('PREF:' + hashlib.sha256(b'token').hexdigest(), first_name='Alice', last_name='One')
+
+
+class MainCustomerMessageTest(TestCase):
+    def test_reassigning_the_main_customer_says_so(self):
+        from finbyzreach import segment_automation as automation
+        doc = MagicMock()
+        doc.get.side_effect = lambda key, default=None: {
+            'links': [frappe._dict(link_doctype='Customer', link_name='CUST-2')],
+            'custom_reach_main_customer': 'CUST-1'}.get(key, default)
+        doc.custom_reach_main_customer = 'CUST-1'
+        with patch.object(automation.frappe, 'msgprint') as msgprint:
+            automation.validate_main_customer(doc)
+        self.assertEqual(doc.custom_reach_main_customer, 'CUST-2')
+        msgprint.assert_called_once()
+        self.assertIn('CUST-1', msgprint.call_args.args[0])

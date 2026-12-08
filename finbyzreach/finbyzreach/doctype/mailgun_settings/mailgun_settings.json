@@ -44,7 +44,7 @@
    "label": "Accept Events Up To (minutes old)",
    "default": "1440",
    "depends_on": "enabled",
-   "description": "Mailgun repeats an event for up to 8 hours when this site does not answer, so keep this at 480 or more."
+   "description": "Mailgun repeats an event for up to 8 hours when this site does not answer, so keep this at 480 or more. The lowest value accepted is 60."
   },
   {
    "fieldname": "activity_section",
@@ -76,5 +76,5 @@
   {"role": "System Manager", "read": 1, "write": 1},
   {"role": "Marketing Manager", "read": 1, "write": 1}
  ],
- "modified": "2026-12-07 18:00:00.000000"
+ "modified": "2026-12-08 11:00:00.000000"
 }
