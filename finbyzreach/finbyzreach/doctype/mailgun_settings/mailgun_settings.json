@@ -42,9 +42,9 @@
    "fieldname": "signature_max_age_minutes",
    "fieldtype": "Int",
    "label": "Accept Events Up To (minutes old)",
-   "default": "1440",
+   "default": "480",
    "depends_on": "enabled",
-   "description": "Mailgun repeats an event for up to 8 hours when this site does not answer, so keep this at 480 or more. The lowest value accepted is 60."
+   "description": "Mailgun repeats an event for up to 8 hours when this site does not answer, so keep this at 480 or more; a longer window also lets a captured event be replayed for longer. The lowest value accepted is 60."
   },
   {
    "fieldname": "activity_section",

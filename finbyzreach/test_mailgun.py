@@ -143,3 +143,57 @@ class TestMailgunAddresses(TestCase):
 	def test_cc_and_bcc_count_as_recipients(self):
 		doc = frappe._dict(recipients="To <a@example.com>", cc="b@example.com, A@Example.com", bcc="c@example.com")
 		self.assertEqual(mailgun._addresses(doc), ["a@example.com", "b@example.com", "c@example.com"])
+
+
+class TestMailgunSharedMail(TestCase):
+	def communication(self, status):
+		doc = MagicMock()
+		doc.name = "C-1"
+		doc.delivery_status = status
+		return doc
+
+	def deliver(self, doc, addresses, email, rows):
+		with patch.object(mailgun, "_addresses", return_value=addresses), \
+			patch.object(mailgun.frappe, "get_all", return_value=rows), \
+			patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db, \
+			patch("finbyzreach.consent.capture_delivery_failure") as capture, \
+			patch("finbyzreach.email_marketing.mark_campaign_metrics_dirty"):
+			db.table_exists.return_value = True
+			result = mailgun._apply_delivered(doc, datetime(2026, 12, 8), email)
+		return result, db, capture
+
+	def test_delivered_for_one_address_keeps_the_mail_soft_bounced_for_the_others(self):
+		doc = self.communication("Soft-Bounced")
+		rows = [frappe._dict(name="EC-A", campaign_name="Camp", custom_delivery_status="Soft-Bounced", custom_delivered=0, custom_recipient_email="a@example.com"),
+			frappe._dict(name="EC-B", campaign_name="Camp", custom_delivery_status="Soft-Bounced", custom_delivered=0, custom_recipient_email="b@example.com")]
+		result, db, capture = self.deliver(doc, ["a@example.com", "b@example.com"], "a@example.com", rows)
+		self.assertEqual(result, "Delivered")
+		doc.db_set.assert_not_called()
+		capture.assert_not_called()
+		db.delete.assert_called_once_with("Email Soft Bounce Recipient", {"communication": "C-1", "email": "a@example.com"})
+		# Only the delivered address's row is marked delivered; the soft-bounced status of B is untouched.
+		marked = [call.args[1] for call in db.set_value.call_args_list]
+		self.assertEqual(marked, ["EC-A"])
+
+	def test_delivered_for_a_single_recipient_mail_still_takes_the_soft_bounce_back(self):
+		doc = self.communication("Soft-Bounced")
+		rows = [frappe._dict(name="EC-A", campaign_name="Camp", custom_delivery_status="Soft-Bounced", custom_delivered=0, custom_recipient_email="a@example.com")]
+		result, db, capture = self.deliver(doc, ["a@example.com"], "a@example.com", rows)
+		self.assertEqual(result, "Delivered")
+		doc.db_set.assert_called_once_with("delivery_status", "Sent", update_modified=True)
+		capture.assert_called_once_with(doc)
+		db.delete.assert_not_called()
+
+
+class TestMailgunCounter(TestCase):
+	def test_event_counter_is_one_update_statement(self):
+		with patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db, \
+			patch.object(mailgun, "now_datetime", return_value=datetime(2026, 12, 8)):
+			db.sql.side_effect = [[(1,)], None]
+			mailgun._note_event("delivered")
+		update = [call for call in db.sql.call_args_list if "update" in call.args[0].lower()]
+		self.assertEqual(len(update), 1)
+		self.assertIn("+ 1", update[0].args[0])
+		fields = db.set_single_value.call_args.args[1]
+		self.assertNotIn("events_received", fields)
+		self.assertEqual(fields["last_event_type"], "delivered")

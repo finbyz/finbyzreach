@@ -107,7 +107,7 @@ def apply_event(event_data):
 	kind, status = result
 	doc = frappe.get_doc("Communication", communication)
 	if kind == "delivered":
-		return _apply_delivered(doc, _event_time(event_data))
+		return _apply_delivered(doc, _event_time(event_data), str(event_data.get("recipient") or "").strip().lower())
 	if len(_addresses(doc)) > 1:
 		# A mail with Cc or several To addresses has one Communication, but an event belongs to one address.
 		# Marking the Communication would suppress every address on it, so only the address in the event is handled.
@@ -147,18 +147,26 @@ def _suppress_one(doc, event_data, status):
 	return reason
 
 
-def _apply_delivered(doc, when):
-	rows = frappe.get_all("Email Campaign", filters={"custom_communication": doc.name}, fields=["name", "campaign_name", "custom_delivery_status", "custom_delivered"])
+def _apply_delivered(doc, when, email=""):
+	rows = frappe.get_all("Email Campaign", filters={"custom_communication": doc.name}, fields=["name", "campaign_name", "custom_delivery_status", "custom_delivered", "custom_recipient_email"])
+	shared = len(_addresses(doc)) > 1
+	if shared and email:
+		# One Communication, several addresses: this event says only that this address got the mail.
+		rows = [row for row in rows if str(row.get("custom_recipient_email") or "").strip().lower() == email]
 	if doc.delivery_status == "Soft-Bounced":
-		# Mailgun tries again after a temporary failure. The mail arrived after all, so it is no bounce.
-		doc.db_set("delivery_status", "Sent", update_modified=True)
-		doc.delivery_status = "Sent"
-		from finbyzreach.consent import capture_delivery_failure
+		if shared:
+			# The soft bounce of the other addresses stands; only this address's count is taken back.
+			_clear_soft_bounce(doc, email)
+		else:
+			# Mailgun tries again after a temporary failure. The mail arrived after all, so it is no bounce.
+			doc.db_set("delivery_status", "Sent", update_modified=True)
+			doc.delivery_status = "Sent"
+			from finbyzreach.consent import capture_delivery_failure
 
-		capture_delivery_failure(doc)
-		for row in rows:
-			if row.custom_delivery_status == "Soft-Bounced":
-				frappe.db.set_value("Email Campaign", row.name, "custom_delivery_status", "Sent", update_modified=False)
+			capture_delivery_failure(doc)
+			for row in rows:
+				if row.custom_delivery_status == "Soft-Bounced":
+					frappe.db.set_value("Email Campaign", row.name, "custom_delivery_status", "Sent", update_modified=False)
 	elif doc.delivery_status in ("Bounced", "Marked As Spam"):
 		return "already recorded"
 	from finbyzreach.email_marketing import mark_campaign_metrics_dirty
@@ -171,12 +179,25 @@ def _apply_delivered(doc, when):
 	return "Delivered"
 
 
+def _clear_soft_bounce(doc, email):
+	"""Drop the soft-bounce record of one address of one mail, leaving the other addresses of it alone."""
+	from finbyzreach.consent import BOUNCE_RECIPIENT
+
+	if email and frappe.db.table_exists(BOUNCE_RECIPIENT):
+		frappe.db.delete(BOUNCE_RECIPIENT, {"communication": doc.name, "email": email})
+
+
 def _note_event(event_name):
-	frappe.db.set_single_value(SETTINGS, {
-		"events_received": cint(frappe.db.get_single_value(SETTINGS, "events_received")) + 1,
-		"last_event_at": now_datetime(),
-		"last_event_type": event_name,
-	})
+	"""Count the event with one UPDATE, so two events at once do not both write the same total."""
+	if not frappe.db.sql("select 1 from `tabSingles` where doctype=%s and field='events_received' limit 1", SETTINGS):
+		frappe.db.set_single_value(SETTINGS, "events_received", 0)
+	frappe.db.sql(
+		"update `tabSingles` set value = cast(coalesce(nullif(value, ''), '0') as unsigned) + 1 "
+		"where doctype=%s and field='events_received'",
+		SETTINGS,
+	)
+	frappe.db.set_single_value(SETTINGS, {"last_event_at": now_datetime(), "last_event_type": event_name})
+	frappe.db.value_cache.pop(SETTINGS, None)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
