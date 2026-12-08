@@ -156,6 +156,7 @@ class TestInactiveCustomerFollowup(TestCase):
 			enable_inactive_customer_followup=1,
 			inactive_email_agent="Inactive Agent", inactive_email_type="Updates",
 			email_account="Sales Mail",
+			review_before_sending=0,
 		)
 		row = {
 			"customer": "CUST-1",
@@ -180,6 +181,7 @@ class TestInactiveCustomerFollowup(TestCase):
 			enable_inactive_customer_followup=1,
 			inactive_email_agent="Inactive Agent", inactive_email_type="Updates",
 			email_account="Sales Mail",
+			review_before_sending=0,
 		)
 		row = {
 			"customer": "CUST-1",
@@ -264,6 +266,7 @@ class TestInactiveCustomerFollowup(TestCase):
 			enable_inactive_customer_followup=1,
 			inactive_email_agent="Inactive Agent", inactive_email_type="Updates",
 			email_account="Sales Mail",
+			review_before_sending=0,
 		)
 		row = {
 			"customer": "CUST-ERR",
@@ -398,11 +401,101 @@ class TestInactiveCustomerFollowup(TestCase):
 		)
 
 
+	def _review_setting(self, **extra):
+		return frappe._dict(
+			enable_inactive_customer_followup=1,
+			inactive_email_agent="Inactive Agent",
+			inactive_email_type="Updates",
+			email_account="Sales Mail",
+			followup_cooldown_days=30,
+			**extra,
+		)
+
+	def _run_process(self, setting, row, *, open_draft=False, ai_result=None):
+		ai_result = ai_result or {"subject": "Checking in", "body": "<p>Hello Sara</p>"}
+		with patch.object(frappe, "get_single", return_value=setting), \
+			patch.object(icf, "get_recent_items", return_value=[]), \
+			patch.object(icf, "has_open_or_recent_draft", return_value=open_draft) as has_draft, \
+			patch.object(frappe.db, "get_value", side_effect=["--<br>Team", "sales@company.test"]), \
+			patch("finbyzai.ai.agent.agent_service.AgentService") as agent_cls, \
+			patch.object(icf, "create_review_draft") as create_draft, \
+			patch.object(icf, "send_followup") as send_mock, \
+			patch.object(icf, "make") as make_mock:
+			agent_cls.return_value.invoke.return_value = ai_result
+			icf.process_inactive_customer(row)
+		return frappe._dict(
+			agent=agent_cls, create=create_draft, send=send_mock, make=make_mock, has_draft=has_draft
+		)
+
+	def test_review_before_sending_helper_fails_closed(self):
+		self.assertTrue(icf.review_before_sending(frappe._dict()))
+		self.assertTrue(icf.review_before_sending(frappe._dict(review_before_sending=1)))
+		self.assertTrue(icf.review_before_sending(frappe._dict(review_before_sending="1")))
+		self.assertFalse(icf.review_before_sending(frappe._dict(review_before_sending=0)))
+
+	def test_review_mode_creates_a_draft_and_sends_nothing(self):
+		row = {"customer": "CUST-1", "email": "sara@acme.test", "order_basis": "Sales Order"}
+		for setting in (self._review_setting(review_before_sending=1), self._review_setting()):
+			with self.subTest(explicit="review_before_sending" in setting):
+				result = self._run_process(setting, row)
+				result.create.assert_called_once_with(
+					"sara@acme.test",
+					row,
+					{"subject": "Checking in", "body": "<p>Hello Sara</p><br><br>--<br>Team"},
+					"sales@company.test",
+					"Updates",
+				)
+				result.send.assert_not_called()
+				result.make.assert_not_called()
+
+	def test_review_mode_keeps_one_draft_per_customer(self):
+		row = {"customer": "CUST-1", "email": "sara@acme.test", "order_basis": "Sales Order"}
+		result = self._run_process(self._review_setting(review_before_sending=1), row, open_draft=True)
+		result.has_draft.assert_called_once_with("CUST-1", 30)
+		result.agent.assert_not_called()  # no second AI draft is paid for
+		result.create.assert_not_called()
+		result.send.assert_not_called()
+
+	def test_review_mode_makes_no_draft_for_opted_out_or_unconsented_addresses(self):
+		row = {"customer": "CUST-1", "email": "sara@acme.test", "order_basis": "Sales Order"}
+		setting = self._review_setting(review_before_sending=1)
+
+		self.blocked.return_value = {"sara@acme.test"}
+		result = self._run_process(setting, row)
+		result.agent.assert_not_called()
+		result.create.assert_not_called()
+
+		self.blocked.return_value = set()
+		self.exclusion.return_value = "No confirmed subscription to Updates"
+		result = self._run_process(setting, row)
+		result.agent.assert_not_called()
+		result.create.assert_not_called()
+
+	def test_review_mode_makes_no_draft_from_an_empty_ai_result(self):
+		row = {"customer": "CUST-1", "email": "sara@acme.test", "order_basis": "Sales Order"}
+		with patch.object(frappe, "log_error"):
+			result = self._run_process(
+				self._review_setting(review_before_sending=1), row, ai_result={"subject": "", "body": ""}
+			)
+		result.create.assert_not_called()
+		result.send.assert_not_called()
+
+	def test_review_off_sends_directly_and_makes_no_draft(self):
+		row = {"customer": "CUST-1", "email": "sara@acme.test", "order_basis": "Sales Order"}
+		result = self._run_process(self._review_setting(review_before_sending=0), row)
+		result.send.assert_called_once()
+		result.create.assert_not_called()
+		result.has_draft.assert_not_called()
+
+
 class TestInactiveCustomerFollowupSQL(IntegrationTestCase):
 	"""DB-backed tests exercising the real MariaDB queries in inactive_customer_followup."""
 
 	def setUp(self):
 		super().setUp()
+		# The draft doctype is new: make sure its table exists even before the next migrate.
+		frappe.reload_doc("ai_email_outreach", "doctype", "inactive_customer_draft")
+		frappe.reload_doc("ai_email_outreach", "doctype", "lead_followup_setting")
 		self.tag = frappe.generate_hash(length=8)
 		self.parent_group = self._ensure_customer_group(f"_Test Parent Group {self.tag}", is_group=1)
 		self.child_group = self._ensure_customer_group(
@@ -732,5 +825,215 @@ class TestInactiveCustomerFollowupSQL(IntegrationTestCase):
 		try:
 			with self.assertRaises(frappe.PermissionError):
 				icf.preview_inactive_customers()
+		finally:
+			frappe.set_user("Administrator")
+
+	# --- review mode against the real database: drafts, the one-draft guard and approval ---
+
+	DRAFT = "Inactive Customer Draft"
+	EMAIL_TYPE = "_Test ICF Winback"
+
+	def _ensure_email_type(self):
+		if not frappe.db.exists("Subscription Topic", self.EMAIL_TYPE):
+			frappe.get_doc(
+				{"doctype": "Subscription Topic", "topic_name": self.EMAIL_TYPE, "category": "Mailing Type"}
+			).insert(ignore_permissions=True)
+
+	def _row(self, customer, email="buyer@example.com"):
+		return {
+			"customer": customer,
+			"customer_name": customer,
+			"email": email,
+			"order_basis": "Sales Order",
+			"last_order_date": add_days(today(), -90),
+			"days_since_last_order": 90,
+		}
+
+	def _setting(self, review=1):
+		return frappe._dict(
+			enable_inactive_customer_followup=1,
+			inactive_email_agent="Inactive Agent",
+			inactive_email_type=self.EMAIL_TYPE,
+			email_account=None,
+			followup_cooldown_days=30,
+			review_before_sending=review,
+		)
+
+	def _process(self, customer, review=1, email="buyer@example.com"):
+		self._ensure_email_type()
+		draft = {"subject": "Checking in", "body": "<p>Hello</p>"}
+		with patch.object(frappe, "get_single", return_value=self._setting(review)), \
+			patch.object(icf, "draft_inactive_email", return_value=draft) as ai, \
+			patch.object(icf, "blocked_addresses", return_value=set()), \
+			patch.object(icf, "consent_exclusion", return_value=None), \
+			patch.object(icf, "send_followup") as send_mock:
+			icf.process_inactive_customer(self._row(customer, email))
+		return frappe._dict(ai=ai, send=send_mock)
+
+	def _drafts(self, customer):
+		return frappe.get_all(
+			self.DRAFT, filters={"customer": customer}, fields=["name", "status", "subject", "body"]
+		)
+
+	def test_review_mode_stores_one_draft_and_sends_nothing(self):
+		cust = self._make_customer("REV-1", contact_email="buyer@example.com")
+		self._insert_sales_order(cust, 90)
+
+		first = self._process(cust)
+		first.send.assert_not_called()
+		drafts = self._drafts(cust)
+		self.assertEqual([d.status for d in drafts], ["Awaiting Approval"])
+		self.assertEqual(drafts[0].subject, "Checking in")
+
+		# A second run (next day, same customer) adds nothing and does not call the AI again.
+		second = self._process(cust)
+		second.ai.assert_not_called()
+		second.send.assert_not_called()
+		self.assertEqual(len(self._drafts(cust)), 1)
+
+	def test_waiting_and_recent_drafts_keep_customers_out_of_the_selection(self):
+		waiting = self._make_customer("SEL-WAIT", contact_email="w@example.com")
+		sent_recently = self._make_customer("SEL-SENT", contact_email="s@example.com")
+		rejected_long_ago = self._make_customer("SEL-OLD", contact_email="o@example.com")
+		untouched = self._make_customer("SEL-NEW", contact_email="n@example.com")
+		for cust in (waiting, sent_recently, rejected_long_ago, untouched):
+			self._insert_sales_order(cust, 90)
+
+		def make(cust, status, days_ago=0):
+			self._ensure_email_type()
+			doc = icf.create_review_draft(
+				f"{cust.lower().replace(' ', '')}@example.com", self._row(cust), {"subject": "S", "body": "B"}, None, self.EMAIL_TYPE
+			)
+			frappe.db.set_value(
+				self.DRAFT,
+				doc.name,
+				{"status": status, "creation": add_days(now_datetime(), -days_ago)},
+				update_modified=False,
+			)
+
+		make(waiting, "Awaiting Approval")
+		make(sent_recently, "Sent", days_ago=5)
+		make(rejected_long_ago, "Rejected", days_ago=40)
+
+		rows = icf.get_inactive_customer_followups(self._base_filters(cooldown_days=30))
+		self.assertEqual(sorted(r.customer for r in rows), sorted([rejected_long_ago, untouched]))
+		self.assertTrue(icf.has_open_or_recent_draft(waiting, 30))
+		self.assertTrue(icf.has_open_or_recent_draft(sent_recently, 30))
+		self.assertFalse(icf.has_open_or_recent_draft(rejected_long_ago, 30))
+		self.assertFalse(icf.has_open_or_recent_draft(untouched, 30))
+
+	def test_review_off_still_sends_directly(self):
+		cust = self._make_customer("REV-OFF", contact_email="buyer@example.com")
+		self._insert_sales_order(cust, 90)
+		result = self._process(cust, review=0)
+		result.send.assert_called_once()
+		self.assertEqual(self._drafts(cust), [])
+
+	def test_approve_sends_the_edited_text_after_checking_consent_again(self):
+		cust = self._make_customer("APP-1", contact_email="buyer@example.com")
+		self._insert_sales_order(cust, 90)
+		self._process(cust)
+		name = self._drafts(cust)[0].name
+
+		doc = frappe.get_doc(self.DRAFT, name)
+		doc.subject = "Edited subject"
+		doc.body = "<p>Edited body</p>"
+		doc.save(ignore_permissions=True)
+
+		with patch.object(icf, "blocked_addresses", return_value=set()), \
+			patch("finbyzreach.consent.consent_exclusion", return_value=None), \
+			patch.object(icf, "send_followup") as send_mock:
+			result = frappe.get_doc(self.DRAFT, name).approve_and_send()
+
+		self.assertTrue(result["ok"])
+		send_mock.assert_called_once_with(
+			"buyer@example.com", {"customer": cust}, {"subject": "Edited subject", "body": "<p>Edited body</p>"}, None, self.EMAIL_TYPE
+		)
+		doc = frappe.get_doc(self.DRAFT, name)
+		self.assertEqual(doc.status, "Sent")
+		self.assertEqual(doc.reviewed_by, "Administrator")
+		self.assertTrue(doc.sent_on)
+
+		# Sent is final: no second send, no later edit.
+		with patch.object(icf, "send_followup") as send_mock:
+			with self.assertRaises(frappe.ValidationError):
+				frappe.get_doc(self.DRAFT, name).approve_and_send()
+		send_mock.assert_not_called()
+		doc.subject = "Changed after sending"
+		with self.assertRaises(frappe.ValidationError):
+			doc.save(ignore_permissions=True)
+
+	def test_approve_is_blocked_when_the_address_opted_out_meanwhile(self):
+		cust = self._make_customer("APP-OPT", contact_email="buyer@example.com")
+		self._insert_sales_order(cust, 90)
+		self._process(cust)
+		name = self._drafts(cust)[0].name
+
+		with patch.object(icf, "blocked_addresses", return_value={"buyer@example.com"}), \
+			patch.object(icf, "send_followup") as send_mock:
+			result = frappe.get_doc(self.DRAFT, name).approve_and_send()
+
+		send_mock.assert_not_called()
+		self.assertFalse(result["ok"])
+		self.assertEqual(frappe.db.get_value(self.DRAFT, name, "status"), "Blocked")
+
+		with patch.object(icf, "blocked_addresses", return_value=set()), \
+			patch("finbyzreach.consent.consent_exclusion", return_value="No confirmed subscription to Updates"), \
+			patch.object(icf, "send_followup") as send_mock:
+			other = self._make_customer("APP-CONS", contact_email="c@example.com")
+			self._insert_sales_order(other, 90)
+			self._process(other, email="c@example.com")
+			other_name = self._drafts(other)[0].name
+			result = frappe.get_doc(self.DRAFT, other_name).approve_and_send()
+		send_mock.assert_not_called()
+		self.assertEqual(frappe.db.get_value(self.DRAFT, other_name, "status"), "Blocked")
+
+	def test_failed_send_can_be_approved_again_and_reject_is_final(self):
+		cust = self._make_customer("APP-FAIL", contact_email="buyer@example.com")
+		self._insert_sales_order(cust, 90)
+		self._process(cust)
+		name = self._drafts(cust)[0].name
+
+		with patch.object(icf, "blocked_addresses", return_value=set()), \
+			patch("finbyzreach.consent.consent_exclusion", return_value=None), \
+			patch.object(frappe, "log_error"), \
+			patch.object(icf, "send_followup", side_effect=RuntimeError("smtp down")):
+			result = frappe.get_doc(self.DRAFT, name).approve_and_send()
+		self.assertFalse(result["ok"])
+		self.assertEqual(frappe.db.get_value(self.DRAFT, name, "status"), "Failed")
+		# A failed draft still holds its customer back, so the next run does not draft again.
+		self.assertTrue(icf.has_open_or_recent_draft(cust, 0))
+
+		with patch.object(icf, "blocked_addresses", return_value=set()), \
+			patch("finbyzreach.consent.consent_exclusion", return_value=None), \
+			patch.object(icf, "send_followup") as send_mock:
+			result = frappe.get_doc(self.DRAFT, name).approve_and_send()
+		self.assertTrue(result["ok"])
+		send_mock.assert_called_once()
+
+		cust2 = self._make_customer("REJ-1", contact_email="r@example.com")
+		self._insert_sales_order(cust2, 90)
+		self._process(cust2, email="r@example.com")
+		name2 = self._drafts(cust2)[0].name
+		self.assertTrue(frappe.get_doc(self.DRAFT, name2).reject()["ok"])
+		self.assertEqual(frappe.db.get_value(self.DRAFT, name2, "status"), "Rejected")
+		with self.assertRaises(frappe.ValidationError):
+			frappe.get_doc(self.DRAFT, name2).approve_and_send()
+
+	def test_only_reviewer_roles_can_approve(self):
+		cust = self._make_customer("ROLE-1", contact_email="buyer@example.com")
+		self._insert_sales_order(cust, 90)
+		self._process(cust)
+		name = self._drafts(cust)[0].name
+		user = f"_test_icf_role_{self.tag}@example.com"
+		frappe.get_doc(
+			{"doctype": "User", "email": user, "first_name": "Plain", "roles": [{"role": "Sales User"}]}
+		).insert(ignore_permissions=True)
+		frappe.set_user(user)
+		try:
+			with patch.object(icf, "send_followup") as send_mock:
+				with self.assertRaises(frappe.PermissionError):
+					frappe.get_doc(self.DRAFT, name).approve_and_send()
+			send_mock.assert_not_called()
 		finally:
 			frappe.set_user("Administrator")

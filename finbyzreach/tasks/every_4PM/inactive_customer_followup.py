@@ -6,13 +6,15 @@ Runs from the daily Smart Followup job. Settings live in Lead Followup Setting.
 import frappe
 from frappe import _
 from frappe.core.doctype.communication.email import make
-from frappe.utils import cint, formatdate, today
+from frappe.utils import add_days, cint, formatdate, now_datetime, today
 from frappe.utils.nestedset import get_descendants_of
 
 from finbyzreach.consent import consent_exclusion, suppressed_addresses
 
 UNSUBSCRIBE_METHOD = "/api/method/finbyzreach.subscription_preferences.unsubscribe_address"
 OPT_OUT_REFERENCES = ("Customer", "Contact", "Lead")
+
+DRAFT_DOCTYPE = "Inactive Customer Draft"
 
 ORDER_DOCTYPES = {
 	"Sales Order": ("transaction_date", "Sales Order Item"),
@@ -97,6 +99,23 @@ def get_inactive_customer_followups(filters):
 					AND cm.communication_medium = 'Email'
 					AND cm.sent_or_received = 'Sent'
 					AND cm.communication_date >= DATE_SUB(NOW(), INTERVAL %(cooldown)s DAY)
+			)"""
+
+	if frappe.db.table_exists(DRAFT_DOCTYPE):
+		# A customer whose email waits for review (or failed to send) is not picked again, so the
+		# same customers do not fill every run. Reviewed ones follow the cooldown.
+		conditions += """
+			AND NOT EXISTS (
+				SELECT 1 FROM `tabInactive Customer Draft` d
+				WHERE d.customer = c.name
+					AND (
+						d.status IN ('Awaiting Approval', 'Failed')
+						OR (
+							%(cooldown)s > 0
+							AND d.status IN ('Sent', 'Rejected', 'Blocked')
+							AND d.creation >= DATE_SUB(NOW(), INTERVAL %(cooldown)s DAY)
+						)
+					)
 			)"""
 
 	rows = frappe.db.sql(
@@ -348,6 +367,53 @@ def send_followup(email, row, draft, sender, email_type):
 	return queue
 
 
+def review_before_sending(setting):
+	"""Whether win-back emails wait for a person. A setting never saved counts as on."""
+	value = setting.get("review_before_sending")
+	return True if value is None else bool(cint(value))
+
+
+def has_open_or_recent_draft(customer, cooldown_days=0):
+	"""A draft for this customer is waiting, failed, or was reviewed within the cooldown."""
+	if not frappe.db.table_exists(DRAFT_DOCTYPE):
+		return False
+	if frappe.db.exists(DRAFT_DOCTYPE, {"customer": customer, "status": ["in", ["Awaiting Approval", "Failed"]]}):
+		return True
+	if cint(cooldown_days) > 0:
+		return bool(
+			frappe.db.exists(
+				DRAFT_DOCTYPE,
+				{
+					"customer": customer,
+					"status": ["in", ["Sent", "Rejected", "Blocked"]],
+					"creation": [">=", add_days(now_datetime(), -cint(cooldown_days))],
+				},
+			)
+		)
+	return False
+
+
+def create_review_draft(email, row, draft, sender, email_type):
+	"""Hold the AI draft for a person. Nothing is sent, and no Communication is made yet."""
+	doc = frappe.get_doc(
+		{
+			"doctype": DRAFT_DOCTYPE,
+			"customer": row["customer"],
+			"email": email,
+			"email_type": email_type,
+			"sender": sender,
+			"order_basis": row.get("order_basis"),
+			"last_order_date": row.get("last_order_date"),
+			"days_since_last_order": cint(row.get("days_since_last_order")),
+			"subject": draft["subject"],
+			"body": draft["body"],
+			"status": "Awaiting Approval",
+		}
+	)
+	doc.insert(ignore_permissions=True)
+	return doc
+
+
 def process_inactive_customer(row):
 	setting = frappe.get_single("Lead Followup Setting")
 	if not cint(setting.enable_inactive_customer_followup):
@@ -367,6 +433,10 @@ def process_inactive_customer(row):
 	reason = consent_exclusion(email, email_type)
 	if reason:
 		return
+	review = review_before_sending(setting)
+	if review and has_open_or_recent_draft(row.get("customer"), setting.get("followup_cooldown_days")):
+		# One draft per customer: do not pay for another AI draft while one waits.
+		return
 	try:
 		draft = draft_inactive_email(row, setting)
 		if not draft:
@@ -379,6 +449,9 @@ def process_inactive_customer(row):
 			if setting.email_account
 			else None
 		)
+		if review:
+			create_review_draft(email, row, draft, sender, email_type)
+			return
 		send_followup(email, row, draft, sender, email_type)
 	except Exception:
 		frappe.log_error(
