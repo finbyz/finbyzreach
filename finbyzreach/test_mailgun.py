@@ -52,6 +52,7 @@ class TestMailgunReplay(TestCase):
 			patch.object(frappe.local, "request", MagicMock(**{"get_json.return_value": payload}), create=True),
 			patch.object(mailgun, "enabled", return_value=True),
 			patch.object(frappe, "get_cached_doc", return_value=settings),
+			patch.object(mailgun, "now_datetime", return_value=datetime(2026, 1, 1)),
 			patch.object(frappe, "get_doc", side_effect=receipt),
 			patch.object(frappe, "set_user"),
 			patch.object(mailgun, "apply_event", return_value="Delivered") as apply_event,
