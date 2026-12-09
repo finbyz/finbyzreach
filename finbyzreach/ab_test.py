@@ -182,24 +182,40 @@ def decide(campaign_name):
 
 
 def _release_rest(filters, batches, winner):
+	"""Release the waiting rows batch by batch and return how many rows were really released.
+
+	The batch sizes come from a count taken earlier, so the rows can have changed since. The loop ends
+	when no rows are left: rows added meanwhile join the last batch, rows that went away are not counted.
+	"""
 	cursor = None
 	released = 0
+
+	def release_page(limit, batch):
+		nonlocal cursor, released
+		page = {**filters, "name": [">", cursor]} if cursor else filters
+		names = frappe.get_all(
+			"Email Campaign", filters=page, pluck="name", order_by="name asc", limit_page_length=limit
+		)
+		if not names or (cursor and names[-1] <= cursor):
+			return 0
+		frappe.db.set_value(
+			"Email Campaign", {**filters, "name": ["in", names]},
+			{"custom_ab_variant": winner, "custom_scheduled_at": batch.scheduled_at,
+				"custom_batch_number": batch.number}, update_modified=False,
+		)
+		cursor = names[-1]
+		released += len(names)
+		return len(names)
+
 	for batch in batches:
-		for offset in range(0, batch.size, 1000):
-			page = {**filters, "name": [">", cursor]} if cursor else filters
-			names = frappe.get_all(
-				"Email Campaign", filters=page, pluck="name", order_by="name asc",
-				limit_page_length=min(1000, batch.size - offset),
-			)
-			if not names:
+		taken = 0
+		while taken < batch.size:
+			got = release_page(min(1000, batch.size - taken), batch)
+			if not got:
 				return released
-			frappe.db.set_value(
-				"Email Campaign", {"name": ["in", names]},
-				{"custom_ab_variant": winner, "custom_scheduled_at": batch.scheduled_at,
-					"custom_batch_number": batch.number}, update_modified=False,
-			)
-			cursor = names[-1]
-			released += len(names)
+			taken += got
+	while batches and release_page(1000, batches[-1]):
+		pass
 	return released
 
 

@@ -82,7 +82,7 @@ class AbDecisionTest(TestCase):
 		with patch.object(frappe, "get_doc", return_value=campaign), \
 				patch.object(ab_test, "results", return_value=winner_stats or stats(10, 2, 10, 6)), \
 				patch.object(frappe.db, "count", side_effect=[0, rest]), \
-				patch.object(frappe, "get_all", return_value=[f"R{i}" for i in range(rest)]) as get_all, \
+				patch.object(frappe, "get_all", side_effect=[[f"R{i}" for i in range(rest)], []]) as get_all, \
 				patch.object(email_marketing, "calculate_delivery_batches", return_value=batches), \
 				patch.object(frappe.db, "set_value") as set_value:
 			return ab_test.decide("CAMP"), get_all, set_value
@@ -91,8 +91,8 @@ class AbDecisionTest(TestCase):
 		result, get_all, set_value = self._decide()
 		self.assertEqual(result["winner"], "B")
 		self.assertEqual(result["released"], 3)
-		get_all.assert_called_once()
-		self.assertEqual(get_all.call_args.kwargs["limit_page_length"], 3)
+		self.assertEqual(get_all.call_count, 2)  # the second call finds no more rows
+		self.assertEqual(get_all.call_args_list[0].kwargs["limit_page_length"], 3)
 		final = set_value.call_args_list[-1]
 		self.assertEqual(final.args[:3], ("Campaign", "CAMP", {"custom_ab_status": "Decided", "custom_ab_winner": "B"}))
 		self.assertEqual(set_value.call_args_list[0].args[2]["custom_ab_variant"], "B")
@@ -103,7 +103,7 @@ class AbDecisionTest(TestCase):
 		first = [f"R{i:04d}" for i in range(1000)]
 		last = ["R1000", "R1001"]
 		with (
-			patch.object(frappe, "get_all", side_effect=[first, last]) as get_all,
+			patch.object(frappe, "get_all", side_effect=[first, last, []]) as get_all,
 			patch.object(frappe.db, "set_value") as set_value,
 		):
 			self.assertEqual(ab_test._release_rest({"campaign_name": "CAMP"}, batches, "A"), 1002)
@@ -112,6 +112,23 @@ class AbDecisionTest(TestCase):
 		self.assertEqual(set_value.call_args.args[2], {
 			"custom_ab_variant": "A", "custom_scheduled_at": when, "custom_batch_number": 1,
 		})
+
+	def test_release_counts_rows_really_processed_when_fewer_rows_than_counted(self):
+		batches = [frappe._dict(scheduled_at=datetime(2026, 11, 20, 9), size=5, number=1),
+			frappe._dict(scheduled_at=datetime(2026, 11, 20, 10), size=5, number=2)]
+		with patch.object(frappe, "get_all", side_effect=[["R1", "R2", "R3"], []]), patch.object(frappe.db, "set_value"):
+			self.assertEqual(ab_test._release_rest({"campaign_name": "CAMP"}, batches, "A"), 3)
+
+	def test_release_takes_rows_added_after_the_count_into_the_last_batch(self):
+		last = frappe._dict(scheduled_at=datetime(2026, 11, 20, 10), size=2, number=2)
+		batches = [frappe._dict(scheduled_at=datetime(2026, 11, 20, 9), size=2, number=1), last]
+		with (
+			patch.object(frappe, "get_all", side_effect=[["R1", "R2"], ["R3", "R4"], ["R5"], []]),
+			patch.object(frappe.db, "set_value") as set_value,
+		):
+			self.assertEqual(ab_test._release_rest({"campaign_name": "CAMP"}, batches, "A"), 5)
+		self.assertEqual(set_value.call_args.args[2]["custom_batch_number"], 2)
+		self.assertEqual(set_value.call_args.args[1]["campaign_name"], "CAMP")  # the update keeps the row filters
 
 	def test_nothing_happens_for_a_paused_or_already_decided_campaign(self):
 		for status, broadcast in (("Decided", "Sending"), ("Testing", "Paused")):
