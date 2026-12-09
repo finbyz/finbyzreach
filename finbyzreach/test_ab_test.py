@@ -121,7 +121,7 @@ class AbDecisionTest(TestCase):
 
 
 class AbDecideDueTestsTest(TestCase):
-	def run_job(self, names, decide_side_effect=None, due=None):
+	def run_job(self, names, decide_side_effect=None, due=None, paused=()):
 		due = due or (lambda name: True)
 		with patch.object(frappe.db, "has_column", return_value=True), \
 				patch.object(frappe, "get_all", return_value=names), \
@@ -129,14 +129,37 @@ class AbDecideDueTestsTest(TestCase):
 				patch.object(ab_test, "decide", side_effect=decide_side_effect) as decide, \
 				patch.object(ab_test, "_record_failure", return_value=1) as record, \
 				patch.object(frappe.db, "commit"), patch.object(frappe.db, "rollback"), \
-				patch.object(frappe, "log_error"), patch.object(frappe.cache, "delete_value"):
+				patch.object(frappe, "log_error"), patch.object(frappe.cache, "delete_value"), \
+				patch.object(frappe.cache, "get_value", side_effect=lambda key: key.removeprefix(ab_test.DEFERRED_KEY) in paused), \
+				patch.object(frappe.cache, "set_value") as set_value:
 			ab_test.decide_due_tests()
+		self.set_value = set_value
 		return decide, record
 
 	def test_failing_campaigns_in_backoff_do_not_starve_the_others(self):
 		failing = [f"BAD-{i}" for i in range(50)]
 		decide, _record = self.run_job(failing + ["GOOD"], due=lambda name: not name.startswith("BAD"))
 		decide.assert_called_once_with("GOOD")
+
+	def test_deferred_tests_do_not_use_up_the_cap_of_real_decisions(self):
+		deferred = [f"WAIT-{i}" for i in range(60)]
+		decide, _record = self.run_job(
+			deferred + ["GOOD"], decide_side_effect=lambda name: {"deferred": 3} if name.startswith("WAIT") else {"winner": "A"}
+		)
+		self.assertEqual(decide.call_args_list[-1].args[0], "GOOD")
+		self.assertEqual(self.set_value.call_count, 60)
+
+	def test_a_run_scans_at_most_four_times_the_cap(self):
+		decide, _record = self.run_job([f"WAIT-{i}" for i in range(400)] + ["LATE"], decide_side_effect=lambda name: {"deferred": 1})
+		self.assertEqual(decide.call_count, ab_test.MAX_SCANNED_PER_RUN)
+
+	def test_a_recently_deferred_test_is_skipped(self):
+		decide, _record = self.run_job(["WAIT", "GOOD"], paused={"WAIT"}, decide_side_effect=lambda name: {"winner": "A"})
+		decide.assert_called_once_with("GOOD")
+
+	def test_real_decisions_stop_at_the_cap(self):
+		decide, _record = self.run_job([f"C-{i}" for i in range(80)], decide_side_effect=lambda name: {"winner": "A"})
+		self.assertEqual(decide.call_count, ab_test.MAX_DECISIONS_PER_RUN)
 
 	def test_a_failure_is_recorded_and_does_not_stop_the_run(self):
 		def fail_first(name):

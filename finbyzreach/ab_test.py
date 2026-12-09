@@ -103,6 +103,10 @@ IN_FLIGHT_STATUSES = ("Planned", "Processing", "Queued")
 DECIDE_GRACE_HOURS = 6
 MAX_DECIDE_FAILURES = 5
 FAILURE_KEY = "finbyzreach_ab_decide_failure|"
+DEFERRED_KEY = "finbyzreach_ab_decide_deferred|"
+DEFERRED_PAUSE_SECONDS = 10 * 60
+MAX_DECISIONS_PER_RUN = 50
+MAX_SCANNED_PER_RUN = 4 * MAX_DECISIONS_PER_RUN
 
 
 def results(campaign_name):
@@ -231,10 +235,13 @@ def decide_due_tests():
 
 	A test that fails is retried with a growing pause (10 min, 20 min, ... up to 6 h) and left alone after
 	five failures, so a handful of broken campaigns cannot use up every run and starve the others.
+	A test that is waiting for queued test mails is not a decision: it is skipped for ten minutes and
+	does not count against the cap of 50 decisions, and one run looks at 200 tests at most.
 	"""
 	if not frappe.db.has_column("Campaign", "custom_ab_status"):
 		return
 	decided = 0
+	scanned = 0
 	for name in frappe.get_all(
 		"Campaign",
 		filters={"custom_ab_status": "Testing", "custom_broadcast_status": ["in", ["Scheduled", "Sending"]], "custom_ab_ends_at": ["<=", now_datetime()]},
@@ -242,16 +249,22 @@ def decide_due_tests():
 		pluck="name",
 		limit_page_length=500,
 	):
-		if decided >= 50:
+		if decided >= MAX_DECISIONS_PER_RUN or scanned >= MAX_SCANNED_PER_RUN:
 			break
-		if not _due_for_retry(name):
+		if not _due_for_retry(name) or frappe.cache.get_value(DEFERRED_KEY + name):
 			continue
-		decided += 1
+		scanned += 1
 		try:
-			decide(name)
+			result = decide(name)
 			frappe.db.commit()
+			if result is None or (isinstance(result, dict) and "deferred" in result):
+				if result:
+					frappe.cache.set_value(DEFERRED_KEY + name, 1, expires_in_sec=DEFERRED_PAUSE_SECONDS)
+				continue
+			decided += 1
 			frappe.cache.delete_value(FAILURE_KEY + name)
 		except Exception:
+			decided += 1
 			frappe.db.rollback()
 			count = _record_failure(name)
 			title = f"A/B test decision failed for {name}"
