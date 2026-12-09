@@ -15,7 +15,7 @@ const THEME_KEYS: Array<keyof BuilderSettings> = [
   'h3_font_family', 'h3_font_size', 'h3_font_weight', 'p_font_family', 'p_font_size', 'p_font_weight',
 ]
 
-type ThemeRow = { name: string; theme_name: string; settings: Record<string, string | number> }
+type ThemeRow = { name: string; theme_name: string; can_write?: boolean; settings: Record<string, string | number> }
 
 export function ThemePanel({ settings, readOnly, onSetting }: {
   settings: BuilderSettings
@@ -31,6 +31,11 @@ export function ThemePanel({ settings, readOnly, onSetting }: {
   const [name, setName] = useState('')
   const themes = list.data?.message ?? []
   const current = themes.find((theme) => theme.name === selected)
+  // Same rule as the server: replacing an existing theme needs Write on it, a new theme needs Create.
+  const targetName = name.trim() || current?.theme_name || ''
+  const replaced = themes.find((theme) => theme.name === targetName || theme.theme_name === targetName)
+  const canSave = replaced ? replaced.can_write !== false : permissions.create_theme
+  const saveHint = replaced ? 'Your account has no Write permission on this Email Builder Theme' : 'Your account has no Create permission on Email Builder Theme'
 
   const apply = () => {
     if (!current) return
@@ -84,7 +89,7 @@ export function ThemePanel({ settings, readOnly, onSetting }: {
     <label className="field"><span>Save this design as a theme</span>
       <input value={name} placeholder={current ? `Name (empty replaces “${current.theme_name}”)` : 'Theme name'} onChange={(event) => setName(event.target.value)} aria-label="Theme name" />
     </label>
-    <button type="button" className="secondary-button" disabled={readOnly || !permissions.create_theme || save.loading} title={permissions.create_theme ? undefined : 'Your account has no Create permission on Email Builder Theme'} onClick={() => void saveCurrent()}>{save.loading ? 'Saving…' : 'Save theme'}</button>
+    <button type="button" className="secondary-button" disabled={readOnly || !canSave || save.loading} title={canSave ? undefined : saveHint} onClick={() => void saveCurrent()}>{save.loading ? 'Saving…' : 'Save theme'}</button>
     <p className="helper-text">A theme keeps colors, fonts, button style and dark-mode colors. It never changes the content of an email.</p>
   </div>
 }

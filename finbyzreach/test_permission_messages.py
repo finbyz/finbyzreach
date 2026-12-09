@@ -1,6 +1,7 @@
 """The standard "you do not have permission" message used by finbyzreach (Dec 2026)."""
 
 import re
+from unittest.mock import MagicMock, patch
 
 from frappe.tests import IntegrationTestCase
 
@@ -117,17 +118,86 @@ class TestPermissionMessages(IntegrationTestCase):
 
 		self.assertIn("use the email builder", _plain(frappe.local.message_log[-1]["message"]))
 
-	def test_builder_load_reports_write_permission(self):
+	def _doc(self, **allowed):
+		doc = MagicMock()
+		doc.has_permission.side_effect = lambda ptype: allowed.get(ptype, False)
+		return doc
+
+	def test_builder_permission_map_follows_each_permission(self):
 		from finbyzreach.email_template_builder import api
 
-		source = open(api.__file__).read()
-		self.assertIn('"can_write": bool(doc.has_permission("write"))', source)
-		for key in ("write", "email", "create_component", "create_theme", "delete_theme"):
-			self.assertIn(f'"{key}": bool(', source)
+		def has_permission(doctype, ptype=None, **kwargs):
+			return (doctype, ptype) in {("Email Builder Theme", "create"), ("Email Builder Component", "create")}
+
+		with patch.object(frappe, "has_permission", side_effect=has_permission):
+			self.assertEqual(
+				api._builder_permissions(self._doc(write=True)),
+				{"write": True, "email": False, "create_component": True, "create_theme": True, "delete_theme": False},
+			)
+			self.assertEqual(
+				api._builder_permissions(self._doc(email=True)),
+				{"write": False, "email": True, "create_component": True, "create_theme": True, "delete_theme": False},
+			)
+		with patch.object(frappe, "has_permission", return_value=False):
+			self.assertEqual(set(api._builder_permissions(self._doc()).values()), {False})
+
+	def test_load_builder_returns_the_permission_map_and_can_write(self):
+		from finbyzreach.email_template_builder import api
+
+		doc = self._doc(write=True)
+		doc.get.return_value = None
+		doc.name, doc.modified, doc.use_html, doc.response = "Welcome", "2026-01-01", 0, "<p>x</p>"
+		with (
+			patch.object(api, "_template", return_value=doc),
+			patch.object(api, "_manual_html_state", return_value={}),
+			patch.object(api, "_subject_source", return_value="Hi"),
+			patch.object(api, "_builder_timezone", return_value="UTC"),
+			patch.object(api, "refresh_shared_sections", side_effect=lambda schema: schema),
+			patch.object(frappe, "has_permission", side_effect=lambda doctype, ptype=None, **kw: ptype == "delete"),
+		):
+			result = api.load_builder("Welcome")
+		self.assertTrue(result["can_write"])
+		self.assertEqual(
+			result["permissions"],
+			{"write": True, "email": False, "create_component": False, "create_theme": False, "delete_theme": True},
+		)
+
+	def test_theme_list_says_which_themes_the_user_may_replace(self):
+		from finbyzreach.email_template_builder import api
+
+		rows = [
+			{"name": "Own", "theme_name": "Own", "settings_json": "{}", "modified": None},
+			{"name": "Locked", "theme_name": "Locked", "settings_json": "{}", "modified": None},
+		]
+		with (
+			patch.object(api, "_require_designer"),
+			patch.object(api, "require_permission"),
+			patch.object(frappe, "get_list", return_value=rows),
+			patch.object(frappe, "has_permission", side_effect=lambda doctype, ptype=None, doc=None: doc == "Own") as has,
+		):
+			result = api.list_themes()
+		self.assertEqual([(row["name"], row["can_write"]) for row in result], [("Own", True), ("Locked", False)])
+		has.assert_any_call("Email Builder Theme", "write", doc="Own")
+
+	def test_replacing_a_theme_needs_write_on_it_not_create(self):
+		from finbyzreach.email_template_builder import api
+
+		existing = MagicMock(theme_name="Own", name="Own")
+		with (
+			patch.object(api, "_require_designer"),
+			patch.object(api, "require_permission") as require,
+			patch.object(api, "check_doc_permission") as check,
+			patch.object(frappe.db, "exists", return_value=True),
+			patch.object(frappe, "get_doc", return_value=existing),
+		):
+			api.save_theme("Own", "{}")
+		check.assert_called_once_with(existing, "write")
+		require.assert_not_called()
 
 	def test_ai_rewrite_needs_write_on_the_template(self):
 		from finbyzreach.email_template_builder import ai
 
-		source = open(ai.__file__).read()
-		start = source.index("def generate_ai_rewrite")
-		self.assertIn('_template(template_name, "write", template_doctype=template_doctype)', source[start : start + 1200])
+		with patch.object(ai, "_template", side_effect=frappe.PermissionError) as template:
+			with self.assertRaises(frappe.PermissionError):
+				ai.generate_ai_rewrite("Welcome", "{}", prompt="Shorter")
+		self.assertEqual(template.call_args.args[:2], ("Welcome", "write"))

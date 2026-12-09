@@ -42,6 +42,17 @@ def _template(name, ptype="read", for_update=False, template_doctype=None):
 	return doc
 
 
+def _builder_permissions(doc):
+	"""What this user may do from inside the builder. The buttons follow it."""
+	return {
+		"write": bool(doc.has_permission("write")),
+		"email": bool(doc.has_permission("email")),
+		"create_component": bool(frappe.has_permission("Email Builder Component", "create")),
+		"create_theme": bool(frappe.has_permission("Email Builder Theme", "create")),
+		"delete_theme": bool(frappe.has_permission("Email Builder Theme", "delete")),
+	}
+
+
 def _check_modified(doc, expected_modified):
 	if not expected_modified:
 		frappe.throw(_("The template version is required. Reload the builder and try again."), frappe.TimestampMismatchError)
@@ -588,14 +599,7 @@ def load_builder(template_name, template_doctype=None):
 		"can_save": can_save,
 		# Write permission on this one email. Without it the builder opens read-only.
 		"can_write": bool(doc.has_permission("write")),
-		# What this user may do from inside the builder. The buttons follow it.
-		"permissions": {
-			"write": bool(doc.has_permission("write")),
-			"email": bool(doc.has_permission("email")),
-			"create_component": bool(frappe.has_permission("Email Builder Component", "create")),
-			"create_theme": bool(frappe.has_permission("Email Builder Theme", "create")),
-			"delete_theme": bool(frappe.has_permission("Email Builder Theme", "delete")),
-		},
+		"permissions": _builder_permissions(doc),
 		"schema_version": doc.get("custom_builder_schema_version") or 1,
 		"content_hash": doc.get("custom_builder_content_hash") or "",
 		"preheader": doc.get("custom_preheader_text") or "",
@@ -864,6 +868,8 @@ def list_themes():
 	rows = frappe.get_list("Email Builder Theme", fields=["name", "theme_name", "settings_json", "modified"], order_by="theme_name asc", limit=100)
 	for row in rows:
 		row["settings"] = json.loads(row.pop("settings_json") or "{}")
+		# Replacing an existing theme needs Write on it (see save_theme), not Create.
+		row["can_write"] = bool(frappe.has_permission("Email Builder Theme", "write", doc=row["name"]))
 	return rows
 
 
