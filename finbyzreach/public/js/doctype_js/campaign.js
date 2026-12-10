@@ -8,11 +8,14 @@ frappe.ui.form.on("Campaign", {
 	},
 
 	refresh(frm) {
-		frm.add_custom_button(
-			__("Open Email Campaign Studio"),
-			() => open_email_campaign_studio(frm),
-			__("Email Broadcast")
-		);
+		// Only for users whose Desk may open the studio; others would land on "You cannot open".
+		if (frappe.megasol_marketing?.can_open_studio?.() ?? true) {
+			frm.add_custom_button(
+				__("Open Email Campaign Studio"),
+				() => open_email_campaign_studio(frm),
+				__("Email Broadcast")
+			);
+		}
 		const isBroadcast = Boolean(
 			frm.doc.custom_email_template ||
 			frm.doc.custom_lead_filters_json ||
@@ -31,7 +34,8 @@ frappe.ui.form.on("Campaign", {
 		const can_manage = frm.has_perm("write") && frm.has_perm("email");
 		frm.set_intro(__("Email broadcast status: {0}", [status]), broadcast_indicator(status));
 
-		if (status === "Draft") {
+		// The preview lists the audience records, so the server needs read access to them too.
+		if (status === "Draft" && frappe.model.can_read(frm.doc.custom_audience_doctype || "Lead")) {
 			frm.add_custom_button(__("Preview Audience"), () => preview_audience(frm), __("Email Broadcast"));
 		}
 		if (frm.has_perm("email")) {
