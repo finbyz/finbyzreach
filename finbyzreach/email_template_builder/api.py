@@ -440,6 +440,23 @@ def _is_public_image_file(row):
 	return file_type in IMAGE_FILE_TYPES or file_url.lower().split("?", 1)[0].endswith(IMAGE_EXTENSIONS) or file_name.lower().endswith(IMAGE_EXTENSIONS)
 
 
+def _public_image_or_filters():
+	"""SQL-level OR-chain with verified parity to `_is_public_image_file` (REACH-L6).
+
+	`is_private`/`/private/` exclusion is handled by the caller's own AND-filters
+	(`is_private=0`); this only reproduces the "is this an image" half of the predicate:
+	an exact `file_type` match, or an image extension at the end of `file_url` (with or
+	without a trailing `?query`, matching the Python helper's `split("?", 1)[0]` step), or
+	at the end of `file_name` (which never carries a query string).
+	"""
+	or_filters = [["File", "file_type", "in", sorted(IMAGE_FILE_TYPES)]]
+	for ext in IMAGE_EXTENSIONS:
+		or_filters.append(["File", "file_url", "like", f"%{ext}"])
+		or_filters.append(["File", "file_url", "like", f"%{ext}?%"])
+		or_filters.append(["File", "file_name", "like", f"%{ext}"])
+	return or_filters
+
+
 def _image_file_payload(row, template_name, template_doctype=EMAIL_TEMPLATE_DOCTYPE):
 	return {
 		"name": row.get("name"),
@@ -468,6 +485,10 @@ def list_builder_images(template_name, scope="template", search="", start=0, pag
 		filters.update({"attached_to_doctype": template_doctype, "attached_to_name": template_name})
 	if search:
 		filters["file_name"] = ["like", f"%{search}%"]
+	# For the public picker, push the "is this an image" predicate into the query itself
+	# instead of scanning every public file in Python (REACH-L6). `_is_public_image_file`
+	# stays as the defensive, authoritative check in the loop below for every scope.
+	or_filters = _public_image_or_filters() if scope == "public" else None
 
 	fields = ["name", "file_name", "file_url", "thumbnail_url", "file_size", "file_type", "is_private", "attached_to_doctype", "attached_to_name"]
 	rows = []
@@ -479,6 +500,7 @@ def list_builder_images(template_name, scope="template", search="", start=0, pag
 		batch = frappe.get_list(
 			"File",
 			filters=filters,
+			or_filters=or_filters,
 			fields=fields,
 			order_by="modified desc",
 			offset=row_start,

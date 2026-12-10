@@ -13,7 +13,7 @@ from frappe.utils import get_url
 
 from finbyzreach.subscription_preferences import signed_address
 
-from ..api import _compiled_subject, _content_hash, _validate_reference_usage, attach_builder_image, create_visual_template, get_link_merge_fields, get_merge_fields, list_builder_images, list_components, list_revisions, load_builder, load_component, render_preview, render_revision_preview, restore_revision, save_builder, save_component, send_test_email, switch_to_raw_html
+from ..api import _compiled_subject, _content_hash, _is_public_image_file, _validate_reference_usage, attach_builder_image, create_visual_template, get_link_merge_fields, get_merge_fields, list_builder_images, list_components, list_revisions, load_builder, load_component, render_preview, render_revision_preview, restore_revision, save_builder, save_component, send_test_email, switch_to_raw_html
 from ..compiler import compile_schema
 from ..constants import BLOCK_TYPES, EMAIL_TEMPLATE_MASTER_DOCTYPE, LAYOUTS, MAX_COMPONENT_BYTES, MAX_METADATA_BYTES, MAX_SCHEMA_BYTES
 from ..library import create_email_from_master
@@ -1070,6 +1070,71 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 		template_images = list_builder_images(template.name, scope="template")
 		self.assertTrue(any(row["file_url"] == public_file.file_url for row in template_images["rows"]))
 		self.assertRaises(frappe.ValidationError, attach_builder_image, template.name, private_file.name)
+
+	def test_public_image_sql_filter_has_exact_parity_with_python_predicate(self):
+		"""REACH-L6: the SQL-pushed filter in list_builder_images(scope="public") must accept and
+		reject exactly the same rows as the existing `_is_public_image_file` Python predicate."""
+		tag = frappe.generate_hash(length=6)
+		template = frappe.get_doc(
+			{
+				"doctype": "Email Template",
+				"name": f"_Test Builder Images Parity {tag}",
+				"subject": "Parity",
+				"use_html": 1,
+				"response_html": "",
+				"custom_builder_mode": "Visual",
+			}
+		).insert(ignore_permissions=True)
+		cases = []
+
+		def make(file_name, *, file_type=None, is_private=0):
+			doc = _image_file(f"reachl6-{tag}-{file_name}", is_private=is_private)
+			if file_type is not None:
+				frappe.db.set_value("File", doc.name, "file_type", file_type, update_modified=False)
+			cases.append(doc)
+			return doc
+
+		# Plain image, file_type auto-detected by Frappe (e.g. "PNG").
+		make("plain.png")
+		# Non-image file, file_type auto-detected (e.g. "PDF").
+		make("plain.pdf")
+		# Image extension but file_type was never/incorrectly populated: extension must still match.
+		make("mismatched-type.gif", file_type="")
+		# Non-image extension but file_type was mis-tagged as an image type: file_type must still match.
+		make("mismatched-ext.pdf", file_type="Image")
+		# Mixed-case extension: must match case-insensitively, like the Python side.
+		make("UPPER-EXT.PNG")
+		# Double extension where the real suffix is not an image type.
+		make("archive.tar.gz", file_type="")
+		# Private file: excluded by the caller's own is_private=0 filter, not by this predicate.
+		make("private.png", is_private=1)
+
+		for doc in cases:
+			frappe.db.commit()
+
+		python_predicate = {
+			doc.name: _is_public_image_file(frappe.get_doc("File", doc.name).as_dict())
+			for doc in cases
+		}
+
+		results = {doc.name: False for doc in cases}
+		start = 0
+		while True:
+			page = list_builder_images(template.name, scope="public", search=f"reachl6-{tag}-", start=start, page_length=10)
+			for row in page["rows"]:
+				if row["name"] in results:
+					results[row["name"]] = True
+			if not page["has_more"]:
+				break
+			start = page["next_start"]
+
+		for doc in cases:
+			expected = python_predicate[doc.name] and not doc.is_private
+			self.assertEqual(
+				results[doc.name], expected,
+				f"SQL filter disagreed with _is_public_image_file for {doc.file_name!r} "
+				f"(file_type={doc.file_type!r}): sql={results[doc.name]} python_predicate={expected}",
+			)
 
 	def test_builder_metadata_size_is_checked_before_json_parse(self):
 		name = f"_Test Builder Metadata Limit {frappe.generate_hash(length=8)}"
