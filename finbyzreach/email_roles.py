@@ -3,7 +3,8 @@
 Email Viewer    reads e-mails, campaigns and statistics, changes nothing
 Email Designer  edits e-mails in the builder (role from the builder module)
 Email Sender    schedules, pauses, resumes and cancels campaigns; needs read access to e-mails
-Email Manager   deletes e-mails and campaigns; give it together with Designer or Sender
+Email Manager   deletes e-mails, campaigns and builder revisions, approves held outreach e-mails;
+                give it together with Designer or Sender
 """
 import frappe
 from frappe.permissions import add_permission, update_permission_property
@@ -22,6 +23,8 @@ MATRIX = {
 	"Email Manager": {
 		"Email Template": ("read", "delete"),
 		"Campaign": ("read", "delete"),
+		# Builder revisions: Email Manager may clear them (email_builder_revision.on_trash).
+		"Email Builder Revision": ("read", "delete"),
 	},
 }
 
@@ -34,6 +37,15 @@ def ensure_email_roles():
 		for doctype, rights in doctypes.items():
 			if not frappe.db.exists("DocType", doctype):
 				continue
-			for right in rights:
-				add_permission(doctype, role, 0)
-				update_permission_property(doctype, role, 0, right, 1)
+			# A bad permission row on one DocType must not stop the whole migrate: undo this
+			# DocType only, log it, go on.
+			savepoint = "email_roles_" + frappe.scrub(doctype)
+			frappe.db.savepoint(savepoint)
+			try:
+				for right in rights:
+					add_permission(doctype, role, 0)
+					update_permission_property(doctype, role, 0, right, 1)
+			except frappe.ValidationError:
+				frappe.db.rollback(save_point=savepoint)
+				frappe.log_error(title=f"Email roles: could not set {role} on {doctype}")
+				frappe.clear_messages()

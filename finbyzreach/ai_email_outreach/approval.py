@@ -8,7 +8,7 @@ from frappe import _
 @frappe.whitelist(methods=["POST"])
 def approve_emails(outbound_name: str, rows=None):
 	"""Release selected held emails, preserving later branch conditions."""
-	require_role("System Manager", what=_("approve held outreach emails"))
+	require_role("System Manager", "Email Manager", what=_("approve held outreach emails"))
 	if not isinstance(outbound_name, str) or not outbound_name.strip():
 		frappe.throw(_("Outbound Email is required."), frappe.ValidationError)
 	rows = frappe.parse_json(rows) if isinstance(rows, str) else rows

@@ -123,7 +123,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-10-27 17:48:00.359354",
+ "modified": "2026-12-10 12:38:45.333271",
  "modified_by": "Administrator",
  "module": "AI Email Outreach",
  "name": "AI Email Campaign",
@@ -139,6 +139,18 @@
    "read": 1,
    "report": 1,
    "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Email Manager",
    "share": 1,
    "write": 1
   }

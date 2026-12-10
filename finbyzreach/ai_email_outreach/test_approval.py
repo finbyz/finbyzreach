@@ -20,7 +20,7 @@ class TestApproval(unittest.TestCase):
 			framework.get_doc.return_value.communication_email = rows
 			result = approval.approve_emails("OUT-1", rows=["later", "sent"])
 			self.assertEqual(result["released"], 1)
-			self.assertEqual(require_role.call_args.args, ("System Manager",))
+			self.assertEqual(require_role.call_args.args, ("System Manager", "Email Manager"))
 			framework.get_doc.return_value.check_permission.assert_called_once_with("write")
 			framework.db.set_value.assert_called_once_with(
 				"Communication Email", "later", "status", "Pending", update_modified=False

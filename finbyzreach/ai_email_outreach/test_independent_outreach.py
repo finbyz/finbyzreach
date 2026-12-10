@@ -40,7 +40,7 @@ class TestIndependentOutreach(unittest.TestCase):
 			result = approval.approve_emails("OUT-1", rows=["later", "already-sent"])
 		outbound.check_permission.assert_called_once_with("write")
 		self.assertEqual(result["released"], 1)
-		self.assertEqual(require_role.call_args.args, ("System Manager",))
+		self.assertEqual(require_role.call_args.args, ("System Manager", "Email Manager"))
 		framework.db.set_value.assert_called_once_with(
 			"Communication Email", "later", "status", "Pending", update_modified=False
 		)

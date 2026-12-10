@@ -100,7 +100,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-11-01 12:37:17.839052",
+ "modified": "2026-12-10 12:38:45.333271",
  "modified_by": "Administrator",
  "module": "AI Email Outreach",
  "name": "Outbound Email",
@@ -117,6 +117,18 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
+   "write": 1
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 0,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "Email Manager",
+   "share": 0,
    "write": 1
   },
   {

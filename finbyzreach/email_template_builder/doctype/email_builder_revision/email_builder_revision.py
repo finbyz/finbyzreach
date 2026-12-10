@@ -12,4 +12,4 @@ class EmailBuilderRevision(Document):
 	def on_trash(self):
 		if self.flags.get("email_builder_retention"):
 			return
-		require_role("System Manager", what=_("delete email builder revisions"))
+		require_role("System Manager", "Email Manager", what=_("delete email builder revisions"))
