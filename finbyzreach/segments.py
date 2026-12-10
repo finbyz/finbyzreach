@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 
 import frappe
-from finbyzreach.permission_messages import check_doc_permission, require_permission
+from finbyzreach.permission_messages import can_list, check_doc_permission, require_permission
 from frappe import _
 
 from finbyzreach import email_marketing
@@ -524,6 +524,9 @@ def record_segments(doctype, name, after=None, paginated=0):
     if doctype not in AUDIENCE_TYPES:
         frappe.throw(_('Unsupported segment audience'))
     check_doc_permission(frappe.get_doc(doctype, name), 'read')
+    if not can_list('Reach Segment'):
+        # The form panel shows no segments for a user who cannot see segments, not a popup.
+        return dict(segments=[],next_cursor=None) if cint(paginated) else []
     filters = {'audience_doctype':doctype, 'archived':0}
     if after:
         filters['name'] = ['>',str(after)]
@@ -643,7 +646,7 @@ def build_segment_export(segment_name, file_format, requesting_user, columns=Non
 @frappe.whitelist(methods=['GET'])
 def template_segments(audience_doctype):
     from finbyzreach.segment_service import AUDIENCE_TYPES
-    if audience_doctype not in AUDIENCE_TYPES:
+    if audience_doctype not in AUDIENCE_TYPES or not can_list('Reach Segment'):
         return []
     return frappe.get_list('Reach Segment', filters={'audience_doctype':audience_doctype,'archived':0},
                            fields=['name'], order_by='name asc', limit_page_length=200)

@@ -5,7 +5,7 @@ Thin, permission-checked wrappers over existing behaviour: campaign pause / resu
 """
 
 import frappe
-from finbyzreach.permission_messages import check_doc_permission, require_permission
+from finbyzreach.permission_messages import can_list, check_doc_permission, require_permission
 from frappe import _
 from frappe.utils import add_days, cint, now_datetime
 
@@ -114,7 +114,9 @@ def email_sendings(template_names):
 
 
 def _readable_forms(names):
-	return frappe.get_list("Form", filters={"name": ["in", names]}, pluck="name", limit_page_length=0) if names else []
+	if not names or not can_list("Form"):
+		return []
+	return frappe.get_list("Form", filters={"name": ["in", names]}, pluck="name", limit_page_length=0)
 
 
 @frappe.whitelist(methods=["POST"])

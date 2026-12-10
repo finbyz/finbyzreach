@@ -12,7 +12,7 @@ import re
 from datetime import date, datetime
 
 import frappe
-from finbyzreach.permission_messages import check_doc_permission, require_permission, require_role
+from finbyzreach.permission_messages import can_list, check_doc_permission, require_list_permission, require_permission, require_role
 from frappe import _
 from frappe.utils import cint, now_datetime, validate_email_address
 
@@ -726,6 +726,7 @@ def search_records(doctype, txt=""):
 	if doctype not in SEARCH:
 		frappe.throw(_("Unsupported record type"))
 	fields, filters = SEARCH[doctype]
+	require_list_permission(doctype, action=_("search"))
 	like = f"%{_text(txt)[:100]}%"
 	rows = frappe.get_list(doctype, filters=filters, or_filters={field: ["like", like] for field in fields},
 		fields=fields, order_by="modified desc", limit_page_length=20)
@@ -755,6 +756,9 @@ def template():
 		order_by="name asc", limit_page_length=1) or [""])[0]
 
 	def first(doctype, filters):
+		# Example values only: a user who cannot list this type gets the placeholder, not a popup.
+		if not can_list(doctype):
+			return None
 		names = frappe.get_list(doctype, filters=filters, pluck="name", order_by="creation desc", limit_page_length=1)
 		return names[0] if names else None
 
@@ -763,7 +767,7 @@ def template():
 	# The import takes a customer's address from its primary contact, so the example uses a
 	# customer whose primary contact has one; otherwise its example row would fail.
 	contacts_with_email = frappe.get_list("Contact", filters={"email_id": ["is", "set"]}, pluck="name",
-		order_by="creation desc", limit_page_length=500)
+		order_by="creation desc", limit_page_length=500) if can_list("Contact") else []
 	customer = (first("Customer", {"disabled": 0, "customer_primary_contact": ["in", contacts_with_email]})
 		if contacts_with_email else None) or "Muster AG"
 	out = io.StringIO()

@@ -1,5 +1,5 @@
 import frappe
-from finbyzreach.permission_messages import require_permission
+from finbyzreach.permission_messages import can_list, require_permission
 
 
 @frappe.whitelist(methods=["GET"])
@@ -58,9 +58,12 @@ def _people(emails):
 	people = {}
 	if not emails:
 		return people
-	for row in frappe.get_list("Lead", filters={"email_id": ["in", list(emails)]}, fields=["name", "lead_name", "email_id"], limit_page_length=0):
+	# Names are a convenience: skip a type the user may not list instead of failing the whole log.
+	leads = frappe.get_list("Lead", filters={"email_id": ["in", list(emails)]}, fields=["name", "lead_name", "email_id"], limit_page_length=0) if can_list("Lead") else []
+	contacts = frappe.get_list("Contact", filters={"email_id": ["in", list(emails)]}, fields=["name", "full_name", "email_id"], limit_page_length=0) if can_list("Contact") else []
+	for row in leads:
 		people.setdefault((row.email_id or "").lower(), {"doctype": "Lead", "name": row.name, "label": row.lead_name or row.name})
-	for row in frappe.get_list("Contact", filters={"email_id": ["in", list(emails)]}, fields=["name", "full_name", "email_id"], limit_page_length=0):
+	for row in contacts:
 		people[(row.email_id or "").lower()] = {"doctype": "Contact", "name": row.name, "label": row.full_name or row.name}
 	return people
 

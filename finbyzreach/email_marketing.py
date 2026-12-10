@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from frappe.rate_limiter import rate_limit
 import frappe
-from finbyzreach.permission_messages import check_doc_permission
+from finbyzreach.permission_messages import check_doc_permission, require_list_permission
 from bs4 import BeautifulSoup
 from frappe import _
 from frappe.core.doctype.communication.email import make
@@ -2210,6 +2210,8 @@ def send_campaign_test(campaign_name, recipient, sample_lead):
 def preview_campaign_audience_api(campaign_name):
 	campaign = frappe.get_doc("Campaign", campaign_name)
 	check_doc_permission(campaign, "read")
+	# The preview lists the audience records, so it needs the same access as their list.
+	require_list_permission(campaign.get("custom_audience_doctype") or "Lead", action=_("preview the audience from"))
 	return preview_campaign_audience(campaign)
 
 
