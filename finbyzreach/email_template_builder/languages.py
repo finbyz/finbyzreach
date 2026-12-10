@@ -1,9 +1,16 @@
 """Language-aware email setup and independently editable language versions."""
+import re
+
 import frappe
 from finbyzreach.permission_messages import check_doc_permission, require_permission
 from frappe import _
 
 from finbyzreach.email_status import STATUS_OF_CAMPAIGN
+
+# NEW-REACH-3: matches is_segment_member('Seg-1', ...) / is_segment_member("Seg-1", ...)
+# in raw Jinja source, to validate segment-read access at save time for sources that are
+# not the Visual builder's structured schema (where _validate_reference_usage already runs).
+_SEGMENT_MEMBER_CALL = re.compile(r"is_segment_member\s*\(\s*(['\"])(.*?)\1")
 
 
 def email_languages():
@@ -56,6 +63,32 @@ def validate_metadata(doc, method=None):
 		if frappe.db.exists(doc.doctype, {"name": ["!=", doc.name or ""], "enabled": 1,
 			"custom_language": language, "custom_email_type": doc.custom_email_type}):
 			frappe.throw(_("An enabled master already exists for this email type and language"))
+	if doc.doctype in ("Email Template", "Email Template Master"):
+		_validate_raw_segment_member_usage(doc)
+
+
+def _validate_raw_segment_member_usage(doc):
+	"""NEW-REACH-3: a Raw HTML email (doc.response, edited directly, not via the Visual
+	builder's schema) skips _validate_reference_usage's segment-read check at save time.
+	render_campaign_snapshot/is_segment_member then trust that any saved template was
+	already permission-validated (EMAIL_RENDER_FLAG), which previously was not true for
+	Raw HTML templates: they could probe arbitrary Reach Segment membership with no
+	permission check ever having happened. So scan the raw source here too.
+	"""
+	if doc.get("use_html"):
+		# Visual builder content: _validate_reference_usage (email_template_builder/api.py)
+		# already checks segment_conditions permissions when the schema is saved via the builder.
+		return
+	sources = [doc.get("response") or "", doc.get("subject") or ""]
+	segment_names = set()
+	for source in sources:
+		for match in _SEGMENT_MEMBER_CALL.finditer(source):
+			segment_names.add(match.group(2))
+	for segment_name in sorted(segment_names):
+		if not frappe.db.exists("Reach Segment", segment_name):
+			continue
+		segment = frappe.get_doc("Reach Segment", segment_name)
+		check_doc_permission(segment, "read")
 
 
 @frappe.whitelist(methods=["GET"])

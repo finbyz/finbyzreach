@@ -611,6 +611,34 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 				self.assertEqual(cleaned["sections"][0]["columns"][0]["blocks"][0]["content"]["href"], "#")
 				self.assertNotIn(href.split(":")[0] + ":", compile_schema(cleaned)["html"])
 
+	def test_save_theme_locks_the_existing_row_for_update(self):
+		"""REACH-L7: editing an existing theme must take a row lock (for_update=True) so two
+		concurrent saves cannot race and silently drop one editor's changes."""
+		from finbyzreach.email_template_builder import api as etb_api
+
+		existing = frappe._dict(name="Theme-1", theme_name="Theme-1")
+		existing.save = lambda *a, **k: None
+		with (
+			patch.object(etb_api, "_require_designer"),
+			patch.object(frappe.db, "exists", return_value=True),
+			patch.object(frappe, "get_doc", return_value=existing) as get_doc,
+			patch.object(etb_api, "check_doc_permission"),
+		):
+			etb_api.save_theme("Theme-1", {"text_color": "#000000"})
+		self.assertTrue(get_doc.call_args.kwargs.get("for_update"))
+
+	def test_protocol_relative_urls_are_rejected(self):
+		"""NEW-REACH-6: `//evil.com` must not be kept as-is just because it starts with `/`."""
+		schema = _schema("1", "button")
+		schema["sections"][0]["columns"][0]["blocks"][0]["content"]["href"] = "//evil.com/phish"
+		cleaned = validate_schema(schema)
+		self.assertEqual(cleaned["sections"][0]["columns"][0]["blocks"][0]["content"]["href"], "#")
+
+	def test_protocol_relative_runtime_url_is_filtered_at_render_time(self):
+		from finbyzreach.email_template_builder.tokens import email_builder_safe_url
+		self.assertEqual(email_builder_safe_url("//evil.com"), "#")
+		self.assertEqual(email_builder_safe_url("/legit/path"), "/legit/path")
+
 	def test_full_dynamic_link_is_filtered_to_safe_runtime_urls(self):
 		schema = _schema("1", "button")
 		block = schema["sections"][0]["columns"][0]["blocks"][0]
@@ -699,6 +727,81 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 		schema["sections"][0].pop("visibility", None)
 		schema["sections"][0]["columns"][0]["blocks"][0].pop("visibility", None)
 		_validate_reference_usage(schema, "", "", "")
+
+	def test_raw_html_email_template_cannot_probe_a_segment_the_author_cannot_read(self):
+		"""NEW-REACH-3: a Raw HTML Email Template (doc.response, not the Visual builder's schema)
+		must have its is_segment_member(...) calls permission-checked at save time too, since
+		render_campaign_snapshot/is_segment_member trust that a saved template was already
+		permission-validated (EMAIL_RENDER_FLAG)."""
+		segment = frappe.get_doc({
+			"doctype": "Reach Segment",
+			"segment_name": f"_Test NEW-REACH-3 Segment {frappe.generate_hash(length=8)}",
+			"audience_doctype": "Lead",
+			"segment_type": "Active",
+			"filter_groups_json": "[[[\"Lead\",\"name\",\"like\",\"%\"]]]",
+		}).insert(ignore_permissions=True)
+		self.addCleanup(lambda: frappe.delete_doc("Reach Segment", segment.name, force=True, ignore_permissions=True))
+
+		# "Email Designer" can write Email Template but (per Reach Segment's own DocPerms:
+		# Marketing Manager, System Manager, Sales User) cannot read this segment.
+		user = f"_test_rh3_designer_{frappe.generate_hash(length=6)}@example.com"
+		frappe.get_doc({
+			"doctype": "User", "email": user, "first_name": "Designer",
+			"roles": [{"role": "Email Designer"}],
+		}).insert(ignore_permissions=True)
+		self.addCleanup(lambda: frappe.delete_doc("User", user, force=True, ignore_permissions=True))
+
+		self.assertFalse(frappe.has_permission("Reach Segment", "read", doc=segment, user=user))
+
+		doc = frappe.new_doc("Email Template")
+		doc.update({
+			"name": f"_Test Raw HTML Segment Probe {frappe.generate_hash(length=8)}",
+			"subject": "Hi",
+			"use_html": 0,
+			"custom_builder_mode": "Raw HTML",
+			"response": "<p>{{ is_segment_member('%s', doc) }}</p>" % segment.name,
+		})
+		frappe.set_user(user)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				doc.insert()
+		finally:
+			frappe.set_user("Administrator")
+		self.assertFalse(frappe.db.exists("Email Template", doc.name))
+
+		# A segment the author CAN read saves without issue.
+		readable = frappe.get_doc({
+			"doctype": "Reach Segment",
+			"segment_name": f"_Test NEW-REACH-3 Readable {frappe.generate_hash(length=8)}",
+			"audience_doctype": "Lead",
+			"segment_type": "Active",
+			"filter_groups_json": "[[[\"Lead\",\"name\",\"like\",\"%\"]]]",
+		}).insert(ignore_permissions=True)
+		self.addCleanup(lambda: frappe.delete_doc("Reach Segment", readable.name, force=True, ignore_permissions=True))
+		frappe.get_doc({
+			"doctype": "Custom DocPerm", "parent": "Reach Segment", "parenttype": "DocType",
+			"parentfield": "permissions", "role": "Email Designer", "read": 1,
+		}).insert(ignore_permissions=True)
+		frappe.clear_cache(doctype="Reach Segment")
+		self.addCleanup(lambda: frappe.clear_cache(doctype="Reach Segment"))
+		try:
+			self.assertTrue(frappe.has_permission("Reach Segment", "read", doc=readable, user=user))
+			doc2 = frappe.new_doc("Email Template")
+			doc2.update({
+				"name": f"_Test Raw HTML Segment OK {frappe.generate_hash(length=8)}",
+				"subject": "Hi",
+				"use_html": 0,
+				"custom_builder_mode": "Raw HTML",
+				"response": "<p>{{ is_segment_member('%s', doc) }}</p>" % readable.name,
+			})
+			frappe.set_user(user)
+			try:
+				doc2.insert()
+			finally:
+				frappe.set_user("Administrator")
+			self.assertTrue(frappe.db.exists("Email Template", doc2.name))
+		finally:
+			frappe.db.delete("Custom DocPerm", {"parent": "Reach Segment", "role": "Email Designer"})
 
 	def test_revision_stores_html_bytes_and_list_excludes_compiled_html(self):
 		name = f"_Test Builder Revision Bytes {frappe.generate_hash(length=8)}"
@@ -930,6 +1033,17 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 		cleaned = validate_schema(schema)
 		self.assertNotIn("javascript", json.dumps(cleaned))
 		self.assertNotIn("javascript", compile_schema(cleaned)["html"])
+
+	def test_font_family_cannot_break_out_of_the_style_attribute(self):
+		"""NEW-REACH-5: a double quote in font_family must not break out of style="...";
+		FONT_FAMILY no longer allows `"` at all."""
+		schema = _schema("1", "text")
+		schema["sections"][0]["columns"][0]["blocks"][0]["style"] = {"font_family": 'Arial" autofocus onfocus=alert(1) x="'}
+		cleaned = validate_schema(schema)
+		self.assertNotIn('"', cleaned["sections"][0]["columns"][0]["blocks"][0]["style"].get("font_family") or "")
+		html = compile_schema(cleaned)["html"]
+		self.assertNotIn("autofocus", html)
+		self.assertNotIn("onfocus", html)
 
 	def test_image_library_lists_and_attaches_public_images_only(self):
 		name = f"_Test Builder Images {frappe.generate_hash(length=8)}"
@@ -1430,6 +1544,47 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 			with self.assertRaises(frappe.RateLimitExceededError):
 				send_test_email(template.name, schema, metadata, recipient="rate-over@example.com")
 		frappe.cache.delete_value(cache_key, make_keys=False)
+
+	def test_test_email_rate_limit_counter_is_not_reset_by_a_concurrent_caller(self):
+		"""M10: the atomic incrby-then-expire-on-first-hit must not let a second caller
+		reset the counter back to 0 inside the same window (the old check-then-setex race)."""
+		from ..api import _check_test_email_rate_limit
+
+		window_number = 987654323
+		cache_key = frappe.cache.make_key(f"email-builder-test:{frappe.session.user}:{window_number}")
+		frappe.cache.delete_value(cache_key, make_keys=False)
+		try:
+			with patch("finbyzreach.email_template_builder.api.time.time", return_value=window_number * 600):
+				for _ in range(10):
+					_check_test_email_rate_limit()
+				# An 11th call (simulating a second, concurrent caller racing the first) must
+				# still see the accumulated count and be refused, not a freshly reset counter.
+				with self.assertRaises(frappe.RateLimitExceededError):
+					_check_test_email_rate_limit()
+			raw_count = frappe.cache.get(cache_key)
+			self.assertEqual(int(raw_count), 11)
+		finally:
+			frappe.cache.delete_value(cache_key, make_keys=False)
+
+	def test_send_test_email_refuses_a_suppressed_recipient(self):
+		template = _email_template("_Test Builder Suppressed Recipient")
+		schema = json.dumps(_schema("1", "text"))
+		metadata = json.dumps({"subject": "Hi", "preheader": "", "reference_doctype": "Contact"})
+		recipient = f"suppressed-{frappe.generate_hash(length=6)}@example.invalid"
+		suppression = frappe.get_doc({
+			"doctype": "Email Delivery Suppression",
+			"email": recipient,
+			"reason": "Hard bounce",
+			"recorded_on": frappe.utils.now_datetime(),
+		}).insert(ignore_permissions=True)
+		self.addCleanup(lambda: frappe.delete_doc("Email Delivery Suppression", suppression.name, force=True))
+		try:
+			with patch("finbyzreach.email_template_builder.api.frappe.sendmail") as sendmail:
+				with self.assertRaises(frappe.ValidationError):
+					send_test_email(template.name, schema, metadata, recipient=recipient)
+				sendmail.assert_not_called()
+		finally:
+			pass
 
 	def test_preview_url_block_is_hidden_without_preview_context_and_safe_with_context(self):
 		schema = _schema("1", "preview_url")

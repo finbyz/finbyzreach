@@ -8,6 +8,7 @@ import { API_METHODS, makeCallKey } from '../lib/api'
 import { conditionFieldOptions, conditionNeedsValue, conditionOperatorOptions, defaultConditionOperator, defaultConditionValue, isCheckField, isMultiSelectField, isSelectField, normalizeConditionForField } from '../lib/conditionFields'
 import { getErrorMessage } from '../lib/errors'
 import { insertLineBreakAtSelection } from '../lib/editorDom'
+import { sanitizeRichHtml } from '../lib/richHtml'
 import { ThemePanel } from './ThemePanel'
 import type { ApiResponse, BuilderBlock, BuilderDocument, BuilderSettings, BuilderSection, InspectorTab, LayoutType, LinkMergeFieldsResponse, MergeField, NodeStyle, Selection, Spacing, Visibility, VisibilityCondition } from '../types'
 import { PersonalizationDialog } from './PersonalizationPicker'
@@ -354,18 +355,10 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   return <label className="toggle-field"><span>{label}</span><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><i /></label>
 }
 
+// NEW-REACH-4: delegates to the single shared sanitizer (src/lib/richHtml.ts) used by Canvas.tsx
+// too, instead of keeping a second, separately-maintained blocklist here.
 function sanitizeInspectorRichHtml(value: unknown) {
-  const source = String(value ?? '<p>Write your message here</p>')
-  const parsed = new DOMParser().parseFromString(source, 'text/html')
-  parsed.querySelectorAll('script,style,iframe,object,embed,form').forEach((node) => node.remove())
-  parsed.querySelectorAll('*').forEach((node) => {
-    Array.from(node.attributes).forEach((attribute) => {
-      const name = attribute.name.toLowerCase()
-      if (name.startsWith('on')) node.removeAttribute(attribute.name)
-      if (['href', 'src'].includes(name) && /^\s*(?:javascript|data):/i.test(attribute.value)) node.removeAttribute(attribute.name)
-    })
-  })
-  return parsed.body.innerHTML
+  return sanitizeRichHtml(value)
 }
 
 function stopInspectorTextShortcut(event: KeyboardEvent<HTMLDivElement>) {

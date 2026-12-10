@@ -13,7 +13,7 @@ from frappe.utils import cint, get_datetime, get_system_timezone, get_url, valid
 from frappe.utils.verified_command import get_signed_params
 from frappe.utils.jinja import validate_template
 
-from finbyzreach.consent import TRANSACTIONAL
+from finbyzreach.consent import TRANSACTIONAL, suppressed_addresses
 
 from .compiler import compile_schema
 from .constants import EMAIL_TEMPLATE_DOCTYPE, EMAIL_TEMPLATE_MASTER_DOCTYPE, MAX_COMPONENT_BYTES, MAX_METADATA_BYTES
@@ -742,13 +742,21 @@ def render_preview(schema, metadata=None, reference_doctype=None, reference_name
 	}
 
 
+TEST_PREVIEW_LINK_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days
+
+
 def _check_test_email_rate_limit():
 	window = 600
 	window_number = int(time.time()) // window
 	key = frappe.cache.make_key(f"email-builder-test:{frappe.session.user}:{window_number}")
-	if not frappe.cache.get(key):
-		frappe.cache.setex(key, window, 0)
-	if frappe.cache.incrby(key, 1) > 10:
+	# Atomic increment-then-expire: incrby creates the key at 1 if it does not exist,
+	# and we only (re)set the expiry when we are the caller that created it (count == 1).
+	# This avoids a check-then-setex-then-incrby race where a concurrent request could
+	# reset the counter back to 0 inside the same window.
+	count = frappe.cache.incrby(key, 1)
+	if count == 1:
+		frappe.cache.expire(key, window)
+	if count > 10:
 		frappe.throw(_("You can send at most 10 test emails every 10 minutes."), frappe.RateLimitExceededError)
 
 
@@ -770,8 +778,16 @@ def send_test_email(
 	if any(character in recipient for character in (",", ";", "\n", "\r")):
 		frappe.throw(_("Send a test to one email address at a time"))
 	validate_email_address(recipient, throw=True)
+	if suppressed_addresses([recipient]):
+		frappe.throw(_("This recipient has unsubscribed or is suppressed and cannot receive test emails."))
 	_check_test_email_rate_limit()
-	test_params = {"is_test": "1", "template": template.name, "template_doctype": template_doctype}
+	test_params = {
+		"is_test": "1",
+		"template": template.name,
+		"template_doctype": template_doctype,
+		# REACH-L4: test preview links expire (default 30 days) instead of staying valid forever.
+		"exp": str(int(time.time()) + TEST_PREVIEW_LINK_TTL_SECONDS),
+	}
 	if reference_doctype:
 		test_params["reference_doctype"] = reference_doctype
 		if reference_name:
@@ -884,7 +900,7 @@ def save_theme(theme_name, settings):
 	cleaned = validate_schema({"version": 1, "settings": {key: value for key, value in payload.items() if key in THEME_KEYS}, "sections": []})["settings"]
 	cleaned = {key: cleaned[key] for key in THEME_KEYS if key in cleaned and key in payload}
 	if frappe.db.exists("Email Builder Theme", name):
-		doc = frappe.get_doc("Email Builder Theme", name)
+		doc = frappe.get_doc("Email Builder Theme", name, for_update=True)
 		check_doc_permission(doc, "write")
 	else:
 		require_permission("Email Builder Theme", "create")

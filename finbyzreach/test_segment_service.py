@@ -226,6 +226,34 @@ class SegmentSQLTest(TestCase):
         service._insert_members(segment.name, ['A'])
         self.assertEqual(self.database.connection.execute('SELECT COUNT(*) FROM "tabReach Segment Member"').fetchone()[0], 1)
 
+    def test_workflow_email_activity_checks_communication_permission_and_record_visibility(self):
+        """NEW-REACH-2: _workflow_email_activity must check Communication read permission
+        (not just Email Tracking Event) and scope its query to permitted Communication rows."""
+        self.insert('A')
+        self.database.connection.execute(
+            'CREATE TABLE "tabEmail Tracking Event" (name TEXT, event_type TEXT, event_time TEXT, lead TEXT, contact TEXT, communication TEXT, marketing_email_campaign TEXT)')
+        self.database.connection.execute(
+            'CREATE TABLE "tabCommunication" (name TEXT, reference_doctype TEXT, reference_name TEXT, communication_type TEXT, email_template TEXT, sent_or_received TEXT, delivery_status TEXT, read_by_recipient_on TEXT, communication_date TEXT)')
+        # Only a workflow (Automated Message) Communication counts, matched through reference_name.
+        # "HIDDEN" is filtered out by the generic record-permission simulation (self.query), so if
+        # _workflow_email_activity does not scope by _permitted('Communication') this still (wrongly)
+        # returns 'A' as a member.
+        self.database.connection.execute(
+            "INSERT INTO tabCommunication VALUES ('HIDDEN','Lead','A','Automated Message',NULL,'Sent','Sent',NULL,'2099-01-01')")
+        node = {'kind': 'activity', 'event': 'Sent', 'days': 30, 'source': 'workflow'}
+        segment = self.segment(filter_expression_json=json.dumps(node))
+        with patch('frappe.utils.now_datetime', return_value=datetime(2026, 11, 4)), \
+            patch.object(frappe, 'has_permission', return_value=True) as permission, \
+            patch.object(self.database, 'table_exists', return_value=True, create=True):
+            self.assertEqual(service.member_names(segment), [])
+        permission.assert_any_call('Communication', 'read', throw=True)
+
+        with patch('frappe.utils.now_datetime', return_value=datetime(2026, 11, 4)), \
+            patch.object(frappe, 'has_permission', side_effect=frappe.PermissionError), \
+            patch.object(self.database, 'table_exists', return_value=True, create=True):
+            with self.assertRaises(frappe.PermissionError):
+                service.member_names(segment)
+
     def test_email_activity_honors_source_record_permissions(self):
         self.insert('A')
         self.database.connection.execute('CREATE TABLE "tabEmail Tracking Event" (name TEXT, event_type TEXT, event_time TEXT, lead TEXT, contact TEXT, communication TEXT, marketing_email_campaign TEXT)')

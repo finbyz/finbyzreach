@@ -6,6 +6,7 @@ import { AlignCenter, AlignLeft, AlignRight, Bold, Bookmark, ChevronDown, Chevro
 
 import { BLOCKS, findBlock, LAYOUTS, nodeCss, normalizeColumnWidths, normalizeLength, sharedSectionState, typographyCss, visibilitySummary } from '../lib/builder'
 import { insertLineBreakAtSelection, insertMergeChipAtSelection, runLegacyEditorCommand } from '../lib/editorDom'
+import { sanitizeRichHtml } from '../lib/richHtml'
 import { chipsToTokens, isValidMergeToken, mergeChipHtml, tokensToChips } from '../lib/tokens'
 import type { BuilderBlock, BuilderColumn, BuilderMetadata, BuilderSchema, BuilderSection, Selection, Viewport } from '../types'
 
@@ -40,15 +41,10 @@ type CanvasProps = {
 }
 
 function safeRichHtml(value: unknown) {
-  const source = String(value ?? '<p>Write your message here</p>')
-  const document = new DOMParser().parseFromString(source, 'text/html')
-  document.querySelectorAll('script,style,iframe,object,embed,form').forEach((node) => node.remove())
-  document.querySelectorAll('*').forEach((node) => {
-    Array.from(node.attributes).forEach((attribute) => {
-      if (attribute.name.toLowerCase().startsWith('on')) node.removeAttribute(attribute.name)
-      if (['href', 'src'].includes(attribute.name.toLowerCase()) && /^\s*(?:javascript|data):/i.test(attribute.value)) node.removeAttribute(attribute.name)
-    })
-  })
+  // NEW-REACH-4: sanitize to the shared strict allowlist first (security), then trim the
+  // editor's own accidental blank paragraphs (a purely cosmetic concern, not a security one).
+  const sanitized = sanitizeRichHtml(value)
+  const document = new DOMParser().parseFromString(sanitized, 'text/html')
   const isEditorBlank = (node: Element) => {
     if (!['P', 'DIV'].includes(node.tagName) || node.attributes.length || node.textContent?.trim()) return false
     return Array.from(node.childNodes).every((child) => child.nodeType === Node.ELEMENT_NODE && (child as Element).tagName === 'BR')

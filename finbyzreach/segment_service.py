@@ -486,10 +486,13 @@ def _workflow_email_activity(doctype, event, days, template, source, node):
     from frappe.utils import add_days, now_datetime
     if source == 'campaign' or node.get('campaign') or event not in _WORKFLOW_STATUS:
         return None
+    _require_read('Communication')
     communication = frappe.qb.DocType('Communication')
     cutoff = add_days(now_datetime(), -days)
     moment = communication.communication_date if event in ('Sent', 'Bounced', 'Soft-Bounced') else Coalesce(communication.read_by_recipient_on, communication.communication_date)
+    permitted = _permitted('Communication')
     query = (frappe.qb.from_(communication).select(communication.reference_name)
+             .where(communication.name.isin(permitted))
              .where(communication.communication_type == 'Automated Message')
              .where(communication.sent_or_received == 'Sent')
              .where(communication.reference_doctype == doctype)

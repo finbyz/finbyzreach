@@ -9,7 +9,7 @@ from frappe.core.doctype.communication.email import make
 from frappe.utils import add_days, cint, formatdate, now_datetime, today
 from frappe.utils.nestedset import get_descendants_of
 
-from finbyzreach.consent import consent_exclusion, suppressed_addresses
+from finbyzreach.consent import TRANSACTIONAL, consent_exclusion, suppressed_addresses
 from finbyzreach.permission_messages import require_role
 
 UNSUBSCRIBE_METHOD = "/api/method/finbyzreach.subscription_preferences.unsubscribe_address"
@@ -335,8 +335,22 @@ def send_followup(email, row, draft, sender, email_type):
 	"""Create the Communication, then queue the mail with an unsubscribe link and List-Unsubscribe headers.
 
 	The queue carries the email type, so ConsentQueueMixin checks consent again when it is handed to SMTP.
+
+	This is a win-back/marketing flow, never transactional, and an opt-out can happen between the
+	initial check (in process_inactive_customer / the review approval) and this final send — e.g. while
+	the AI draft was being generated, or while a draft sat awaiting review. So re-check right before send.
 	"""
 	from finbyzreach.consent import add_list_headers
+
+	if email_type == TRANSACTIONAL:
+		frappe.throw(_("Inactive customer follow-up emails cannot use the Transactional email type"))
+	email = str(email or "").strip().lower()
+	if not email or email in blocked_addresses([email]):
+		return None
+	reason = consent_exclusion(email, email_type)
+	if reason:
+		return None
+
 	from finbyzreach.subscription_preferences import address_urls, default_language
 
 	urls = address_urls(email, email_type, language=default_language())
@@ -429,6 +443,15 @@ def process_inactive_customer(row):
 			"Inactive Customer Followup: no email type",
 			"Choose an email type in Lead Followup Setting. A win-back email is marketing and needs one, "
 			"so it can carry an unsubscribe link and be checked for consent.",
+		)
+		return
+	if email_type == TRANSACTIONAL:
+		# Defense in depth: this is a win-back/marketing flow and must never be sent as
+		# Transactional (which bypasses consent_exclusion). LeadFollowupSetting.validate()
+		# should already reject this, but guard here in case an old record still has it set.
+		frappe.log_error(
+			"Inactive Customer Followup: Transactional email type rejected",
+			f"Customer {row.get('customer')}",
 		)
 		return
 	reason = consent_exclusion(email, email_type)

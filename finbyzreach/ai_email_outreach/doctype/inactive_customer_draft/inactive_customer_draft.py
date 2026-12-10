@@ -24,12 +24,16 @@ class InactiveCustomerDraft(Document):
 		self._check_reviewer()
 		self._lock_open()
 
-		from finbyzreach.consent import consent_exclusion
+		from finbyzreach.consent import TRANSACTIONAL, consent_exclusion
 		from finbyzreach.tasks.every_4PM.inactive_customer_followup import blocked_addresses, send_followup
 
 		email = str(self.email or "").strip().lower()
 		reason = None
-		if not email or email in blocked_addresses([email]):
+		if self.email_type == TRANSACTIONAL:
+			# Defense in depth: win-back emails must never be Transactional, which bypasses
+			# consent_exclusion. LeadFollowupSetting.validate() rejects this on new settings.
+			reason = _("Transactional email type is not allowed for win-back emails.")
+		elif not email or email in blocked_addresses([email]):
 			reason = _("The address has opted out or is suppressed.")
 		else:
 			reason = consent_exclusion(email, self.email_type)
@@ -39,7 +43,7 @@ class InactiveCustomerDraft(Document):
 
 		try:
 			frappe.db.savepoint("win_back_send")
-			send_followup(
+			queue = send_followup(
 				email,
 				{"customer": self.customer},
 				{"subject": self.subject, "body": self.body},
@@ -51,6 +55,12 @@ class InactiveCustomerDraft(Document):
 			frappe.log_error(f"Win-back draft {self.name}", frappe.get_traceback())
 			self._close("Failed", message=_("Sending failed. See the Error Log, then approve again."))
 			return {"ok": False, "status": "Failed", "message": _("Sending failed. See the Error Log.")}
+
+		if not queue:
+			# send_followup's own recheck (consent/suppression immediately before sending) refused
+			# the recipient: an opt-out happened between our check above and the actual send.
+			self._close("Blocked", message=_("The address opted out or lost consent just before sending."))
+			return {"ok": False, "status": "Blocked", "message": _("Not sent: the recipient opted out just before sending.")}
 
 		self._close("Sent", sent=True)
 		return {"ok": True, "status": "Sent", "message": _("Approved. The email is queued for sending.")}

@@ -223,6 +223,50 @@ class TestInactiveCustomerFollowup(TestCase):
 					"Updates",
 				)
 
+	def test_process_inactive_customer_rejects_transactional_email_type(self):
+		"""M11: defense in depth for old records that still have Transactional set."""
+		setting = frappe._dict(
+			enable_inactive_customer_followup=1,
+			inactive_email_agent="Inactive Agent",
+			inactive_email_type="Transactional",
+		)
+		row = {"customer": "CUST-1", "email": "sara@acme.test", "order_basis": "Sales Order"}
+		with patch.object(frappe, "get_single", return_value=setting), \
+			patch.object(frappe, "log_error") as log_error, \
+			patch.object(icf, "draft_inactive_email") as draft, \
+			patch.object(icf, "send_followup") as send_mock:
+			icf.process_inactive_customer(row)
+		draft.assert_not_called()
+		send_mock.assert_not_called()
+		log_error.assert_called_once()
+
+	def test_send_followup_rejects_transactional_email_type(self):
+		with patch.object(frappe, "throw", side_effect=frappe.ValidationError):
+			with self.assertRaises(frappe.ValidationError):
+				icf.send_followup("sara@acme.test", {"customer": "CUST-1"},
+					{"subject": "Hi", "body": "<p>Hi</p>"}, None, "Transactional")
+
+	def test_send_followup_rechecks_blocked_and_consent_right_before_sending(self):
+		"""M11: an opt-out that happens between the initial check (e.g. during LLM drafting)
+		and the actual send must still be caught, since send_followup is the last gate."""
+		draft = {"subject": "Checking in", "body": "<p>Hello</p>"}
+		row = {"customer": "CUST-1"}
+
+		self.blocked.return_value = {"sara@acme.test"}
+		with patch.object(frappe, "sendmail") as sendmail, patch.object(icf, "make") as make_mock:
+			result = icf.send_followup("sara@acme.test", row, draft, "sales@company.test", "Updates")
+		self.assertIsNone(result)
+		sendmail.assert_not_called()
+		make_mock.assert_not_called()
+
+		self.blocked.return_value = set()
+		self.exclusion.return_value = "Unsubscribed from Updates"
+		with patch.object(frappe, "sendmail") as sendmail, patch.object(icf, "make") as make_mock:
+			result = icf.send_followup("sara@acme.test", row, draft, "sales@company.test", "Updates")
+		self.assertIsNone(result)
+		sendmail.assert_not_called()
+		make_mock.assert_not_called()
+
 	def test_send_followup_adds_unsubscribe_link_and_list_headers(self):
 		row = {"customer": "CUST-1"}
 		draft = {"subject": "Checking in", "body": "<p>Hello</p>"}
@@ -987,6 +1031,33 @@ class TestInactiveCustomerFollowupSQL(IntegrationTestCase):
 			result = frappe.get_doc(self.DRAFT, other_name).approve_and_send()
 		send_mock.assert_not_called()
 		self.assertEqual(frappe.db.get_value(self.DRAFT, other_name, "status"), "Blocked")
+
+	def test_approve_and_send_calls_the_real_send_followup_which_rechecks_before_sending(self):
+		"""M11: approve_and_send's own pre-check can pass, but send_followup is the final gate
+		right before the actual send and must still catch an opt-out that slipped through
+		(e.g. happened between approval and send). Here the draft's own check passes
+		(finbyzreach.consent.consent_exclusion mocked clean) while send_followup's internal
+		recheck (icf.consent_exclusion) reports the recipient opted out, so nothing is queued.
+		"""
+		cust = self._make_customer("APP-RACE", contact_email="buyer@example.com")
+		self._insert_sales_order(cust, 90)
+		self._process(cust)
+		name = self._drafts(cust)[0].name
+
+		with patch.object(icf, "blocked_addresses", return_value=set()), \
+			patch("finbyzreach.consent.consent_exclusion", return_value=None), \
+			patch.object(icf, "consent_exclusion", return_value="Unsubscribed from _Test ICF Winback"), \
+			patch.object(frappe, "sendmail") as sendmail, \
+			patch.object(icf, "make") as make_mock:
+			result = frappe.get_doc(self.DRAFT, name).approve_and_send()
+
+		# approve_and_send's own check passed, but the real send_followup body still refused
+		# to queue anything, and approve_and_send must treat that None return as not-sent.
+		sendmail.assert_not_called()
+		make_mock.assert_not_called()
+		self.assertFalse(result["ok"])
+		self.assertEqual(result["status"], "Blocked")
+		self.assertEqual(frappe.db.get_value(self.DRAFT, name, "status"), "Blocked")
 
 	def test_failed_send_can_be_approved_again_and_reject_is_final(self):
 		cust = self._make_customer("APP-FAIL", contact_email="buyer@example.com")
