@@ -22,6 +22,43 @@ class TestSubscriptionPreferences(unittest.TestCase):
 			replies = [request("person@example.com", ["Topic"], None, None, None) for _ in range(3)]
 		self.assertEqual(replies, ["Pending", "Pending", "Pending"])
 
+	def _call_rate_limited_public_address(self, email, ip):
+		"""Exercises the real @rate_limit-decorated function (not __wrapped__), so the
+		REACH-L3 regression tests prove the actual composite (ip, email) key, not just the
+		business logic behind it."""
+		from finbyzreach import consent
+
+		frappe.form_dict.email = email
+		frappe.local.request_ip = ip
+		with (
+			patch.object(consent, "suppressed_addresses", return_value=set()),
+			patch.object(preferences, "request_subscription", return_value="Pending"),
+			patch.object(frappe, "request", MagicMock(method="POST")),
+		):
+			return preferences._request_public_address(email, ["Topic"], None, None, None)
+
+	def test_different_ips_do_not_lock_each_other_out_for_the_same_email(self):
+		email = f"reachl3-{frappe.generate_hash(length=8)}@example.com"
+		# Two different IPs requesting sign-up for the SAME email: neither blocks the other.
+		self.assertEqual(self._call_rate_limited_public_address(email, "10.0.0.1"), "Pending")
+		self.assertEqual(self._call_rate_limited_public_address(email, "10.0.0.2"), "Pending")
+
+	def test_same_ip_same_email_twice_is_still_rate_limited(self):
+		email = f"reachl3-{frappe.generate_hash(length=8)}@example.com"
+		self.assertEqual(self._call_rate_limited_public_address(email, "10.0.1.1"), "Pending")
+		# The same IP retrying for the same email within the window is still throttled.
+		self.assertRaises(
+			frappe.RateLimitExceededError,
+			self._call_rate_limited_public_address, email, "10.0.1.1",
+		)
+
+	def test_same_ip_different_emails_are_not_rate_limited_against_each_other(self):
+		ip = "10.0.2.1"
+		email_a = f"reachl3-{frappe.generate_hash(length=8)}@example.com"
+		email_b = f"reachl3-{frappe.generate_hash(length=8)}@example.com"
+		self.assertEqual(self._call_rate_limited_public_address(email_a, ip), "Pending")
+		self.assertEqual(self._call_rate_limited_public_address(email_b, ip), "Pending")
+
 	def test_renewed_confirmation_is_not_expired(self):
 		now = datetime(2026, 11, 30, 12)
 		doc = SimpleNamespace(

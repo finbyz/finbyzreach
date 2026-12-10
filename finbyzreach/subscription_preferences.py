@@ -354,9 +354,11 @@ def request_public_subscriptions(email, selected_topics, language=None, first_na
 	return _request_public_address(email, selected, language, first_name, last_name)
 
 
-@rate_limit(key="email", limit=1, seconds=600, ip_based=False)
+@rate_limit(key="email", limit=1, seconds=600)
 def _request_public_address(email, selected, language, first_name, last_name):
-	# One address-level quota across IPs and one confirmation message for all options.
+	# Quota keyed on (ip, email): the same requester retrying for the same address is still
+	# throttled, but a third party on another IP can no longer single-shot-lock a victim's
+	# email out of signing up merely by knowing it (REACH-L3).
 	from finbyzreach.consent import suppressed_addresses
 	if suppressed_addresses([email]):
 		return "Pending"
