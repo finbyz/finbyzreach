@@ -31,7 +31,7 @@ class TestIndependentOutreach(unittest.TestCase):
 			SimpleNamespace(name="later", idx=2, status="Awaiting Approval"),
 			SimpleNamespace(name="already-sent", idx=3, status="Sent"),
 		]
-		with patch.object(approval, "frappe", MagicMock()) as framework, patch.object(
+		with patch.object(approval, "require_role") as require_role, patch.object(approval, "frappe", MagicMock()) as framework, patch.object(
 			approval, "_", side_effect=lambda value: value
 		):
 			outbound = MagicMock(communication_email=rows)
@@ -40,7 +40,7 @@ class TestIndependentOutreach(unittest.TestCase):
 			result = approval.approve_emails("OUT-1", rows=["later", "already-sent"])
 		outbound.check_permission.assert_called_once_with("write")
 		self.assertEqual(result["released"], 1)
-		framework.only_for.assert_called_once_with("System Manager")
+		self.assertEqual(require_role.call_args.args, ("System Manager",))
 		framework.db.set_value.assert_called_once_with(
 			"Communication Email", "later", "status", "Pending", update_modified=False
 		)

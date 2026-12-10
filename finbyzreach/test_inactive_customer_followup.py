@@ -352,11 +352,11 @@ class TestInactiveCustomerFollowup(TestCase):
 		self.assertEqual(result, {"queued": 0})
 
 	def test_preview_inactive_customers_sends_nothing_and_checks_roles(self):
-		with patch.object(frappe, "only_for", side_effect=frappe.PermissionError) as only_for, \
+		with patch.object(icf, "require_role", side_effect=frappe.PermissionError) as require_role, \
 			patch.object(icf, "get_inactive_customer_followups") as get_rows:
 			with self.assertRaises(frappe.PermissionError):
 				icf.preview_inactive_customers()
-			only_for.assert_called_once_with(("System Manager", "Social Media Manager"))
+			self.assertEqual(require_role.call_args.args, ("System Manager", "Social Media Manager"))
 			get_rows.assert_not_called()
 
 		setting = frappe._dict(
@@ -377,14 +377,14 @@ class TestInactiveCustomerFollowup(TestCase):
 				num_orders=3,
 			)
 		]
-		with patch.object(frappe, "only_for") as only_for, \
+		with patch.object(icf, "require_role") as require_role, \
 			patch.object(frappe, "get_single", return_value=setting), \
 			patch.object(icf, "get_inactive_customer_followups", return_value=rows), \
 			patch.object(icf, "make") as make_mock, \
 			patch.object(frappe, "enqueue") as enqueue_mock:
 			preview = icf.preview_inactive_customers()
 
-		only_for.assert_called_once_with(("System Manager", "Social Media Manager"))
+		self.assertEqual(require_role.call_args.args, ("System Manager", "Social Media Manager"))
 		make_mock.assert_not_called()
 		enqueue_mock.assert_not_called()
 		self.assertEqual(

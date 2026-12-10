@@ -16,11 +16,11 @@ class TestApproval(unittest.TestCase):
 			SimpleNamespace(name="later", idx=2, status="Awaiting Approval"),
 			SimpleNamespace(name="sent", idx=3, status="Sent"),
 		]
-		with patch.object(approval, "frappe", MagicMock()) as framework:
+		with patch.object(approval, "require_role") as require_role, patch.object(approval, "frappe", MagicMock()) as framework:
 			framework.get_doc.return_value.communication_email = rows
 			result = approval.approve_emails("OUT-1", rows=["later", "sent"])
 			self.assertEqual(result["released"], 1)
-			framework.only_for.assert_called_once_with("System Manager")
+			self.assertEqual(require_role.call_args.args, ("System Manager",))
 			framework.get_doc.return_value.check_permission.assert_called_once_with("write")
 			framework.db.set_value.assert_called_once_with(
 				"Communication Email", "later", "status", "Pending", update_modified=False
@@ -28,7 +28,7 @@ class TestApproval(unittest.TestCase):
 			framework.db.commit.assert_not_called()
 
 	def test_first_step_is_queued(self):
-		with patch.object(approval, "frappe", MagicMock()) as framework:
+		with patch.object(approval, "require_role") as require_role, patch.object(approval, "frappe", MagicMock()) as framework:
 			framework.get_doc.return_value.communication_email = [
 				SimpleNamespace(name="first", idx=1, status="Awaiting Approval")
 			]
@@ -38,7 +38,7 @@ class TestApproval(unittest.TestCase):
 			)
 
 	def test_empty_selection_releases_nothing(self):
-		with patch.object(approval, "frappe", MagicMock()) as framework:
+		with patch.object(approval, "require_role") as require_role, patch.object(approval, "frappe", MagicMock()) as framework:
 			framework.get_doc.return_value.communication_email = [
 				SimpleNamespace(name="first", idx=1, status="Awaiting Approval")
 			]
@@ -46,7 +46,7 @@ class TestApproval(unittest.TestCase):
 			framework.db.set_value.assert_not_called()
 
 	def test_permission_failure_cannot_release_rows(self):
-		with patch.object(approval, "frappe", MagicMock()) as framework:
+		with patch.object(approval, "require_role") as require_role, patch.object(approval, "frappe", MagicMock()) as framework:
 			framework.get_doc.return_value.check_permission.side_effect = frappe.PermissionError
 			with self.assertRaises(frappe.PermissionError):
 				approval.approve_emails("OUT-1")

@@ -747,6 +747,22 @@ def _log_run(template, prompt, agent, before_schema, after_schema, summary, chan
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
+def _ai_failure_text(exc) -> str:
+	"""Plain words for a failed AI call. The full error goes to the Error Log, not to the user:
+	provider messages are technical ("litellm.AuthenticationError: ...")."""
+	name = type(exc).__name__.lower()
+	text = str(exc).lower()
+	if "authentication" in name or "api key" in text or "api_key" in text or "x-api-key" in text:
+		return _("The AI provider is not set up: its API key is missing or not valid. Ask your administrator to check the AI settings.")
+	if "ratelimit" in name or "rate limit" in text or "quota" in text:
+		return _("The AI provider is busy or out of quota right now. Try again in a few minutes.")
+	if "timeout" in name or "timed out" in text:
+		return _("The AI provider took too long to answer. Try again.")
+	if "connection" in name or "connection" in text:
+		return _("The AI provider could not be reached. Try again in a few minutes.")
+	return _("The AI call failed. Try again; if it keeps failing, ask your administrator to check the Error Log.")
+
 @frappe.whitelist(methods=["POST"])
 def create_template_with_ai(prompt, template_name=None, subject=None, reference_doctype=None, template_doctype=None, folder=None):
 	"""Build a complete visual email template from scratch using AI without requiring
@@ -794,7 +810,7 @@ def create_template_with_ai(prompt, template_name=None, subject=None, reference_
 		raw = _invoke_rewrite_agent(agent_name, prompt, starter_context, callback_handler=callback_handler)
 	except Exception as exc:
 		frappe.log_error(frappe.get_traceback(), f"Email Builder AI generation failed - {agent_name}")
-		frappe.throw(_("The AI agent could not generate the template: {0}").format(str(exc)[:250]))
+		frappe.throw(_("The AI agent could not generate the template. {0}").format(_ai_failure_text(exc)))
 
 	payload = _coerce_ai_payload(raw)
 	ai_schema = _extract_schema(payload)
@@ -965,7 +981,7 @@ def generate_ai_rewrite(template_name, schema, metadata=None, prompt=None, chat_
 		)
 		# Persist error turn so the UI conversation thread remains intact
 		try:
-			error_msg = _("The AI agent could not complete the rewrite: {0}").format(str(exc)[:200])
+			error_msg = _("The AI agent could not complete the rewrite. {0}").format(_ai_failure_text(exc))
 			timestamp = int(frappe.utils.now_datetime().timestamp() * 1000)
 			existing = _get_saved_chat_history(template_name, template_doctype=template_doctype)
 			_save_chat_history(template_name, existing + [

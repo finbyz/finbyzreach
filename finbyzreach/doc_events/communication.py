@@ -87,7 +87,9 @@ def analyze_communication(doc_name):
         # Only throw if it's a direct whitelist call to inform the user, but we are often in background job.
         # If in request (manual button), throw ensures UI error.
         if frappe.request:
-            frappe.throw(f"Error: {str(e)}")
+            if isinstance(e, (frappe.ValidationError, frappe.PermissionError)):
+                raise
+            frappe.throw(_("The email could not be analysed. Try again; if it keeps failing, ask your administrator to check the Error Log."))
 
 
 def get_communication_category(content, subject="", reference_doctype="Opportunity"):

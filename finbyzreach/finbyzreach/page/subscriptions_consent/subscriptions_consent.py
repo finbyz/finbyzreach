@@ -113,7 +113,10 @@ def save_languages(languages):
 	require_permission("Subscription Center Settings", "write")
 	from finbyzreach.subscription_preferences import LANGUAGE_CODE, SETTINGS, clear_language_cache, language_options
 
-	rows = frappe.parse_json(languages) if isinstance(languages, str) else languages
+	try:
+		rows = frappe.parse_json(languages) if isinstance(languages, str) else languages
+	except ValueError:
+		rows = None
 	if not isinstance(rows, list):
 		frappe.throw(frappe._("Invalid language list"))
 	cleaned, seen = [], set()

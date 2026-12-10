@@ -1,14 +1,14 @@
 """Approval of drafted outreach emails."""
 
 import frappe
-from finbyzreach.permission_messages import check_doc_permission
+from finbyzreach.permission_messages import check_doc_permission, require_role
 from frappe import _
 
 
 @frappe.whitelist(methods=["POST"])
 def approve_emails(outbound_name: str, rows=None):
 	"""Release selected held emails, preserving later branch conditions."""
-	frappe.only_for("System Manager")
+	require_role("System Manager", what=_("approve held outreach emails"))
 	if not isinstance(outbound_name, str) or not outbound_name.strip():
 		frappe.throw(_("Outbound Email is required."), frappe.ValidationError)
 	rows = frappe.parse_json(rows) if isinstance(rows, str) else rows
