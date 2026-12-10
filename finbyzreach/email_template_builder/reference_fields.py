@@ -116,10 +116,19 @@ def resolve_linked_value(source_doctype: str, field_path: str, source: dict):
 	if len(parts) != 2:
 		return None, False
 	link_fieldname, target_fieldname = parts
+	from finbyzreach.segment_service import EMAIL_RENDER_FLAG
+
+	interactive = not frappe.flags.get(EMAIL_RENDER_FLAG)
 	if latest_documents.is_virtual_root(source_doctype, link_fieldname):
 		if not latest_documents.is_virtual_path(source_doctype, link_fieldname, target_fieldname):
 			return None, False
+		if interactive and link_fieldname != "record_owner":
+			target_doctype = latest_documents.VIRTUAL_LINKS[link_fieldname]["doctype"]
+			if not frappe.has_permission(target_doctype, "read"):
+				return None, False
 		return latest_documents.latest_value(source_doctype, link_fieldname, target_fieldname, source), True
+	if interactive and not is_permitted_reference_path(source_doctype, field_path):
+		return None, False
 	source_df = frappe.get_meta(source_doctype).get_field(link_fieldname)
 	if not _is_safe_field(source_df) or source_df.fieldtype != "Link":
 		return None, False

@@ -83,19 +83,24 @@ def _customers_for(source_doctype: str, source_name: str) -> list[str]:
 
 
 def _latest_row(source_doctype: str, source_name: str, root: str) -> dict | None:
+	from finbyzreach.segment_service import EMAIL_RENDER_FLAG
+
 	target = VIRTUAL_LINKS[root]["doctype"]
+	query_fn = frappe.get_all if frappe.flags.get(EMAIL_RENDER_FLAG) else frappe.get_list
+	if query_fn is frappe.get_list and not frappe.has_permission(target, "read"):
+		return None
 	fields = list(VIRTUAL_LINKS[root]["fields"])
 	order = "transaction_date desc, creation desc"
 	customers = _customers_for(source_doctype, source_name)
 	rows = []
 	if target == "Sales Order":
 		if customers:
-			rows = frappe.get_all(target, filters={"customer": ["in", customers], "docstatus": 1}, fields=fields, order_by=order, limit_page_length=1)
+			rows = query_fn(target, filters={"customer": ["in", customers], "docstatus": 1}, fields=fields, order_by=order, limit_page_length=1)
 	else:
 		if source_doctype == "Lead":
-			rows += frappe.get_all(target, filters={"quotation_to": "Lead", "party_name": source_name, "docstatus": 1}, fields=fields + ["creation"], order_by=order, limit_page_length=1)
+			rows += query_fn(target, filters={"quotation_to": "Lead", "party_name": source_name, "docstatus": 1}, fields=fields + ["creation"], order_by=order, limit_page_length=1)
 		if customers:
-			rows += frappe.get_all(target, filters={"quotation_to": "Customer", "party_name": ["in", customers], "docstatus": 1}, fields=fields + ["creation"], order_by=order, limit_page_length=1)
+			rows += query_fn(target, filters={"quotation_to": "Customer", "party_name": ["in", customers], "docstatus": 1}, fields=fields + ["creation"], order_by=order, limit_page_length=1)
 		rows.sort(key=lambda row: (str(row.get("transaction_date") or ""), str(row.get("creation") or "")), reverse=True)
 	return rows[0] if rows else None
 

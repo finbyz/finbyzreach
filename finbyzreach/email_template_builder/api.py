@@ -209,7 +209,7 @@ def _compile_builder_request(schema, metadata=None, *, fallback_subject="", refe
 	resolved_reference_name = str(reference_name if reference_name is not None else metadata.get("preview_document") or "").strip()
 	if not resolved_reference_doctype:
 		resolved_reference_name = ""
-	validate_dynamic_fields = bool(cint(metadata.get("validate_dynamic_fields", 1 if resolved_reference_doctype else 0)))
+	validate_dynamic_fields = bool(resolved_reference_doctype) or bool(cint(metadata.get("validate_dynamic_fields", 0)))
 	context = frappe._dict()
 	if resolved_reference_doctype:
 		context = _reference_context(resolved_reference_doctype, resolved_reference_name or None)

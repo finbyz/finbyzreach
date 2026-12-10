@@ -7,7 +7,22 @@ frappe.provide("frappe.builder_list_navigation");
     // when they render, so waiting for the save left old links behind and the first click after
     // switching still opened the previous target.
     const pending = {};
-    const enabled = doctype => doctype in pending ? pending[doctype] : frappe.get_user_settings(doctype)[preference] !== false;
+    // The Desk page each builder opens. A user whose Desk may not open that page (an Email Viewer
+    // has Read on Email Template but not the builder) gets the plain form link and no switch, so a
+    // row click never ends on "You cannot open Email Builder".
+    const BUILDER_PAGES = {
+        "Email Template": "email-template-builder",
+        "Automation Workflow": "automation-workflow-designer",
+    };
+    const builderAllowed = doctype => {
+        const page = BUILDER_PAGES[doctype];
+        const pages = frappe.boot?.page_info;
+        return !page || !pages || Object.hasOwn(pages, page);
+    };
+    const enabled = doctype => {
+        if (!builderAllowed(doctype)) return false;
+        return doctype in pending ? pending[doctype] : frappe.get_user_settings(doctype)[preference] !== false;
+    };
     const rerender = listview => {
         if (typeof listview.render === "function" && Array.isArray(listview.data)) listview.render();
     };
@@ -31,6 +46,7 @@ frappe.provide("frappe.builder_list_navigation");
     frappe.builder_list_navigation.mount = function (listview) {
         if (listview._builder_navigation_button) return;
         const doctype = listview.doctype;
+        if (!builderAllowed(doctype)) return;
         const button = listview.page.add_inner_button(__("Open in builder"), async () => {
             const next = !enabled(doctype);
             pending[doctype] = next;
