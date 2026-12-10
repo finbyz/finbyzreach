@@ -119,7 +119,8 @@ class MegasolMarketingStart {
         if (!row) return;
         const mm = frappe.megasol_marketing;
         const labels = mm.campaign_action_labels();
-        const items = [{label: row.status === "Draft" ? __("Continue editing") : __("Open"), action: () => this.go(this.studioUrl(row.name))}];
+        const editable = row.status === "Draft" && frappe.megasol_marketing.can_open_studio();
+        const items = [{label: editable ? __("Continue editing") : __("Open"), action: () => this.go(this.studioUrl(row.name))}];
         if (this.data.can_duplicate) items.push({label: __("Duplicate"), action: () => mm.duplicate_campaign(row.name, () => this.load())});
         (row.actions || []).forEach(action => items.push({label: labels[action], danger: action === "cancel",
             action: () => mm.campaign_action(row.name, action, () => this.load())}));

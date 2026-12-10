@@ -24,7 +24,17 @@ frappe.megasol_marketing.go = function (url) {
     window.history.pushState(null, null, url);
     frappe.router.route();
 };
+// Desk lists the pages a user may open in boot.page_info; without it, keep the old behaviour.
+frappe.megasol_marketing.can_open_studio = function () {
+    const pages = frappe.boot?.page_info;
+    return !pages || Object.hasOwn(pages, "email-campaign-studio");
+};
 frappe.megasol_marketing.studio_url = function (campaign, extra) {
+    // A user who may read campaigns but not open the studio gets the read-only Campaign form,
+    // not a link that ends on "You cannot open Email Campaign Studio".
+    if (campaign && !frappe.megasol_marketing.can_open_studio() && frappe.model.can_read("Campaign")) {
+        return frappe.utils.get_form_link("Campaign", campaign);
+    }
     const params = new URLSearchParams(extra || {});
     if (campaign) params.set("campaign", campaign);
     else params.set("new", Date.now().toString(36));

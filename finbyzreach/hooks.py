@@ -41,7 +41,7 @@ app_include_js = [
     "/assets/finbyzreach/js/segment_membership.js?v=20261201.2",
     "/assets/finbyzreach/js/segment_library.js?v=20261130.1",
     "/assets/finbyzreach/js/folder_sidebar.js?v=20261114.3",
-    "/assets/finbyzreach/js/email_workspace.js?v=20261207.1",
+    "/assets/finbyzreach/js/email_workspace.js?v=20261210.1",
 ]
 
 # include js, css files in header of web template
