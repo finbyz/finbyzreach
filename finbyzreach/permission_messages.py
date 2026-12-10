@@ -167,6 +167,14 @@ def require_list_permission(doctype: str, action: str | None = None) -> None:
 		throw_no_permission(doctype, "read", action=action)
 
 
+@frappe.whitelist()
+def explain_no_permission(doctype: str, ptype: str = "read") -> str:
+	"""The refusal text for a page that checks access before loading, so it can show it in place."""
+	if frappe.session.user == "Guest" or not doctype or not frappe.db.exists("DocType", doctype):
+		return ""
+	return build_message(doctype, ptype)
+
+
 def require_role(*roles: str, what: str | None = None) -> None:
 	"""Throw the standard message unless the current user holds one of `roles`.
 

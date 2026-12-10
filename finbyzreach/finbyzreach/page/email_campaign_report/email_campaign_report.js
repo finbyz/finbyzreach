@@ -1,6 +1,22 @@
 frappe.pages["email-campaign-report"].on_page_load = function (wrapper) {
+	// The page has no roles, so anyone can open it. Without Read on the campaigns every report
+	// call is refused; say so once, in the page, instead of a popup over an empty report.
+	const missing = ["Campaign", "Email Campaign", "Lead"].find((doctype) => !frappe.model.can_read(doctype));
+	if (missing) {
+		const page = frappe.ui.make_app_page({ parent: wrapper, title: __("Emails"), single_column: true });
+		finbyzreach_show_no_access(page, missing);
+		return;
+	}
 	wrapper.campaign_report = new EmailCampaignReport(wrapper);
 };
+
+function finbyzreach_show_no_access(page, doctype) {
+	const fallback = __("You cannot open {0}. Ask your administrator to grant you access.", [__(doctype)]);
+	const show = (message) => $(page.main).html(`<div class="text-muted text-center" style="padding: 48px 16px;">${message || fallback}</div>`);
+	frappe.xcall("finbyzreach.permission_messages.explain_no_permission", { doctype, ptype: "read" })
+		.then(show)
+		.catch(() => show(fallback));
+}
 
 frappe.pages["email-campaign-report"].on_page_show = function (wrapper) {
 	wrapper.campaign_report?.page.set_title(__("Emails"));
@@ -17,6 +33,8 @@ class EmailCampaignReport {
 			"/assets/finbyzreach/js/email_workspace.js",
 		], () => frappe.email_workspace?.mount(this.page, "statistics"));
 		this.method = "finbyzreach.finbyzreach.page.email_campaign_report.email_campaign_report.";
+		// Template views and workflow e-mail counts need Read on Email Template; hide them without it.
+		this.canReadTemplates = frappe.model.can_read("Email Template");
 		this.metric = "clicked";
 		this.days = 30;
 		this.pageNumber = 1;
@@ -86,7 +104,7 @@ class EmailCampaignReport {
 				<div class="ecr-cohort" hidden>
 					<section class="ecr-card ecr-cohort-filters">
 						<div class="ecr-compare-selection">
-							<label class="ecr-filter"><span class="control-label">${__("Compare by")}</span><select class="form-control ecr-compare-scope"><option value="campaign">${__("Campaign")}</option><option value="template">${__("Email Template")}</option></select></label>
+							<label class="ecr-filter"><span class="control-label">${__("Compare by")}</span><select class="form-control ecr-compare-scope"><option value="campaign">${__("Campaign")}</option>${this.canReadTemplates ? `<option value="template">${__("Email Template")}</option>` : ""}</select></label>
 							<div class="ecr-filter"><label class="control-label ecr-compare-input-label" for="ecr-compare-input">${__("Campaign")}</label><div class="ecr-picker"><input id="ecr-compare-input" class="form-control ecr-compare-input" type="text" autocomplete="off" placeholder="${__("Search campaigns")}"><div class="ecr-suggestions" hidden></div></div></div>
 							<div class="ecr-compare-chips"></div>
 						</div>
@@ -120,7 +138,7 @@ class EmailCampaignReport {
 			control.refresh();
 			return control;
 		};
-		this.scope = make("scope", { fieldtype: "Select", fieldname: "scope", label: __("View by"), options: [__("Campaign"), __("Email Template")], default: __("Campaign"), change: () => this.scope && this.toggleScope() });
+		this.scope = make("scope", { fieldtype: "Select", fieldname: "scope", label: __("View by"), options: this.canReadTemplates ? [__("Campaign"), __("Email Template")] : [__("Campaign")], default: __("Campaign"), change: () => this.scope && this.toggleScope() });
 		this.campaign = make("campaign", { fieldtype: "Link", fieldname: "campaign", label: __("Campaign"), options: "Campaign" });
 		this.template = make("template", { fieldtype: "Link", fieldname: "template", label: __("Email Template"), options: "Email Template" });
 		this.period = make("days", { fieldtype: "Select", fieldname: "days", label: __("Timeline in days"), options: ["7", "30", "90", __("Custom")], default: "30", change: () => this.period && this.togglePeriod() });
@@ -313,7 +331,7 @@ class EmailCampaignReport {
 			await this.campaign.set_value(campaign);
 			this.toggleScope();
 			this.load();
-		} else if (template && template !== this.template.get_value()) {
+		} else if (template && this.canReadTemplates && template !== this.template.get_value()) {
 			this.setView("single");
 			await this.scope.set_value(__("Email Template"));
 			await this.template.set_value(template);
@@ -599,6 +617,10 @@ class EmailCampaignReport {
 	async loadWorkflowUsage(attempt = 0, request = Symbol()) {
 		// EM-27: e-mails sent by workflows are counted here, apart from the campaigns above.
 		this.$workflowUsage = this.page.main.find(".ecr-workflow-usage");
+		if (!this.canReadTemplates) {
+			this.$workflowUsage.empty().prop("hidden", true);
+			return;
+		}
 		if (!attempt) {
 			this.workflowUsageRequest = request;
 		}

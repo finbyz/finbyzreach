@@ -1588,6 +1588,13 @@ class EmailCampaignStudio {
 		this.page.btn_primary.add(this.page.btn_secondary).prop("disabled", true);
 		this.$root.find("#ecs-launch-btn,#ecs-draft-btn,#ecs-test-btn,#ecs-email-preview-btn").prop("disabled", true);
 		this.$root.attr("data-loading-label", __("Loading campaign workspace…")).addClass("ecs-route-loading");
+		// A new campaign needs Campaign create with Lead or Contact read; a workflow email needs
+		// Email Template create or write (the same rule as get_bootstrap). Without either, say so
+		// here instead of letting the call fail behind a popup.
+		if (!campaignName && !this.canComposeNew()) {
+			this.showNoAccess(requestId, route, "Email Template", "write");
+			return Promise.resolve(null);
+		}
 		const previousApply = this.bootstrapApplyQueue;
 		return frappe.call({
 			method: this.method + "get_bootstrap",
@@ -1663,10 +1670,43 @@ class EmailCampaignStudio {
 				this.setEditableState(false, __("Load failed"));
 				this.$root.removeClass("ecs-route-loading").removeAttr("data-loading-label");
 				console.error("Email Campaign Studio bootstrap request failed", error);
-				frappe.msgprint(__("The campaign workspace could not be loaded. Please reopen it from Campaign List."));
+				// A refusal already showed the server's own message; do not add a second, vaguer one.
+				const refused = [error?.exc_type, error?.responseJSON?.exc_type].includes("PermissionError")
+					|| error?.status === 403 || error?.httpStatus === 403;
+				if (refused) {
+					this.$root.find("#ecs-state-banner").addClass("visible").html(
+						"<strong>" + __("No access") + "</strong><span>" +
+						__("You do not have access to this campaign. Ask your administrator to grant you access.") + "</span>"
+					);
+				} else {
+					frappe.msgprint(__("The campaign workspace could not be loaded. Please reopen it from Campaign List."));
+				}
 			}
 			return null;
 		});
+	}
+
+	canComposeNew() {
+		const canTarget = frappe.model.can_read("Lead") || frappe.model.can_read("Contact");
+		return (frappe.model.can_create("Campaign") && canTarget)
+			|| frappe.model.can_create("Email Template") || frappe.model.can_write("Email Template");
+	}
+
+	showNoAccess(requestId, route, doctype, ptype) {
+		this.bootstrapLoaded = false;
+		this.routeLoading = false;
+		this.setEditableState(false, __("No access"));
+		this.$root.removeClass("ecs-route-loading").removeAttr("data-loading-label");
+		const fallback = __("You cannot create campaigns or emails here. Ask your administrator to grant you access.");
+		const show = (message) => {
+			if (requestId !== this.bootstrapRequest || route.key !== this.routeKey) return;
+			this.$root.find("#ecs-state-banner").addClass("visible").html(
+				"<strong>" + __("No access") + "</strong><span>" + (message || fallback) + "</span>"
+			);
+		};
+		frappe.xcall("finbyzreach.permission_messages.explain_no_permission", { doctype, ptype })
+			.then(show)
+			.catch(() => show(fallback));
 	}
 
 	async applyNewCampaignDefaults(data) {

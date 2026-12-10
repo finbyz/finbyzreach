@@ -1,5 +1,13 @@
 frappe.pages["subscriptions-consent"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({parent: wrapper, title: __("Subscriptions & consent"), single_column: true});
+	// The page has no roles, so anyone can open it. Every tab reads Subscription Topic; without
+	// that, say so in the page instead of a popup over empty tabs.
+	if (!frappe.model.can_read("Subscription Topic")) {
+		const fallback = __("You cannot open {0}. Ask your administrator to grant you access.", [__("Subscription Topic")]);
+		const show = (message) => $(page.main).html(`<div class="text-muted text-center" style="padding: 48px 16px;">${message || fallback}</div>`);
+		frappe.xcall("finbyzreach.permission_messages.explain_no_permission", {doctype: "Subscription Topic", ptype: "read"}).then(show).catch(() => show(fallback));
+		return;
+	}
 	wrapper.consent_center = new ConsentCenter(page);
 };
 frappe.pages["subscriptions-consent"].on_page_show = function (wrapper) { wrapper.consent_center?.load(); };
