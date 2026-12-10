@@ -39,3 +39,4 @@ finbyzreach.patches.v1_0.expire_pending_topic_subscriptions
 finbyzreach.patches.v1_0.review_inactive_followup_by_default
 finbyzreach.patches.v1_0.lower_mailgun_event_window
 finbyzreach.patches.v1_0.index_segment_pending_identity
+finbyzreach.patches.v1_0.add_email_marketing_status_indexes

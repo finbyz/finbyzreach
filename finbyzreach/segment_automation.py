@@ -291,20 +291,32 @@ def drain_batch():
         if not frappe.db.get_value('Reach Segment Pending Record', row.name, 'name', for_update=True):
             continue
         identity = (row.record_doctype, row.record_name)
-        if identity not in processed:
-            # Rows for this record that other batches would pick up later. They are read in this
-            # transaction's snapshot, so every change they stand for is already visible to the
-            # evaluation below; a save that commits after the snapshot keeps its own row.
-            repeats = _other_pending_rows(row)
-            if row.record_doctype == 'Email Subscription Preference':
-                from finbyzreach.subscriber_segments import queue_subscription_records
-                queue_subscription_records(row.record_name)
-            else:
-                affected.update(sync_record(row.record_doctype, row.record_name))
-            processed.add(identity)
-            for offset in range(0, len(repeats), 500):
-                frappe.db.delete('Reach Segment Pending Record', {'name': ['in', repeats[offset:offset + 500]]})
-        frappe.db.delete('Reach Segment Pending Record', {'name':row.name})
+        savepoint = f'reach_segment_drain_{row.name}'
+        frappe.db.savepoint(savepoint)
+        try:
+            if identity not in processed:
+                # Rows for this record that other batches would pick up later. They are read in this
+                # transaction's snapshot, so every change they stand for is already visible to the
+                # evaluation below; a save that commits after the snapshot keeps its own row.
+                repeats = _other_pending_rows(row)
+                if row.record_doctype == 'Email Subscription Preference':
+                    from finbyzreach.subscriber_segments import queue_subscription_records
+                    queue_subscription_records(row.record_name)
+                else:
+                    affected.update(sync_record(row.record_doctype, row.record_name))
+                processed.add(identity)
+                for offset in range(0, len(repeats), 500):
+                    frappe.db.delete('Reach Segment Pending Record', {'name': ['in', repeats[offset:offset + 500]]})
+            frappe.db.delete('Reach Segment Pending Record', {'name': row.name})
+        except Exception:
+            # A poison record must not block the queue forever, nor abort processing of the
+            # other, unrelated rows already read in this batch. Roll back only this record's
+            # partial work, drop its pending row(s) so they are not retried endlessly, and move on.
+            frappe.db.rollback(save_point=savepoint)
+            frappe.log_error(title='Reach Segment drain: poison record', message=frappe.get_traceback())
+            frappe.db.delete('Reach Segment Pending Record', {'name': row.name})
+            for name in _other_pending_rows(row):
+                frappe.db.delete('Reach Segment Pending Record', {'name': name})
         # One record is one unit of work. sync_record locks Reach Segment rows (for_update) and a
         # lock lasts until the commit, so committing per record keeps a segment delete or edit from
         # waiting on a whole batch ("being modified by another user"). The record's effect and its
