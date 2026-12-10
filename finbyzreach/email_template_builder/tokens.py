@@ -149,6 +149,8 @@ def ebt(value) -> str:
 
 def email_builder_safe_url(value) -> str:
 	value = str(value or "").strip()
+	if value.startswith("//"):
+		return "#"
 	if value.startswith(("http://", "https://", "mailto:", "tel:", "sms:", "/", "#")):
 		return value
 	return "#"

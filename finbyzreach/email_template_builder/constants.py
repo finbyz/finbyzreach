@@ -45,7 +45,7 @@ SAFE_URL_SCHEMES = ("http://", "https://", "mailto:", "tel:", "sms:", "/", "#")
 NODE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 FIELDNAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 REFERENCE_FIELD_PATH = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?$")
-FONT_FAMILY = re.compile(r"^[A-Za-z0-9 ,'\"-]{1,160}$")
+FONT_FAMILY = re.compile(r"^[A-Za-z0-9 ,'-]{1,160}$")
 CSS_LENGTH = re.compile(r"^(?:0|[0-9]{1,4}(?:\.[0-9]{1,2})?)(?:px|%|em|rem|pt)?$|^auto$", re.I)
 CSS_COLOR = re.compile(
 	r"^(?:#[0-9a-f]{3,8}|rgba?\(\s*[0-9]{1,3}\s*,\s*[0-9]{1,3}\s*,\s*[0-9]{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)|transparent|white|black)$",

@@ -165,7 +165,18 @@ def _save(email, topic, status, source, *, token_hash=None, expires=None, langua
 		doc.unsubscribed_on = now
 		doc.confirmation_hash = None
 		doc.confirmation_expires_on = None
-	doc.save(ignore_permissions=True)
+	if is_new:
+		savepoint = "reach_subscription_preference_insert"
+		frappe.db.savepoint(savepoint)
+		try:
+			doc.save(ignore_permissions=True)
+		except frappe.DuplicateEntryError:
+			# A concurrent request already inserted this (email, topic) row: discard this
+			# insert attempt and retry against the now-existing row instead of erroring out.
+			frappe.db.rollback(save_point=savepoint)
+			return _save(email, topic, status, source, token_hash=token_hash, expires=expires, language=language)
+	else:
+		doc.save(ignore_permissions=True)
 	frappe.get_doc({
 		"doctype": "Email Subscription Event",
 		"email": email,
@@ -420,7 +431,7 @@ def signed_recipient(campaign_recipient, signed_query_string):
 		params, signature = str(signed_query_string or "").rsplit("&_signature=", 1)
 	except ValueError:
 		frappe.throw(_("Invalid preference link"), frappe.PermissionError)
-	if not hmac.compare_digest(signature, _sign_message(params)):
+	if not signature.isascii() or not hmac.compare_digest(signature, _sign_message(params)):
 		frappe.throw(_("Invalid preference link"), frappe.PermissionError)
 	parsed = parse_qs(params)
 	if parsed.get("campaign_recipient", [None])[0] != campaign_recipient:
@@ -564,7 +575,7 @@ def signed_address(signed_query_string):
 		params, signature = str(signed_query_string or "").rsplit("&_signature=", 1)
 	except ValueError:
 		frappe.throw(_("Invalid preference link"), frappe.PermissionError)
-	if not hmac.compare_digest(signature, _sign_message(params)):
+	if not signature.isascii() or not hmac.compare_digest(signature, _sign_message(params)):
 		frappe.throw(_("Invalid preference link"), frappe.PermissionError)
 	values = parse_qs(params)
 	if any(len(values.get(key, [])) != 1 for key in ("consent_email", "email_type")):
@@ -615,7 +626,7 @@ def unsubscribe_address(**kwargs):
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=10, seconds=600)
 def update_address_preferences(selected_topics, visible_topics, signed_query_string, **kwargs):
-	email, _, values = signed_address(signed_query_string)
+	email, _email_type, values = signed_address(signed_query_string)
 	selected = frappe.parse_json(selected_topics) if isinstance(selected_topics, str) else selected_topics
 	visible = frappe.parse_json(visible_topics) if isinstance(visible_topics, str) else visible_topics
 	if not isinstance(selected, list) or not isinstance(visible, list):

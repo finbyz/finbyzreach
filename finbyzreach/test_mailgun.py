@@ -106,6 +106,22 @@ class TestMailgunApply(TestCase):
 		doc.db_set.assert_called_once_with("delivery_status", "Bounced", update_modified=True)
 		capture.assert_called_once_with(doc)
 
+	def test_apply_event_locks_the_communication_row_for_update(self):
+		"""REACH-L7: two webhook deliveries for the same mail must not race on
+		`delivery_status`; the Communication row is fetched with for_update=True."""
+		doc = self.communication()
+		with patch.object(mailgun, "find_communication", return_value="C-1"), \
+			patch.object(mailgun, "_event_time", return_value=datetime(2026, 12, 7, 12, 0, 0)), \
+			patch.object(mailgun.frappe, "get_doc", return_value=doc) as get_doc, \
+			patch.object(mailgun, "_addresses", return_value=["x@example.com"]), \
+			patch.object(mailgun.frappe, "get_all", return_value=[]), \
+			patch.object(mailgun.frappe, "db", new_callable=MagicMock), \
+			patch("finbyzreach.consent.capture_delivery_failure"), \
+			patch("finbyzreach.email_marketing.mark_campaign_metrics_dirty"):
+			mailgun.apply_event({"event": "failed", "severity": "permanent"})
+		self.assertEqual(get_doc.call_args.args, ("Communication", "C-1"))
+		self.assertTrue(get_doc.call_args.kwargs.get("for_update"))
+
 	def test_a_weaker_event_never_replaces_a_stronger_one(self):
 		result, doc, _db, capture, _dirty = self.apply({"event": "failed", "severity": "temporary"}, status="Bounced")
 		self.assertEqual(result, "already recorded")
@@ -220,14 +236,16 @@ class TestMailgunSharedMail(TestCase):
 
 
 class TestMailgunCounter(TestCase):
-	def test_event_counter_is_one_update_statement(self):
+	def test_event_counter_uses_portable_query_builder_not_raw_backend_sql(self):
+		"""REACH-L5: counting must not use raw-SQL `cast(... as unsigned)` / backtick syntax
+		that only works on MariaDB; it must go through frappe.db helpers instead."""
 		with patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db, \
 			patch.object(mailgun, "now_datetime", return_value=datetime(2026, 12, 8)):
-			db.sql.side_effect = [[(1,)], None]
+			db.get_value.return_value = 1
 			mailgun._note_event("delivered")
-		update = [call for call in db.sql.call_args_list if "update" in call.args[0].lower()]
-		self.assertEqual(len(update), 1)
-		self.assertIn("+ 1", update[0].args[0])
-		fields = db.set_single_value.call_args.args[1]
-		self.assertNotIn("events_received", fields)
-		self.assertEqual(fields["last_event_type"], "delivered")
+		db.sql.assert_not_called()
+		db.get_value.assert_called_once_with(mailgun.SETTINGS, mailgun.SETTINGS, "events_received", for_update=True)
+		count_call = next(call for call in db.set_single_value.call_args_list if call.args[1] == "events_received")
+		self.assertEqual(count_call.args[2], 2)
+		fields_call = next(call for call in db.set_single_value.call_args_list if isinstance(call.args[1], dict))
+		self.assertEqual(fields_call.args[1]["last_event_type"], "delivered")

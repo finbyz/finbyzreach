@@ -154,6 +154,8 @@ def _url(value, allow_full_token=False):
 	raw = validate_semantic_tokens(str(value or "").strip())
 	if not raw:
 		return ""
+	if raw.startswith("//"):
+		return "#"
 	if raw.startswith(SAFE_URL_SCHEMES) or (allow_full_token and is_semantic_token(raw)):
 		return raw
 	if raw.startswith("www.") or ("." in raw and not raw.startswith(("#", "/"))):

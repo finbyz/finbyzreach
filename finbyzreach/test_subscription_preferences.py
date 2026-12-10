@@ -119,6 +119,72 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		with self.assertRaises(PermissionError):
 			preferences.signed_recipient("recipient-1", "campaign_recipient=recipient-1&_signature=changed")
 
+	@patch.object(preferences.frappe, "throw", side_effect=PermissionError("bad signature"))
+	@patch.object(preferences, "_sign_message", return_value="signed")
+	def test_non_ascii_signature_is_rejected_cleanly(self, sign, throw):
+		"""REACH-L2: a non-ASCII `_signature` must raise the normal PermissionError, not an
+		unhandled TypeError from hmac.compare_digest."""
+		with self.assertRaises(PermissionError):
+			preferences.signed_recipient("recipient-1", "campaign_recipient=recipient-1&_signature=ü")
+		with self.assertRaises(PermissionError):
+			preferences.signed_address("consent_email=a%40example.com&email_type=News&_signature=ü")
+
+	def test_a_concurrent_insert_is_retried_against_the_row_that_won_the_race(self):
+		"""REACH-L7: two requests racing to create the same (email, topic) preference must
+		not surface a DuplicateEntryError; the loser retries against the winner's row."""
+		now = datetime(2026, 12, 8, 9, 0, 0)
+		existing = SimpleNamespace(
+			status="Pending", email="person@example.com", subscription_topic="News",
+			is_new=lambda: False, meta=SimpleNamespace(has_field=lambda _f: False),
+			confirmation_expires_on=None, save=lambda **kwargs: None,
+		)
+		new_doc = SimpleNamespace(
+			is_new=lambda: True, meta=SimpleNamespace(has_field=lambda _f: False),
+		)
+
+		def fake_save(**kwargs):
+			raise frappe.DuplicateEntryError("already exists")
+
+		new_doc.save = fake_save
+
+		def fake_get_doc(*args, **kwargs):
+			if args and args[0] == preferences.PREFERENCE_DOCTYPE:
+				return existing
+			return SimpleNamespace(insert=lambda **kw: None)
+
+		db = SimpleNamespace(
+			exists=MagicMock(side_effect=[False, True]),
+			savepoint=MagicMock(),
+			rollback=MagicMock(),
+			get_value=lambda *a, **k: None,
+		)
+		with (
+			patch.object(preferences, "now_datetime", return_value=now),
+			patch.object(preferences, "_topic", return_value=frappe._dict({"modified": now, "description": ""})),
+			patch.object(frappe, "db", new=db),
+			patch.object(frappe, "new_doc", return_value=new_doc),
+			patch.object(frappe, "get_doc", side_effect=fake_get_doc),
+		):
+			result = preferences._save("person@example.com", "News", "Subscribed", "Preference center")
+		self.assertIs(result, existing)
+		db.savepoint.assert_called_once()
+		db.rollback.assert_called_once_with(save_point="reach_subscription_preference_insert")
+		self.assertEqual(db.exists.call_count, 2)
+
+	def test_update_address_preferences_does_not_shadow_translation_function(self):
+		"""REACH-L1: `_` must stay bound to frappe's translation function inside
+		update_address_preferences, not get shadowed by the unpacked email_type."""
+		with (
+			patch.object(preferences, "signed_address", return_value=("person@example.com", "News", {})),
+			patch.object(preferences, "save_selection") as save_selection,
+			patch.object(preferences, "clean_language", return_value="en"),
+		):
+			with self.assertRaises(frappe.ValidationError):
+				preferences.update_address_preferences.__wrapped__(
+					selected_topics='"not-a-list"', visible_topics=[], signed_query_string="whatever"
+				)
+			save_selection.assert_not_called()
+
 	@patch.object(preferences, "statuses", return_value={"News": "Pending"})
 	def test_pending_doi_is_not_a_sendable_subscription(self, statuses):
 		self.assertFalse(preferences.is_subscribed("person@example.com", "News"))

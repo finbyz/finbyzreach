@@ -106,7 +106,7 @@ def apply_event(event_data):
 	if not communication:
 		return "unknown message"
 	kind, status = result
-	doc = frappe.get_doc("Communication", communication)
+	doc = frappe.get_doc("Communication", communication, for_update=True)
 	if kind == "delivered":
 		return _apply_delivered(doc, _event_time(event_data), str(event_data.get("recipient") or "").strip().lower())
 	if len(_addresses(doc)) > 1:
@@ -189,14 +189,11 @@ def _clear_soft_bounce(doc, email):
 
 
 def _note_event(event_name):
-	"""Count the event with one UPDATE, so two events at once do not both write the same total."""
-	if not frappe.db.sql("select 1 from `tabSingles` where doctype=%s and field='events_received' limit 1", SETTINGS):
-		frappe.db.set_single_value(SETTINGS, "events_received", 0)
-	frappe.db.sql(
-		"update `tabSingles` set value = cast(coalesce(nullif(value, ''), '0') as unsigned) + 1 "
-		"where doctype=%s and field='events_received'",
-		SETTINGS,
-	)
+	"""Count the event with one atomic read-modify-write under a row lock, so two events
+	at once do not both write the same total. Uses the Frappe query builder (not raw
+	backend-specific SQL) so this works on any supported database backend."""
+	current = frappe.db.get_value(SETTINGS, SETTINGS, "events_received", for_update=True)
+	frappe.db.set_single_value(SETTINGS, "events_received", cint(current) + 1)
 	frappe.db.set_single_value(SETTINGS, {"last_event_at": now_datetime(), "last_event_type": event_name})
 	frappe.db.value_cache.pop(SETTINGS, None)
 

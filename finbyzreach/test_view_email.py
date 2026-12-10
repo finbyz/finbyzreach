@@ -27,6 +27,26 @@ class TestViewEmail(TestCase):
 		with patch.object(frappe, "request", new=SimpleNamespace(query_string=query)):
 			self.assertIsNone(view_email._verified_params())
 
+	def test_an_expired_test_preview_link_is_rejected(self):
+		"""REACH-L4: an is_test=1 preview link with a past `exp` must stop working."""
+		query = b"is_test=1&template=Template-1&exp=1&_signature=valid"
+		with patch.object(frappe, "request", new=SimpleNamespace(query_string=query)):
+			self.assertIsNone(view_email._verified_params())
+
+	def test_a_not_yet_expired_test_preview_link_still_works(self):
+		query = b"is_test=1&template=Template-1&exp=99999999999&_signature=valid"
+		with patch.object(frappe, "request", new=SimpleNamespace(query_string=query)):
+			params = view_email._verified_params()
+		self.assertIsNotNone(params)
+		self.assertEqual(params["template"], "Template-1")
+
+	def test_a_link_signed_before_exp_existed_still_works(self):
+		"""Legacy links have no `exp` at all and must keep working."""
+		query = b"is_test=1&template=Template-1&_signature=valid"
+		with patch.object(frappe, "request", new=SimpleNamespace(query_string=query)):
+			params = view_email._verified_params()
+		self.assertIsNotNone(params)
+
 	def _customer_preview(self, query, linked=True):
 		campaign = frappe._dict(
 			name="CAM-1", custom_broadcast_status="Draft", custom_email_template="Template-1",

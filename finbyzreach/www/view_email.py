@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import hashlib
 import json
+import time
 from urllib.parse import parse_qsl
 
 import frappe
@@ -31,7 +32,8 @@ def _verified_params():
 	if not query_string or query_string.count(separator) != 1:
 		return None
 	params, given_signature = query_string.split(separator, 1)
-	if not params or "&" in given_signature or not hmac.compare_digest(given_signature, _sign_message(params)):
+	if (not params or "&" in given_signature or not given_signature.isascii()
+		or not hmac.compare_digest(given_signature, _sign_message(params))):
 		return None
 	try:
 		pairs = parse_qsl(params, keep_blank_values=True, strict_parsing=True)
@@ -42,6 +44,16 @@ def _verified_params():
 		if key in verified or key == "_signature":
 			return None
 		verified[key] = value
+	# REACH-L4: an `exp` (added for is_test=1 preview links) must not have passed. Links
+	# signed before this field existed have no `exp` and keep working (no behavior change).
+	exp = verified.get("exp")
+	if exp is not None:
+		try:
+			expired = int(exp) < time.time()
+		except ValueError:
+			return None
+		if expired:
+			return None
 	return verified
 
 
