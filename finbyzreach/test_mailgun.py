@@ -339,3 +339,14 @@ class TestMailgunSettingsRows(TestCase):
 		doc = MagicMock(enabled=1, accounts=rows)
 		with patch.object(module, "get_url", return_value="https://x"), self.assertRaises(frappe.ValidationError):
 			module.MailgunSettings.validate_accounts(doc)
+
+
+class TestMailgunEventLabel(TestCase):
+	def test_failures_show_their_severity(self):
+		self.assertEqual(mailgun.event_label({"event": "failed", "severity": "temporary"}), "failed (temporary)")
+		self.assertEqual(mailgun.event_label({"event": "failed", "severity": "Permanent"}), "failed (permanent)")
+
+	def test_other_events_keep_their_name(self):
+		self.assertEqual(mailgun.event_label({"event": "delivered"}), "delivered")
+		self.assertEqual(mailgun.event_label({"event": "failed"}), "failed")
+		self.assertEqual(mailgun.event_label({}), "")

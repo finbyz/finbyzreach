@@ -72,6 +72,15 @@ def signature_valid(signing_key, signature, max_age_minutes):
 	return timedelta(minutes=-5) <= age <= timedelta(minutes=max(cint(max_age_minutes), 60))
 
 
+def event_label(event_data):
+	"""Event name for the activity counters. A failure says whether Mailgun will retry it: failed (temporary) or (permanent)."""
+	event = str(event_data.get("event") or "")
+	severity = str(event_data.get("severity") or "").lower()
+	if event.lower() == "failed" and severity in ("temporary", "permanent"):
+		return f"{event} ({severity})"
+	return event
+
+
 def outcome(event_data):
 	"""Map a Mailgun event to ('delivered', None) or ('feedback', Communication.delivery_status), else None."""
 	event = str(event_data.get("event") or "").lower()
@@ -279,7 +288,7 @@ def webhook():
 	if not _record_signature(signature, settings.signature_max_age_minutes):
 		return {"result": "already recorded"}
 	result = apply_event(event_data)
-	_note_event(str(event_data.get("event") or ""), account)
+	_note_event(event_label(event_data), account)
 	frappe.db.commit()
 	# Mailgun repeats an event until it gets a 2xx answer, so a message of another system also gets one.
 	return {"result": result}
