@@ -11,6 +11,11 @@ _mailgun_patch = patch.object(report, "_delivery_events_on", return_value=False)
 
 
 def setUpModule():
+    # Some tests replace frappe.db, and nowdate() then loads System Settings through that fake database.
+    # With a cold cache that writes the fake rows to Redis and every page of the site fails with a 500
+    # until the cache is cleared. Load the cached definitions through the real database first.
+    frappe.utils.nowdate()
+    frappe.get_cached_doc("System Settings")
     # These tests run without a database; Mailgun delivery events are off unless a test turns them on.
     _mailgun_patch.start()
 
