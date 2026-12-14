@@ -1,0 +1,109 @@
+{
+ "doctype": "DocType",
+ "name": "Mailgun Webhook Account",
+ "module": "Finbyzreach",
+ "istable": 1,
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "email_account",
+  "mailgun_domain",
+  "webhook_signing_key",
+  "column_break_url",
+  "webhook_key",
+  "webhook_url",
+  "activity_section",
+  "events_received",
+  "last_event_at",
+  "last_event_type"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "email_account",
+   "fieldtype": "Link",
+   "label": "Email Account",
+   "options": "Email Account",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3,
+   "description": "The outgoing Email Account that sends through this Mailgun account (SMTP). Campaign mails from it carry the tag Mailgun needs to report back."
+  },
+  {
+   "fieldname": "mailgun_domain",
+   "fieldtype": "Data",
+   "label": "Mailgun Domain",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "For reference, for example mg.example.com. Add the webhook below to this domain in Mailgun."
+  },
+  {
+   "fieldname": "webhook_signing_key",
+   "fieldtype": "Password",
+   "label": "Webhook Signing Key",
+   "reqd": 1,
+   "description": "From Mailgun, Sending, Webhooks, HTTP webhook signing key of the Mailgun account (or subaccount) that owns this domain. Events with a wrong signature are refused."
+  },
+  {
+   "fieldname": "column_break_url",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "webhook_key",
+   "fieldtype": "Data",
+   "label": "Webhook Key",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "unique": 1,
+   "description": "Set by the system. Identifies this row in the webhook URL; it is not a secret."
+  },
+  {
+   "fieldname": "webhook_url",
+   "fieldtype": "Small Text",
+   "label": "Webhook URL",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "columns": 4,
+   "description": "Shown after saving. Add it in Mailgun for Delivered, Permanent Failure, Temporary Failure and Spam Complaints."
+  },
+  {
+   "fieldname": "activity_section",
+   "fieldtype": "Section Break",
+   "label": "Activity"
+  },
+  {
+   "fieldname": "events_received",
+   "fieldtype": "Int",
+   "label": "Events Received",
+   "read_only": 1,
+   "no_copy": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "last_event_at",
+   "fieldtype": "Datetime",
+   "label": "Last Event Received",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "last_event_type",
+   "fieldtype": "Data",
+   "label": "Last Event Type",
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "permissions": [],
+ "modified": "2026-12-14 12:00:00.000000"
+}

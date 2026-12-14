@@ -15,6 +15,7 @@ from frappe import _
 from frappe.utils import add_to_date, cint, now_datetime
 
 SETTINGS = "Mailgun Settings"
+ACCOUNT = "Mailgun Webhook Account"
 EVENT_RECEIPT = "Mailgun Event Receipt"
 # A stronger outcome is never replaced by a weaker one (a late soft bounce after a hard bounce).
 RANK = {"Soft-Bounced": 1, "Bounced": 2, "Marked As Spam": 3}
@@ -28,9 +29,26 @@ def enabled():
 		return False
 
 
+def accounts():
+	"""Enabled Mailgun accounts (rows of Mailgun Settings). The cached doc is cleared when the settings are saved."""
+	try:
+		settings = frappe.get_cached_doc(SETTINGS)
+	except frappe.DoesNotExistError:
+		return []
+	return [row for row in settings.get("accounts") or [] if cint(row.enabled)]
+
+
+def sends_through_mailgun(email_account):
+	"""A mail goes through Mailgun when its Email Account is one of the enabled rows."""
+	return bool(email_account) and any(row.email_account == email_account for row in accounts())
+
+
 def add_variables_header(queue):
-	"""Tell Mailgun which queue entry a mail is, so its events come back with it."""
-	if not enabled():
+	"""Tell Mailgun which queue entry a mail is, so its events come back with it.
+
+	Only mail sent from an Email Account listed in Mailgun Settings goes through Mailgun.
+	"""
+	if not enabled() or not sends_through_mailgun(queue.get("email_account")):
 		return
 	line = "X-Mailgun-Variables: " + json.dumps({"email_queue": queue.name}) + "\r\n"
 	message = str(queue.message or "")
@@ -188,14 +206,38 @@ def _clear_soft_bounce(doc, email):
 		frappe.db.delete(BOUNCE_RECIPIENT, {"communication": doc.name, "email": email})
 
 
-def _note_event(event_name):
+def _note_event(event_name, account=None):
 	"""Count the event with one atomic read-modify-write under a row lock, so two events
 	at once do not both write the same total. Uses the Frappe query builder (not raw
-	backend-specific SQL) so this works on any supported database backend."""
+	backend-specific SQL) so this works on any supported database backend.
+	The total is kept on the settings and, when known, on the account row that signed the event."""
+	now = now_datetime()
 	current = frappe.db.get_value(SETTINGS, SETTINGS, "events_received", for_update=True)
 	frappe.db.set_single_value(SETTINGS, "events_received", cint(current) + 1)
-	frappe.db.set_single_value(SETTINGS, {"last_event_at": now_datetime(), "last_event_type": event_name})
+	frappe.db.set_single_value(SETTINGS, {"last_event_at": now, "last_event_type": event_name})
 	frappe.db.value_cache.pop(SETTINGS, None)
+	if account:
+		count = frappe.db.get_value(ACCOUNT, account, "events_received", for_update=True)
+		frappe.db.set_value(
+			ACCOUNT,
+			account,
+			{"events_received": cint(count) + 1, "last_event_at": now, "last_event_type": event_name},
+			update_modified=False,
+		)
+
+
+def signing_account(signature, max_age_minutes, webhook_key):
+	"""The enabled account row named by ?account=<webhook_key> whose signing key signed this event, else None.
+
+	Each row has its own URL, so a key of one Mailgun account cannot post events as another.
+	"""
+	if not webhook_key:
+		return None
+	for row in accounts():
+		if row.webhook_key == webhook_key:
+			key = row.get_password("webhook_signing_key", raise_exception=False)
+			return row.name if signature_valid(key, signature, max_age_minutes) else None
+	return None
 
 
 def _record_signature(signature, max_age_minutes):
@@ -225,9 +267,10 @@ def webhook():
 	if not isinstance(payload, dict):
 		frappe.throw(_("Invalid signature"), frappe.AuthenticationError)
 	settings = frappe.get_cached_doc(SETTINGS)
-	key = settings.get_password("webhook_signing_key", raise_exception=False)
 	signature = payload.get("signature")
-	if not signature_valid(key, signature, settings.signature_max_age_minutes):
+	webhook_key = str(frappe.request.args.get("account") or "").strip() if frappe.request.args else ""
+	account = signing_account(signature, settings.signature_max_age_minutes, webhook_key)
+	if not account:
 		frappe.throw(_("Invalid signature"), frappe.AuthenticationError)
 	event_data = payload.get("event-data") or {}
 	if not isinstance(event_data, dict):
@@ -236,7 +279,7 @@ def webhook():
 	if not _record_signature(signature, settings.signature_max_age_minutes):
 		return {"result": "already recorded"}
 	result = apply_event(event_data)
-	_note_event(str(event_data.get("event") or ""))
+	_note_event(str(event_data.get("event") or ""), account)
 	frappe.db.commit()
 	# Mailgun repeats an event until it gets a 2xx answer, so a message of another system also gets one.
 	return {"result": result}

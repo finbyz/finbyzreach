@@ -39,7 +39,6 @@ class TestMailgunReplay(TestCase):
 		stored = set()
 		payload = {"signature": sign(), "event-data": {"event": "delivered"}}
 		settings = MagicMock(signature_max_age_minutes=480)
-		settings.get_password.return_value = KEY
 
 		def receipt(**data):
 			def insert():
@@ -49,9 +48,10 @@ class TestMailgunReplay(TestCase):
 			return MagicMock(db_insert=insert)
 
 		with (
-			patch.object(frappe.local, "request", MagicMock(**{"get_json.return_value": payload}), create=True),
+			patch.object(frappe.local, "request", MagicMock(args={"account": "aaa"}, **{"get_json.return_value": payload}), create=True),
 			patch.object(mailgun, "enabled", return_value=True),
 			patch.object(frappe, "get_cached_doc", return_value=settings),
+			patch.object(mailgun, "signing_account", return_value="R-1") as signing_account,
 			patch.object(mailgun, "now_datetime", return_value=datetime(2026, 1, 1)),
 			patch.object(frappe, "get_doc", side_effect=receipt),
 			patch.object(frappe, "set_user"),
@@ -63,7 +63,8 @@ class TestMailgunReplay(TestCase):
 			self.assertEqual(mailgun.webhook(), {"result": "Delivered"})
 			self.assertEqual(mailgun.webhook(), {"result": "already recorded"})
 		apply_event.assert_called_once_with(payload["event-data"])
-		note_event.assert_called_once_with("delivered")
+		note_event.assert_called_once_with("delivered", "R-1")
+		self.assertEqual(signing_account.call_args.args[2], "aaa")
 		commit.assert_called_once()
 		rollback.assert_called_once_with(save_point="mailgun_event_receipt")
 
@@ -249,3 +250,92 @@ class TestMailgunCounter(TestCase):
 		self.assertEqual(count_call.args[2], 2)
 		fields_call = next(call for call in db.set_single_value.call_args_list if isinstance(call.args[1], dict))
 		self.assertEqual(fields_call.args[1]["last_event_type"], "delivered")
+
+
+def account_row(name, webhook_key, key, email_account, enabled=1):
+	row = MagicMock(webhook_key=webhook_key, email_account=email_account, enabled=enabled)
+	row.name = name
+	row.get_password.return_value = key
+	return row
+
+
+class TestMailgunAccounts(TestCase):
+	def settings(self):
+		rows = [
+			account_row("R-1", "aaa", "key-one", "Sales"),
+			account_row("R-2", "bbb", "key-two", "Support"),
+			account_row("R-3", "ccc", "key-three", "Old", enabled=0),
+		]
+		settings = MagicMock(signature_max_age_minutes=480)
+		settings.get.side_effect = lambda field, default=None: rows if field == "accounts" else default
+		return settings
+
+	def match(self, signature, webhook_key):
+		with patch.object(frappe, "get_cached_doc", return_value=self.settings()):
+			return mailgun.signing_account(signature, 480, webhook_key)
+
+	def test_row_url_accepts_its_own_key(self):
+		self.assertEqual(self.match(sign(key="key-one"), "aaa"), "R-1")
+		self.assertEqual(self.match(sign(key="key-two"), "bbb"), "R-2")
+
+	def test_row_url_refuses_another_rows_key(self):
+		self.assertIsNone(self.match(sign(key="key-one"), "bbb"))
+		self.assertIsNone(self.match(sign(key="key-one"), "unknown"))
+
+	def test_url_without_account_is_refused(self):
+		self.assertIsNone(self.match(sign(key="key-one"), ""))
+		self.assertIsNone(self.match(sign(key="key-one"), None))
+
+	def test_disabled_row_is_refused(self):
+		self.assertIsNone(self.match(sign(key="key-three"), "ccc"))
+
+	def test_only_mail_from_a_mailgun_account_gets_the_variables_header(self):
+		with patch.object(frappe, "get_cached_doc", return_value=self.settings()):
+			self.assertTrue(mailgun.sends_through_mailgun("Sales"))
+			self.assertFalse(mailgun.sends_through_mailgun("Old"))
+			self.assertFalse(mailgun.sends_through_mailgun("Other"))
+			self.assertFalse(mailgun.sends_through_mailgun(None))
+
+	def test_without_rows_no_mail_is_tagged(self):
+		settings = MagicMock()
+		settings.get.return_value = []
+		with patch.object(frappe, "get_cached_doc", return_value=settings):
+			self.assertFalse(mailgun.sends_through_mailgun("Anything"))
+
+	def test_event_is_counted_on_the_account_row(self):
+		with patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db, \
+			patch.object(mailgun, "now_datetime", return_value=datetime(2026, 12, 14)):
+			db.get_value.return_value = 4
+			mailgun._note_event("failed", "R-2")
+		db.get_value.assert_any_call(mailgun.ACCOUNT, "R-2", "events_received", for_update=True)
+		values = db.set_value.call_args.args[2]
+		self.assertEqual(values["events_received"], 5)
+		self.assertEqual(values["last_event_type"], "failed")
+
+
+class TestMailgunSettingsRows(TestCase):
+	def test_duplicated_row_gets_a_new_url_and_must_enter_its_key(self):
+		from finbyzreach.finbyzreach.doctype.mailgun_settings import mailgun_settings as module
+
+		saved = frappe._dict(webhook_key="aaa", webhook_signing_key="*****", enabled=1, email_account="Sales",
+			events_received=9, idx=1, is_new=lambda: False)
+		copy = frappe._dict(saved, idx=2, email_account="Support", is_new=lambda: True)
+		doc = MagicMock(enabled=1, signature_max_age_minutes=480, accounts=[saved, copy])
+		with patch.object(module, "get_url", return_value="https://x/api/method/finbyzreach.mailgun.webhook"):
+			with self.assertRaises(frappe.ValidationError):
+				module.MailgunSettings.validate_accounts(doc)
+			self.assertNotEqual(copy.webhook_key, "aaa")
+			self.assertEqual(copy.events_received, 0)
+			copy.webhook_signing_key = "key-two"
+			module.MailgunSettings.validate_accounts(doc)
+		self.assertEqual(saved.webhook_key, "aaa")
+		self.assertTrue(copy.webhook_url.endswith("?account=" + copy.webhook_key))
+
+	def test_same_email_account_twice_is_refused(self):
+		from finbyzreach.finbyzreach.doctype.mailgun_settings import mailgun_settings as module
+
+		rows = [frappe._dict(webhook_key=k, webhook_signing_key="k", enabled=1, email_account="Sales", idx=i,
+			is_new=lambda: False) for i, k in ((1, "a"), (2, "b"))]
+		doc = MagicMock(enabled=1, accounts=rows)
+		with patch.object(module, "get_url", return_value="https://x"), self.assertRaises(frappe.ValidationError):
+			module.MailgunSettings.validate_accounts(doc)
