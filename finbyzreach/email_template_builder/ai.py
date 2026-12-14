@@ -546,7 +546,7 @@ def _agent_context(doc, schema, metadata, prompt, chat_history=None, scope="temp
 		"available_images": (
 			"Existing template images:\n" + "\n".join(images)
 			if images
-			else "(No existing images yet. You can use the `generate_email_image` tool or supply relevant visual images.)"
+			else "(No existing images yet. For a new image set the image block src to \"generate: <what the image shows>\" and it is made after your reply, or supply relevant visual images.)"
 		),
 		"current_palette": ", ".join(palette) if palette else "(reuse the existing design settings colors)",
 		"chat_history": _format_chat_history(chat_history),
@@ -797,7 +797,7 @@ def create_template_with_ai(prompt, template_name=None, subject=None, reference_
 		"reference_doctype": str(reference_doctype or "").strip(),
 		"block_types": ", ".join(sorted(BLOCK_TYPES)),
 		"layouts": ", ".join(LAYOUTS.keys()),
-		"available_images": "(Brand new template. Use the `generate_email_image` tool if visuals, hero banners, or photos are needed.)",
+		"available_images": "(Brand new template. For visuals, hero banners or photos set the image block src to \"generate: <what the image shows>\"; the image is made after your reply.)",
 		"current_palette": "(Choose a modern, high-contrast, visually pleasing palette matching the requested email topic)",
 		"chat_history": "(New template creation from scratch)",
 		"company_name": _brand_name(),
