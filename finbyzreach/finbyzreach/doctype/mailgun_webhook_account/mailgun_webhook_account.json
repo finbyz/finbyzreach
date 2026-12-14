@@ -3,7 +3,7 @@
  "name": "Mailgun Webhook Account",
  "module": "Finbyzreach",
  "istable": 1,
- "editable_grid": 0,
+ "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
   "enabled",
@@ -13,6 +13,7 @@
   "column_break_url",
   "webhook_key",
   "webhook_url",
+  "copy_webhook_url",
   "activity_section",
   "events_received",
   "last_event_at",
@@ -34,7 +35,7 @@
    "options": "Email Account",
    "reqd": 1,
    "in_list_view": 1,
-   "columns": 3,
+   "columns": 2,
    "description": "The outgoing Email Account that sends through this Mailgun account (SMTP). Campaign mails from it carry the tag Mailgun needs to report back."
   },
   {
@@ -73,8 +74,16 @@
    "read_only": 1,
    "no_copy": 1,
    "in_list_view": 1,
-   "columns": 4,
+   "columns": 3,
    "description": "Shown after saving. Add it in Mailgun for Delivered, Permanent Failure, Temporary Failure and Spam Complaints."
+  },
+  {
+   "fieldname": "copy_webhook_url",
+   "fieldtype": "Button",
+   "label": "Copy Webhook URL",
+   "depends_on": "eval:doc.webhook_key",
+   "in_list_view": 1,
+   "columns": 2
   },
   {
    "fieldname": "activity_section",
@@ -105,5 +114,5 @@
   }
  ],
  "permissions": [],
- "modified": "2026-12-14 12:00:00.000000"
+ "modified": "2026-12-14 17:00:00.000000"
 }
