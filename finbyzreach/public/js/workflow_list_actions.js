@@ -52,6 +52,15 @@ frappe.megasol_marketing.workflow_list_actions = function (listview) {
             if (name) frappe.set_route("automation-workflow-designer", name, frappe.app?.sidebar?.current_module || "");
         }, __("Clone workflow"), __("Create copy"));
     });
+    // WF-09: a workflow can be found and renamed by its name; the AWF id never changes.
+    listview.page.add_action_item(__("Rename…"), () => {
+        const row = one();
+        if (!row) return;
+        frappe.prompt([{fieldname: "title", fieldtype: "Data", label: __("Name"), reqd: 1, default: row.title || row.name}], async values => {
+            await frappe.call({method: API + "rename_workflow", type: "POST", args: envelope(row.name, {title: values.title})});
+            done(__("Renamed to {0}", [values.title]));
+        }, __("Rename workflow"), __("Rename"));
+    });
     listview.page.add_action_item(__("Pause"), () => setState("PAUSED", __("Paused")));
     listview.page.add_action_item(__("Resume"), () => setState("ACTIVE", __("Resumed")));
     listview.page.add_action_item(__("Disable"), () => {
