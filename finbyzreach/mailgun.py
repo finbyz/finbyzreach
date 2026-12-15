@@ -143,6 +143,10 @@ def apply_event(event_data):
 	current = doc.delivery_status
 	if RANK.get(current, 0) >= RANK[status]:
 		return "already recorded"
+	if status == "Soft-Bounced" and _delivered_since(doc, _event_time(event_data)):
+		# Events can arrive out of order or be repeated. A temporary failure that Mailgun reported before
+		# the mail was delivered must not turn a delivered mail back into a soft bounce.
+		return "already recorded"
 	doc.db_set("delivery_status", status, update_modified=True)
 	doc.delivery_status = status
 	# db_set does not run on_change, which keeps the soft-bounce count and the suppression list.
@@ -150,6 +154,16 @@ def apply_event(event_data):
 
 	capture_delivery_failure(doc)
 	return status
+
+
+def _delivered_since(doc, when):
+	"""True when a delivered event at or after `when` is already recorded for this mail."""
+	return bool(
+		frappe.db.exists(
+			"Email Campaign",
+			{"custom_communication": doc.name, "custom_delivered": 1, "custom_delivered_on": [">=", when]},
+		)
+	)
 
 
 def _addresses(doc):
@@ -215,14 +229,35 @@ def _clear_soft_bounce(doc, email):
 		frappe.db.delete(BOUNCE_RECIPIENT, {"communication": doc.name, "email": email})
 
 
+def _locked_total():
+	"""Current events_received of the settings, read under a row lock.
+
+	Frappe ignores for_update for a Single DocType, so the stored rows are locked directly. The
+	'enabled' row is the lock: it is never deleted, while set_single_value deletes and re-inserts the
+	counter row. The counter is read after the lock is held, as a locking read, so it is the latest
+	committed value and not the snapshot this transaction began with. Uses the query builder, so it
+	works on any supported database backend.
+	"""
+	singles = frappe.qb.DocType("Singles")
+
+	def read(field):
+		query = frappe.qb.from_(singles).select(singles.value).where(
+			(singles.doctype == SETTINGS) & (singles.field == field)
+		)
+		rows = query.for_update().run()
+		return rows[0][0] if rows else None
+
+	read("enabled")
+	return cint(read("events_received"))
+
+
 def _note_event(event_name, account=None):
-	"""Count the event with one atomic read-modify-write under a row lock, so two events
-	at once do not both write the same total. Uses the Frappe query builder (not raw
-	backend-specific SQL) so this works on any supported database backend.
-	The total is kept on the settings and, when known, on the account row that signed the event."""
+	"""Count the event with one read-modify-write under a row lock, so two events at once do not
+	both write the same total. The total is kept on the settings and, when known, on the account row
+	that signed the event."""
 	now = now_datetime()
-	current = frappe.db.get_value(SETTINGS, SETTINGS, "events_received", for_update=True)
-	frappe.db.set_single_value(SETTINGS, "events_received", cint(current) + 1)
+	current = _locked_total()
+	frappe.db.set_single_value(SETTINGS, "events_received", current + 1)
 	frappe.db.set_single_value(SETTINGS, {"last_event_at": now, "last_event_type": event_name})
 	frappe.db.value_cache.pop(SETTINGS, None)
 	if account:

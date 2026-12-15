@@ -11,11 +11,16 @@ frappe.ui.form.on("Mailgun Settings", {
 
 frappe.ui.form.on("Mailgun Webhook Account", {
 	accounts_add(frm, cdt, cdn) {
-		frappe.model.set_value(cdt, cdn, "webhook_url", __("Save to get this row's URL"));
+		// Duplicate in the grid also fires this event, with the copied row's key still in place. The key
+		// and URL belong to the original row, so clear them; the server gives the new row its own on save.
+		frappe.model.set_value(cdt, cdn, {
+			webhook_key: "",
+			webhook_url: __("Save to get this row's URL"),
+		});
 	},
 	copy_webhook_url(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
-		if (!row.webhook_key) {
+		if (row.__islocal || !row.webhook_key) {
 			frappe.msgprint(__("Save Mailgun Settings first, then copy this row's Webhook URL."));
 			return;
 		}

@@ -184,6 +184,34 @@ class TestMailgunApply(TestCase):
 		self.assertEqual(result, "already recorded")
 		db.set_value.assert_not_called()
 
+	def test_a_late_temporary_failure_does_not_undo_a_delivery(self):
+		with patch.object(mailgun, "_delivered_since", return_value=True):
+			result, doc, _db, capture, _dirty = self.apply({"event": "failed", "severity": "temporary"}, status="Sent")
+		self.assertEqual(result, "already recorded")
+		doc.db_set.assert_not_called()
+		capture.assert_not_called()
+
+	def test_a_temporary_failure_before_any_delivery_is_still_recorded(self):
+		with patch.object(mailgun, "_delivered_since", return_value=False):
+			result, doc, _db, _capture, _dirty = self.apply({"event": "failed", "severity": "temporary"}, status="Sent")
+		self.assertEqual(result, "Soft-Bounced")
+		doc.db_set.assert_called_once_with("delivery_status", "Soft-Bounced", update_modified=True)
+
+	def test_a_late_permanent_failure_is_still_recorded_after_a_delivery(self):
+		with patch.object(mailgun, "_delivered_since", return_value=True):
+			result, doc, *_ = self.apply({"event": "failed", "severity": "permanent"}, status="Sent")
+		self.assertEqual(result, "Bounced")
+
+	def test_delivered_since_asks_for_a_delivery_at_or_after_the_event(self):
+		doc = self.communication()
+		when = datetime(2026, 12, 7, 12, 0, 0)
+		with patch.object(mailgun.frappe.db, "exists", return_value="EC-1") as exists:
+			self.assertTrue(mailgun._delivered_since(doc, when))
+		exists.assert_called_once_with(
+			"Email Campaign",
+			{"custom_communication": "C-1", "custom_delivered": 1, "custom_delivered_on": [">=", when]},
+		)
+
 	def test_unknown_message_and_unused_event_do_nothing(self):
 		with patch.object(mailgun, "find_communication", return_value=None):
 			self.assertEqual(mailgun.apply_event({"event": "delivered"}), "unknown message")
@@ -241,15 +269,44 @@ class TestMailgunCounter(TestCase):
 		"""REACH-L5: counting must not use raw-SQL `cast(... as unsigned)` / backtick syntax
 		that only works on MariaDB; it must go through frappe.db helpers instead."""
 		with patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db, \
+			patch.object(mailgun, "_locked_total", return_value=1), \
 			patch.object(mailgun, "now_datetime", return_value=datetime(2026, 12, 8)):
-			db.get_value.return_value = 1
 			mailgun._note_event("delivered")
 		db.sql.assert_not_called()
-		db.get_value.assert_called_once_with(mailgun.SETTINGS, mailgun.SETTINGS, "events_received", for_update=True)
 		count_call = next(call for call in db.set_single_value.call_args_list if call.args[1] == "events_received")
 		self.assertEqual(count_call.args[2], 2)
 		fields_call = next(call for call in db.set_single_value.call_args_list if isinstance(call.args[1], dict))
 		self.assertEqual(fields_call.args[1]["last_event_type"], "delivered")
+
+	def test_the_total_is_read_with_a_locking_read_because_frappe_ignores_for_update_on_a_single(self):
+		"""Twelve events at once on the dev site lost eleven counts when the total was read with
+		frappe.db.get_value(..., for_update=True), which Frappe drops for a Single DocType."""
+		queries = []
+
+		def run():
+			return [["7"]]
+
+		query = MagicMock()
+		query.select.return_value = query
+		query.where.return_value = query
+		query.for_update.side_effect = lambda: queries.append("for update") or query
+		query.run.side_effect = run
+		with patch.object(mailgun.frappe.qb, "from_", return_value=query), \
+			patch.object(mailgun.frappe.qb, "DocType", return_value=MagicMock()):
+			total = mailgun._locked_total()
+		self.assertEqual(total, 7)
+		# One lock on the 'enabled' row, one locking read of the counter.
+		self.assertEqual(len(queries), 2)
+
+	def test_missing_counter_row_counts_from_zero(self):
+		query = MagicMock()
+		query.select.return_value = query
+		query.where.return_value = query
+		query.for_update.return_value = query
+		query.run.return_value = []
+		with patch.object(mailgun.frappe.qb, "from_", return_value=query), \
+			patch.object(mailgun.frappe.qb, "DocType", return_value=MagicMock()):
+			self.assertEqual(mailgun._locked_total(), 0)
 
 
 def account_row(name, webhook_key, key, email_account, enabled=1):
