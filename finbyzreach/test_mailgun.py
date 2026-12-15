@@ -407,3 +407,57 @@ class TestMailgunEventLabel(TestCase):
 		self.assertEqual(mailgun.event_label({"event": "delivered"}), "delivered")
 		self.assertEqual(mailgun.event_label({"event": "failed"}), "failed")
 		self.assertEqual(mailgun.event_label({}), "")
+
+
+class TestMailgunFeedbackId(TestCase):
+	def queue(self, email_account="Mailgun A", message="Content-Type: text/html\r\n\r\n<p>Hi</p>"):
+		queue = MagicMock(message=message)
+		queue.get.side_effect = lambda key: email_account if key == "email_account" else None
+		return queue
+
+	def test_feedback_id_names_the_campaign_and_the_mail_type_never_one_mail(self):
+		campaign = frappe._dict(name="Spring Sale 2026", custom_subscription_topic="Product News")
+		self.assertEqual(mailgun.feedback_id(campaign), "Spring-Sale-2026:Product-News::megasol")
+
+	def test_feedback_id_cannot_be_split_or_injected(self):
+		campaign = frappe._dict(name="A:B\r\nBcc: x@example.com", custom_subscription_topic=None)
+		value = mailgun.feedback_id(campaign)
+		self.assertNotIn("\n", value)
+		self.assertNotIn("\r", value)
+		self.assertEqual(len(value.split(":")), 4)
+		self.assertTrue(value.endswith(":megasol"))
+		self.assertTrue(5 <= len(mailgun.FEEDBACK_SENDER_ID) <= 15)
+
+	def test_header_is_added_for_a_mailgun_account(self):
+		queue = self.queue()
+		campaign = frappe._dict(name="C1", custom_subscription_topic="News")
+		with patch.object(mailgun, "enabled", return_value=True), \
+			patch.object(mailgun, "sends_through_mailgun", return_value=True):
+			mailgun.add_feedback_id_header(queue, campaign)
+		queue.db_set.assert_called_once_with(
+			"message", "Feedback-ID: C1:News::megasol\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>", update_modified=False
+		)
+
+	def test_header_is_left_out_for_other_accounts_or_when_mailgun_is_off(self):
+		campaign = frappe._dict(name="C1", custom_subscription_topic="News")
+		for on, through in ((True, False), (False, True)):
+			queue = self.queue()
+			with patch.object(mailgun, "enabled", return_value=on), \
+				patch.object(mailgun, "sends_through_mailgun", return_value=through):
+				mailgun.add_feedback_id_header(queue, campaign)
+			queue.db_set.assert_not_called()
+
+	def test_an_existing_feedback_id_is_not_doubled(self):
+		queue = self.queue(message="Feedback-ID: x:y::z\r\nContent-Type: text/html\r\n\r\nbody")
+		with patch.object(mailgun, "enabled", return_value=True), \
+			patch.object(mailgun, "sends_through_mailgun", return_value=True):
+			mailgun.add_feedback_id_header(queue, frappe._dict(name="C1"))
+		queue.db_set.assert_not_called()
+
+	def test_the_text_of_a_mail_body_does_not_count_as_an_existing_header(self):
+		queue = self.queue(message="Content-Type: text/html\r\n\r\nFeedback-ID: in the body")
+		with patch.object(mailgun, "enabled", return_value=True), \
+			patch.object(mailgun, "sends_through_mailgun", return_value=True):
+			mailgun.add_feedback_id_header(queue, frappe._dict(name="C1"))
+		queue.db_set.assert_called_once()
+

@@ -502,7 +502,7 @@ def get_report(scope="campaign", value=None, days=30, from_date=None, to_date=No
             ),
             "hard_bounce": _("Recorded Frappe Communication Bounced statuses. Missing provider feedback cannot be counted."),
             "soft_bounce": _("Recorded Frappe Communication Soft-Bounced statuses. Missing provider feedback cannot be counted."),
-            "spam": _("Recorded Frappe Communication Marked As Spam statuses. Zero does not prove no complaints occurred."),
+            "spam": _("Recorded Frappe Communication Marked As Spam statuses, as reported by the mail provider through Mailgun. Gmail does not tell senders who marked a mail as spam, so those complaints are not counted here. Zero does not prove no complaints occurred."),
             "timeline": _("Sent dates use mail queue update time, or recipient update time when the queue is missing; these dates may be approximate. Bounce and spam dates use Communication update time. Engagement dates use the first recorded action."),
         },
     }

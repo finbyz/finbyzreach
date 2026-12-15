@@ -8,6 +8,7 @@ existing code already turns it into the recipient's status, the suppression list
 import hashlib
 import hmac
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 import frappe
@@ -19,6 +20,9 @@ ACCOUNT = "Mailgun Webhook Account"
 EVENT_RECEIPT = "Mailgun Event Receipt"
 # A stronger outcome is never replaced by a weaker one (a late soft bounce after a hard bounce).
 RANK = {"Soft-Bounced": 1, "Bounced": 2, "Marked As Spam": 3}
+# Gmail reports spam only as a rate per Feedback-ID identifier (Google Postmaster Tools), never per person.
+# Google wants a SenderId of 5 to 15 characters that stays the same across the mail stream.
+FEEDBACK_SENDER_ID = "megasol"
 
 
 def enabled():
@@ -54,6 +58,40 @@ def add_variables_header(queue):
 	message = str(queue.message or "")
 	if "x-mailgun-variables:" not in message.split("\r\n\r\n", 1)[0].lower():
 		queue.db_set("message", line + message, update_modified=False)
+
+
+def _feedback_part(value):
+	"""One Feedback-ID identifier: letters, digits, dash and underscore only. A colon would split it."""
+	return re.sub(r"[^A-Za-z0-9_-]+", "-", str(value or "")).strip("-")[:40]
+
+
+def feedback_id(campaign):
+	"""Feedback-ID value for a campaign mail: campaign : mail type : (unused) : sender id.
+
+	It identifies a campaign, never one mail, because Google groups spam reports by identifier.
+	"""
+	return ":".join(
+		(
+			_feedback_part(campaign.get("name")),
+			_feedback_part(campaign.get("custom_subscription_topic")),
+			"",
+			FEEDBACK_SENDER_ID,
+		)
+	)
+
+
+def add_feedback_id_header(queue, campaign):
+	"""Add the Feedback-ID header Gmail's feedback loop needs, to mail that goes through Mailgun.
+
+	Gmail's loop only works when the mail is DKIM signed by the sender's own domain after this header is
+	added, which Mailgun does when it sends. Mail sent through any other account is left alone.
+	"""
+	if not enabled() or not sends_through_mailgun(queue.get("email_account")):
+		return
+	message = str(queue.message or "")
+	if "feedback-id:" in message.split("\r\n\r\n", 1)[0].lower():
+		return
+	queue.db_set("message", f"Feedback-ID: {feedback_id(campaign)}\r\n" + message, update_modified=False)
 
 
 def signature_valid(signing_key, signature, max_age_minutes):
