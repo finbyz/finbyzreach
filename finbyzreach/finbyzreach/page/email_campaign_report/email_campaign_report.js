@@ -23,6 +23,163 @@ frappe.pages["email-campaign-report"].on_page_show = function (wrapper) {
 	wrapper.campaign_report?.applyRoute();
 };
 
+/*
+ * Line chart for the report. Frappe Charts hid the points, drew half steps on counts and only showed a
+ * tooltip right at a point. This one shows every point, snaps the hover to the nearest date anywhere in the
+ * plot, marks it with a guide line, names the full date and uses whole-number steps because it counts mails.
+ */
+function ecrNiceStep(maximum) {
+	const target = Math.max(1, Number(maximum) || 0) / 4;
+	const power = Math.pow(10, Math.floor(Math.log10(target)));
+	const unit = target / power;
+	// These are counts of mails, so a step is never a fraction.
+	return Math.max(1, (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power);
+}
+
+function ecrDate(iso, options) {
+	const date = new Date(`${iso}T00:00:00`);
+	return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString(frappe.boot?.lang || undefined, options);
+}
+
+function ecrLineChart(container, config) {
+	if (!container) return;
+	if (container._ecrObserver) container._ecrObserver.disconnect();
+	const draw = () => ecrDrawLineChart(container, config);
+	draw();
+	if (window.ResizeObserver) {
+		let width = container.clientWidth;
+		container._ecrObserver = new ResizeObserver(() => {
+			if (container.clientWidth !== width) { width = container.clientWidth; draw(); }
+		});
+		container._ecrObserver.observe(container);
+	}
+}
+
+function ecrDrawLineChart(container, { dates, series, height = 250, unit = "", type = "line" }) {
+	const esc = (value) => frappe.utils.escape_html(String(value ?? ""));
+	const bars = type === "bar";
+	const width = Math.max(320, container.clientWidth || 640);
+	const margin = { top: 16, right: 16, bottom: 30, left: 40 };
+	const plotWidth = width - margin.left - margin.right;
+	const plotHeight = height - margin.top - margin.bottom;
+	const count = dates.length;
+	// Columns are stacked, so their top is the sum of the series; lines are scaled by their highest point.
+	const totals = dates.map((_, index) => series.reduce((sum, line) => sum + line.values[index], 0));
+	const peak = Math.max(0, ...(bars ? totals : series.flatMap((line) => line.values)));
+	const step = ecrNiceStep(peak);
+	const top = Math.max(step, Math.ceil(peak / step) * step);
+	const slot = plotWidth / Math.max(1, count);
+	const x = (index) => bars ? margin.left + slot * (index + 0.5) : margin.left + (count > 1 ? (plotWidth * index) / (count - 1) : plotWidth / 2);
+	const y = (value) => margin.top + plotHeight - (plotHeight * value) / top;
+	const acrossYears = dates[0]?.slice(0, 4) !== dates[count - 1]?.slice(0, 4);
+	const labelEvery = Math.max(1, Math.ceil(count / Math.max(2, Math.floor(plotWidth / 64))));
+	const shortDate = (iso) => ecrDate(iso, acrossYears ? { day: "numeric", month: "short", year: "2-digit" } : { day: "numeric", month: "short" });
+	const longDate = (iso) => ecrDate(iso, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+	const uid = `ecr${Math.random().toString(36).slice(2, 8)}`;
+
+	const grid = [];
+	for (let value = 0; value <= top; value += step) {
+		grid.push(`<line class="ecr-lc-grid${value === 0 ? " is-base" : ""}" x1="${margin.left}" x2="${width - margin.right}" y1="${y(value)}" y2="${y(value)}"/><text class="ecr-lc-ytick" x="${margin.left - 10}" y="${y(value) + 4}" text-anchor="end">${value}</text>`);
+	}
+	// Every labelEvery-th date gets a label. The last date is always labelled; when it would sit too close
+	// to the previous label, it takes that label's place instead of printing over it.
+	const labelled = [];
+	for (let index = 0; index < count; index += labelEvery) labelled.push(index);
+	if (count > 1 && labelled[labelled.length - 1] !== count - 1) {
+		if (labelled.length > 1 && x(count - 1) - x(labelled[labelled.length - 1]) < 64) labelled.pop();
+		labelled.push(count - 1);
+	}
+	const xticks = labelled.map((index) => {
+		const anchor = bars ? "middle" : index === 0 ? "start" : index === count - 1 ? "end" : "middle";
+		const place = bars && index === 0 ? margin.left : bars && index === count - 1 ? width - margin.right : x(index);
+		return `<text class="ecr-lc-xtick" x="${place}" y="${height - 9}" text-anchor="${bars ? (index === 0 ? "start" : index === count - 1 ? "end" : "middle") : anchor}">${esc(shortDate(dates[index]))}</text>`;
+	}).join("");
+
+	let marksSvg = "";
+	if (bars) {
+		const barWidth = Math.max(2, Math.min(30, slot * 0.64));
+		marksSvg = dates.map((_, index) => {
+			let base = 0;
+			return series.map((line) => {
+				const value = line.values[index];
+				if (!value) return "";
+				const rect = `<rect class="ecr-lc-bar" x="${x(index) - barWidth / 2}" y="${y(base + value)}" width="${barWidth}" height="${Math.max(1, y(base) - y(base + value))}" rx="${Math.min(3, barWidth / 2)}" fill="${line.color}"/>`;
+				base += value;
+				return rect;
+			}).join("");
+		}).join("");
+	} else {
+		// The first series is drawn last, so it stays on top where several lines meet.
+		marksSvg = series.slice().reverse().map((line, order) => {
+			const points = line.values.map((value, index) => `${x(index)},${y(value)}`);
+			const area = `M${x(0)},${y(0)} L${points.join(" L")} L${x(count - 1)},${y(0)} Z`;
+			const dots = line.values.map((value, index) => value > 0
+				? `<circle class="ecr-lc-dot" cx="${x(index)}" cy="${y(value)}" r="3.5" fill="${line.color}"/>` : "").join("");
+			return `<defs><linearGradient id="${uid}${order}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${line.color}" stop-opacity=".22"/><stop offset="1" stop-color="${line.color}" stop-opacity="0"/></linearGradient></defs>`
+				+ `<path d="${area}" fill="url(#${uid}${order})"/><polyline class="ecr-lc-line" points="${points.join(" ")}" stroke="${line.color}"/>${dots}`;
+		}).join("");
+	}
+	const summary = series.map((line) => `${line.name}: ${line.values.reduce((a, b) => a + b, 0)}`).join(", ");
+
+	container.classList.add("ecr-linechart");
+	container.innerHTML = `
+		<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" tabindex="0" aria-label="${esc(summary)}">
+			${grid.join("")}
+			<rect class="ecr-lc-band" x="0" y="${margin.top}" width="${bars ? slot : 0}" height="${plotHeight}" hidden/>
+			${marksSvg}${xticks}
+			<line class="ecr-lc-guide" x1="0" x2="0" y1="${margin.top}" y2="${margin.top + plotHeight}" hidden/>
+			<g class="ecr-lc-marks"></g>
+			<rect class="ecr-lc-hit" x="${margin.left}" y="${margin.top}" width="${plotWidth}" height="${plotHeight}" fill="transparent"/>
+		</svg>
+		<div class="ecr-lc-tip" role="status" hidden></div>
+		<div class="ecr-lc-legend">${series.map((line) => `<span><i style="background:${line.color}"></i>${esc(line.name)}</span>`).join("")}</div>`;
+
+	const svg = container.querySelector("svg");
+	const guide = svg.querySelector(".ecr-lc-guide");
+	const band = svg.querySelector(".ecr-lc-band");
+	const marks = svg.querySelector(".ecr-lc-marks");
+	const tip = container.querySelector(".ecr-lc-tip");
+	const hide = () => { guide.setAttribute("hidden", ""); band.setAttribute("hidden", ""); marks.innerHTML = ""; tip.hidden = true; };
+	const show = (index) => {
+		index = Math.min(count - 1, Math.max(0, index));
+		const left = x(index);
+		if (bars) {
+			band.removeAttribute("hidden");
+			band.setAttribute("x", margin.left + slot * index);
+		} else {
+			guide.removeAttribute("hidden");
+			guide.setAttribute("x1", left);
+			guide.setAttribute("x2", left);
+			marks.innerHTML = series.map((line) => `<circle class="ecr-lc-active" cx="${left}" cy="${y(line.values[index])}" r="5" fill="${line.color}"/>`).join("");
+		}
+		tip.innerHTML = `<strong>${esc(longDate(dates[index]))}</strong>${series.map((line) => `<div><i style="background:${line.color}"></i><span>${esc(line.name)}</span><b>${esc(line.values[index])}${esc(unit)}</b></div>`).join("")}`;
+		tip.hidden = false;
+		const scale = svg.getBoundingClientRect().width / width || 1;
+		const tipWidth = tip.offsetWidth;
+		const wanted = left * scale + (bars ? slot * scale / 2 : 0) + 14;
+		tip.style.left = `${wanted + tipWidth > container.clientWidth ? Math.max(0, left * scale - (bars ? slot * scale / 2 : 0) - tipWidth - 14) : wanted}px`;
+		tip.style.top = `${margin.top * scale + 4}px`;
+	};
+	const indexAt = (clientX) => {
+		const box = svg.getBoundingClientRect();
+		const position = (clientX - box.left) / (box.width / width) - margin.left;
+		return bars ? Math.floor(position / slot) : (count > 1 ? Math.round((position / plotWidth) * (count - 1)) : 0);
+	};
+	let current = -1;
+	const move = (event) => { current = Math.min(count - 1, Math.max(0, indexAt(event.clientX))); show(current); };
+	svg.addEventListener("pointermove", move);
+	svg.addEventListener("pointerdown", move);
+	svg.addEventListener("pointerleave", () => { current = -1; hide(); });
+	svg.addEventListener("blur", hide);
+	svg.addEventListener("keydown", (event) => {
+		if (!["ArrowLeft", "ArrowRight", "Home", "End", "Escape"].includes(event.key)) return;
+		event.preventDefault();
+		if (event.key === "Escape") { current = -1; hide(); return; }
+		current = event.key === "Home" ? 0 : event.key === "End" ? count - 1 : Math.min(count - 1, Math.max(0, (current < 0 ? (event.key === "ArrowRight" ? -1 : count) : current) + (event.key === "ArrowRight" ? 1 : -1)));
+		show(current);
+	});
+}
+
 class EmailCampaignReport {
 	constructor(wrapper) {
 		this.page = frappe.ui.make_app_page({ parent: wrapper, title: __("Emails"), single_column: true });
@@ -413,13 +570,15 @@ class EmailCampaignReport {
 			this.page.main.find("#ecr-overall-trend").html(`<div class="ecr-chart-empty">${__("No completed send attempts in this period.")}</div>`);
 			return;
 		}
-		const acrossYears = rows[0]?.date.slice(0, 4) !== rows[rows.length - 1]?.date.slice(0, 4);
-		new frappe.Chart("#ecr-overall-trend", {
-			data: { labels: rows.map((row) => acrossYears ? row.date : row.date.slice(5)), datasets: [
-				{ name: __("Accepted"), values: rows.map((row) => Number(row.sent || 0) + Number(row.hard_bounce || 0) + Number(row.soft_bounce || 0) + Number(row.spam || 0)) },
-				{ name: __("Failed"), values: rows.map((row) => Number(row.failed || 0)) },
-			] },
-			type: "line", height: 250, colors: ["#1d7f67", "#d14343"], axisOptions: { xIsSeries: true }, lineOptions: { hideDots: 1, spline: 0 }, animate: 0,
+		const failed = rows.map((row) => Number(row.failed || 0));
+		ecrLineChart(this.page.main.find("#ecr-overall-trend")[0], {
+			type: "bar",
+			dates: rows.map((row) => row.date),
+			series: [
+				{ name: __("Accepted"), color: "#1d7f67", values: rows.map((row) => Number(row.sent || 0) + Number(row.hard_bounce || 0) + Number(row.soft_bounce || 0) + Number(row.spam || 0)) },
+				// A series with no failures would only be an empty legend entry and a line over the zero line.
+				...(failed.some(Boolean) ? [{ name: __("Failed"), color: "#d14343", values: failed }] : []),
+			],
 		});
 	}
 
@@ -571,11 +730,13 @@ class EmailCampaignReport {
 			this.page.main.find("#ecr-trend").html(`<div class="ecr-chart-empty">${__("No recorded activity in this period.")}</div>`);
 			return;
 		}
-		const acrossYears = rows[0]?.date.slice(0, 4) !== rows[rows.length - 1]?.date.slice(0, 4);
-		new frappe.Chart("#ecr-trend", {
-			data: { labels: rows.map((row) => acrossYears ? row.date : row.date.slice(5)), datasets: activeSeries.map(({ key }) => ({ name: this.metrics.find((entry) => entry[0] === key)[1], values: rows.map((row) => Number(row[key] || 0)) })) },
-			type: "line", height: 250, colors: activeSeries.map(({ color }) => color), axisOptions: { xIsSeries: true },
-			lineOptions: { hideDots: 1, spline: 0 }, animate: 0,
+		ecrLineChart(this.page.main.find("#ecr-trend")[0], {
+			dates: rows.map((row) => row.date),
+			series: activeSeries.map(({ key, color }) => ({
+				name: this.metrics.find((entry) => entry[0] === key)[1],
+				color,
+				values: rows.map((row) => Number(row[key] || 0)),
+			})),
 		});
 	}
 

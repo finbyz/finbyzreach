@@ -167,3 +167,27 @@
 @media (max-width: 767px) {
     .ecr-detail-meta { width: 100%; margin-left: 0; justify-content: space-between; }
 }
+
+/* Charts (ecrLineChart): columns for send activity, area lines for opens and clicks */
+.ecr-linechart { position: relative; }
+.ecr-linechart svg { display: block; width: 100%; height: auto; overflow: visible; outline: none; touch-action: pan-y; cursor: default; }
+.ecr-linechart svg:focus-visible { outline: 2px solid var(--primary, #2490ef); outline-offset: 2px; border-radius: 4px; }
+.ecr-lc-grid { stroke: var(--ecr-border); stroke-width: 1; stroke-dasharray: 3 4; opacity: .8; }
+.ecr-lc-grid.is-base { stroke-dasharray: none; opacity: 1; }
+.ecr-lc-ytick, .ecr-lc-xtick { fill: var(--ecr-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ecr-lc-line { fill: none; stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.ecr-lc-dot { stroke: var(--ecr-card); stroke-width: 2; }
+.ecr-lc-bar { transition: opacity .12s; }
+.ecr-lc-band { fill: var(--ecr-bg); opacity: .9; pointer-events: none; }
+.ecr-lc-band[hidden], .ecr-lc-guide[hidden] { display: none; }
+.ecr-lc-guide { stroke: var(--ecr-muted); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+.ecr-lc-active { stroke: var(--ecr-card); stroke-width: 2.5; pointer-events: none; }
+.ecr-lc-tip { position: absolute; z-index: 3; min-width: 160px; padding: 10px 12px; border: 1px solid var(--ecr-border); border-radius: var(--border-radius-md, 8px); background: var(--ecr-card); box-shadow: 0 6px 20px rgba(0, 0, 0, .12); font-size: var(--text-xs); pointer-events: none; }
+.ecr-lc-tip[hidden] { display: none; }
+.ecr-lc-tip strong { display: block; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--ecr-border); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
+.ecr-lc-tip div { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.ecr-lc-tip div span { flex: 1; color: var(--ecr-muted); }
+.ecr-lc-tip div b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.ecr-lc-tip i, .ecr-lc-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ecr-lc-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; padding: 8px 0 12px; font-size: var(--text-xs); color: var(--ecr-muted); }
+.ecr-lc-legend span { display: inline-flex; align-items: center; gap: 6px; }
