@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 import json
+from zoneinfo import ZoneInfo
 
 import frappe
 from finbyzreach.permission_messages import check_doc_permission, require_permission
 from frappe import _
-from frappe.utils import cint, getdate, nowdate
+from frappe.utils import cint, get_datetime, getdate, nowdate
 
 from finbyzreach.workflow_email_stats import _handoff_key, _sent_workflow_rows
 
@@ -107,6 +108,148 @@ def _summary(names):
     if not _delivery_events_on(names):
         data["delivered"] = None
     return data
+
+
+BENCHMARK_DAYS = 180
+BENCHMARK_MIN_ACCEPTED = 30
+BENCHMARK_MIN_CAMPAIGNS = 2
+SEND_TIME_ZONE = "Europe/Zurich"
+SEND_TIME_MAX_ROWS = 100000
+SEND_TIME_MIN_OPENS = 10
+SEND_TIME_MIN_SENT = 20
+
+
+def _pct(count, total):
+    return round(100 * count / total, 2) if total else None
+
+
+def _benchmark(current_names):
+    """Your own average over the other campaigns of the last 180 days, so a result is read against what is
+    normal for you. None when there is too little to compare with (under 30 accepted mails or 2 campaigns)."""
+    try:
+        others = [name for name in _broadcast_names() if name not in set(current_names)]
+    except frappe.PermissionError:
+        return None
+    if not others:
+        return None
+    today = getdate(nowdate())
+    totals = {key: 0 for key in AGGREGATE_FIELDS}
+    campaigns = set()
+    for row in _cohort_rows(others, today - timedelta(days=BENCHMARK_DAYS), today):
+        for key in AGGREGATE_FIELDS:
+            totals[key] += cint(row.get(key))
+        if cint(row.get("eligible")):
+            campaigns.add(row.get("campaign_name"))
+    accepted = totals["sent"] + totals["hard_bounce"] + totals["soft_bounce"] + totals["spam"]
+    if accepted < BENCHMARK_MIN_ACCEPTED or len(campaigns) < BENCHMARK_MIN_CAMPAIGNS:
+        return None
+    completed = accepted + totals["failed"]
+    return {
+        "days": BENCHMARK_DAYS,
+        "accepted": accepted,
+        "campaigns": len(campaigns),
+        "open_rate": _pct(totals["opened"], accepted),
+        "click_rate": _pct(totals["clicked"], accepted),
+        "click_to_open": _pct(totals["clicked"], totals["opened"]),
+        "unsubscribe_rate": _pct(totals["unsubscribed"], accepted),
+        "bounce_rate": _pct(totals["hard_bounce"] + totals["soft_bounce"], completed),
+        "spam_rate": _pct(totals["spam"], accepted),
+    }
+
+
+def _clients(names):
+    """Mail apps and devices behind the opens of these campaigns. Opens from before the mail app was
+    recorded show as 'Not recorded'."""
+    empty = {"opened": 0, "recorded": 0, "clients": [], "devices": []}
+    if not names:
+        return empty
+    rows = frappe.db.sql(
+        f"""
+        select coalesce(nullif(ec.custom_open_client, ''), 'Not recorded') client,
+            coalesce(nullif(ec.custom_open_device, ''), 'Unknown') device, count(*) total
+        from `tabEmail Campaign` ec
+        where ec.custom_opened = 1 and {_where(names)}
+        group by 1, 2
+        """,
+        names,
+        as_dict=True,
+    )
+    clients, devices = {}, {}
+    for row in rows:
+        clients[row.client] = clients.get(row.client, 0) + cint(row.total)
+        if row.client != "Not recorded":
+            devices[row.device] = devices.get(row.device, 0) + cint(row.total)
+    opened = sum(clients.values())
+    ranked = lambda values: [{"name": name, "count": count} for name, count in sorted(values.items(), key=lambda item: (-item[1], item[0]))]
+    return {"opened": opened, "recorded": opened - clients.get("Not recorded", 0), "clients": ranked(clients), "devices": ranked(devices)}
+
+
+def _local(value):
+    """A site-time datetime as Swiss time, which is the time the Studio schedules in."""
+    if not value:
+        return None
+    return get_datetime(value).replace(tzinfo=ZoneInfo(frappe.utils.get_system_timezone())).astimezone(ZoneInfo(SEND_TIME_ZONE))
+
+
+def _bucket_send_time(rows):
+    """Count opens by hour and weekday of the open, and sends and opens by weekday of the send (Swiss time).
+    Monday is 0."""
+    opens_by_hour, opens_by_weekday = [0] * 24, [0] * 7
+    sent_by_weekday, opened_by_send_weekday = [0] * 7, [0] * 7
+    for row in rows:
+        sent = _local(row.get("released"))
+        if sent:
+            sent_by_weekday[sent.weekday()] += 1
+            if cint(row.get("opened")):
+                opened_by_send_weekday[sent.weekday()] += 1
+        opened = _local(row.get("opened_on")) if cint(row.get("opened")) else None
+        if opened:
+            opens_by_hour[opened.hour] += 1
+            opens_by_weekday[opened.weekday()] += 1
+    weekdays = [
+        {"weekday": day, "sent": sent_by_weekday[day], "opened": opened_by_send_weekday[day], "open_rate": _pct(opened_by_send_weekday[day], sent_by_weekday[day])}
+        for day in range(7)
+    ]
+    total_opens = sum(opens_by_hour)
+    best_hour = max(range(24), key=lambda hour: (opens_by_hour[hour], -hour)) if total_opens >= SEND_TIME_MIN_OPENS else None
+    solid = [row for row in weekdays if row["sent"] >= SEND_TIME_MIN_SENT and row["open_rate"] is not None]
+    best_weekday = max(solid, key=lambda row: (row["open_rate"], row["sent"]))["weekday"] if len(solid) >= 2 else None
+    return {
+        "timezone": SEND_TIME_ZONE,
+        "opens_by_hour": opens_by_hour,
+        "opens_by_weekday": opens_by_weekday,
+        "send_weekdays": weekdays,
+        "total_sent": sum(sent_by_weekday),
+        "total_opens": total_opens,
+        "best_hour": best_hour,
+        "best_weekday": best_weekday,
+        "min_opens": SEND_TIME_MIN_OPENS,
+        "min_sent": SEND_TIME_MIN_SENT,
+    }
+
+
+@frappe.whitelist(methods=["GET"])
+def get_send_time_insights(days=90):
+    """When mails are opened (hour and weekday) and which send weekday gets the best open rate."""
+    days = cint(days)
+    if days not in (30, 90, 180):
+        frappe.throw(_("Choose 30, 90 or 180 days"))
+    names = _broadcast_names()
+    if not names:
+        return {**_bucket_send_time([]), "days": days, "truncated": False}
+    first = getdate(nowdate()) - timedelta(days=days)
+    rows = frappe.db.sql(
+        f"""
+        select ec.custom_released_at released, ec.custom_opened opened, ec.custom_opened_on opened_on
+        from `tabEmail Campaign` ec
+        where {_where(names)} and ec.custom_released_at >= %s
+            and ec.custom_delivery_status in ('Sent', 'Bounced', 'Soft-Bounced', 'Marked As Spam')
+        limit {SEND_TIME_MAX_ROWS + 1}
+        """,
+        [*names, first],
+        as_dict=True,
+    )
+    return {**_bucket_send_time(rows[:SEND_TIME_MAX_ROWS]), "days": days, "truncated": len(rows) > SEND_TIME_MAX_ROWS}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -496,6 +639,8 @@ def get_report(scope="campaign", value=None, days=30, from_date=None, to_date=No
         "links": _link_clicks(names),
         "utm": _utm_values(names),
         "trend": _trend(names, first_day, last_day),
+        "benchmark": _benchmark(names),
+        "clients": _clients(names),
         "campaign_count": len(names),
         "days": (last_day - first_day).days + 1,
         "range": {"from_date": first_day.isoformat(), "to_date": last_day.isoformat(), "label": range_label},
@@ -505,6 +650,7 @@ def get_report(scope="campaign", value=None, days=30, from_date=None, to_date=No
                 if _delivery_events_on(names)
                 else _("Inbox delivery receipts are not available; Sent means the mail server accepted the message.")
             ),
+            "opened": _("Counted when the tracking image in the mail loads. Image blocking and mail-app privacy features make opens approximate, so clicks are the firmer signal. Percent of accepted sends."),
             "hard_bounce": _("Recorded Frappe Communication Bounced statuses. Missing provider feedback cannot be counted."),
             "soft_bounce": _("Recorded Frappe Communication Soft-Bounced statuses. Missing provider feedback cannot be counted."),
             "spam": _("Recorded Frappe Communication Marked As Spam statuses, as reported by the mail provider through Mailgun. Gmail does not tell senders who marked a mail as spam, so those complaints are not counted here. Zero does not prove no complaints occurred."),

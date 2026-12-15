@@ -55,50 +55,66 @@ function ecrLineChart(container, config) {
 	}
 }
 
-function ecrDrawLineChart(container, { dates, series, height = 250, unit = "", type = "line" }) {
+function ecrDrawLineChart(container, { dates, labels, titles, series, height = 250, unit = "", type = "line" }) {
 	const esc = (value) => frappe.utils.escape_html(String(value ?? ""));
-	const bars = type === "bar";
+	const grouped = type === "grouped";
+	const bars = type === "bar" || grouped;
 	const width = Math.max(320, container.clientWidth || 640);
 	const margin = { top: 16, right: 16, bottom: 30, left: 40 };
 	const plotWidth = width - margin.left - margin.right;
 	const plotHeight = height - margin.top - margin.bottom;
-	const count = dates.length;
+	const count = (dates || labels).length;
 	// Columns are stacked, so their top is the sum of the series; lines are scaled by their highest point.
-	const totals = dates.map((_, index) => series.reduce((sum, line) => sum + line.values[index], 0));
-	const peak = Math.max(0, ...(bars ? totals : series.flatMap((line) => line.values)));
+	const totals = Array.from({ length: count }, (_, index) => series.reduce((sum, line) => sum + line.values[index], 0));
+	const peak = Math.max(0, ...(bars && !grouped ? totals : series.flatMap((line) => line.values)));
 	const step = ecrNiceStep(peak);
 	const top = Math.max(step, Math.ceil(peak / step) * step);
 	const slot = plotWidth / Math.max(1, count);
 	const x = (index) => bars ? margin.left + slot * (index + 0.5) : margin.left + (count > 1 ? (plotWidth * index) / (count - 1) : plotWidth / 2);
 	const y = (value) => margin.top + plotHeight - (plotHeight * value) / top;
-	const acrossYears = dates[0]?.slice(0, 4) !== dates[count - 1]?.slice(0, 4);
+	const acrossYears = !!dates && dates[0]?.slice(0, 4) !== dates[count - 1]?.slice(0, 4);
 	const labelEvery = Math.max(1, Math.ceil(count / Math.max(2, Math.floor(plotWidth / 64))));
 	const shortDate = (iso) => ecrDate(iso, acrossYears ? { day: "numeric", month: "short", year: "2-digit" } : { day: "numeric", month: "short" });
 	const longDate = (iso) => ecrDate(iso, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+	const tickText = (index) => {
+		if (!labels) return shortDate(dates[index]);
+		const room = Math.max(6, Math.floor((slot - 8) / 6.4));
+		return labels[index].length > room ? `${labels[index].slice(0, room - 1)}…` : labels[index];
+	};
+	const titleText = (index) => (titles ? titles[index] : longDate(dates[index]));
 	const uid = `ecr${Math.random().toString(36).slice(2, 8)}`;
 
 	const grid = [];
 	for (let value = 0; value <= top; value += step) {
-		grid.push(`<line class="ecr-lc-grid${value === 0 ? " is-base" : ""}" x1="${margin.left}" x2="${width - margin.right}" y1="${y(value)}" y2="${y(value)}"/><text class="ecr-lc-ytick" x="${margin.left - 10}" y="${y(value) + 4}" text-anchor="end">${value}</text>`);
+		grid.push(`<line class="ecr-lc-grid${value === 0 ? " is-base" : ""}" x1="${margin.left}" x2="${width - margin.right}" y1="${y(value)}" y2="${y(value)}"/><text class="ecr-lc-ytick" x="${margin.left - 10}" y="${y(value) + 4}" text-anchor="end">${value}${unit === "%" ? "%" : ""}</text>`);
 	}
 	// Every labelEvery-th date gets a label. The last date is always labelled; when it would sit too close
 	// to the previous label, it takes that label's place instead of printing over it.
 	const labelled = [];
-	for (let index = 0; index < count; index += labelEvery) labelled.push(index);
-	if (count > 1 && labelled[labelled.length - 1] !== count - 1) {
+	for (let index = 0; index < count; index += labels ? 1 : labelEvery) labelled.push(index);
+	if (!labels && count > 1 && labelled[labelled.length - 1] !== count - 1) {
 		if (labelled.length > 1 && x(count - 1) - x(labelled[labelled.length - 1]) < 64) labelled.pop();
 		labelled.push(count - 1);
 	}
 	const xticks = labelled.map((index) => {
 		const anchor = bars ? "middle" : index === 0 ? "start" : index === count - 1 ? "end" : "middle";
-		const place = bars && index === 0 ? margin.left : bars && index === count - 1 ? width - margin.right : x(index);
-		return `<text class="ecr-lc-xtick" x="${place}" y="${height - 9}" text-anchor="${bars ? (index === 0 ? "start" : index === count - 1 ? "end" : "middle") : anchor}">${esc(shortDate(dates[index]))}</text>`;
+		const place = labels ? x(index) : bars && index === 0 ? margin.left : bars && index === count - 1 ? width - margin.right : x(index);
+		return `<text class="ecr-lc-xtick" x="${place}" y="${height - 9}" text-anchor="${labels ? "middle" : bars ? (index === 0 ? "start" : index === count - 1 ? "end" : "middle") : anchor}">${esc(tickText(index))}</text>`;
 	}).join("");
 
 	let marksSvg = "";
 	if (bars) {
-		const barWidth = Math.max(2, Math.min(30, slot * 0.64));
-		marksSvg = dates.map((_, index) => {
+		const barWidth = grouped ? Math.max(4, Math.min(26, (slot * 0.78) / series.length - 3)) : Math.max(2, Math.min(30, slot * 0.64));
+		marksSvg = Array.from({ length: count }, (_, index) => {
+			if (grouped) {
+				const span = series.length * (barWidth + 3) - 3;
+				return series.map((line, order) => {
+					const value = line.values[index];
+					if (!value) return "";
+					const left = x(index) - span / 2 + order * (barWidth + 3);
+					return `<rect class="ecr-lc-bar" x="${left}" y="${y(value)}" width="${barWidth}" height="${Math.max(1, y(0) - y(value))}" rx="${Math.min(3, barWidth / 2)}" fill="${line.color}"${line.faded?.[index] ? ' opacity=".35"' : ""}/>`;
+				}).join("");
+			}
 			let base = 0;
 			return series.map((line) => {
 				const value = line.values[index];
@@ -152,7 +168,7 @@ function ecrDrawLineChart(container, { dates, series, height = 250, unit = "", t
 			guide.setAttribute("x2", left);
 			marks.innerHTML = series.map((line) => `<circle class="ecr-lc-active" cx="${left}" cy="${y(line.values[index])}" r="5" fill="${line.color}"/>`).join("");
 		}
-		tip.innerHTML = `<strong>${esc(longDate(dates[index]))}</strong>${series.map((line) => `<div><i style="background:${line.color}"></i><span>${esc(line.name)}</span><b>${esc(line.values[index])}${esc(unit)}</b></div>`).join("")}`;
+		tip.innerHTML = `<strong>${esc(titleText(index))}</strong>${series.map((line) => `<div><i style="background:${line.color}"></i><span>${esc(line.name)}</span><b>${esc(line.values[index])}${esc(unit)}</b></div>`).join("")}`;
 		tip.hidden = false;
 		const scale = svg.getBoundingClientRect().width / width || 1;
 		const tipWidth = tip.offsetWidth;
@@ -237,17 +253,27 @@ class EmailCampaignReport {
 				<div class="ecr-single-content" hidden>
 				<p class="ecr-summary-note">${__("Totals and percentages cover all sends. The date range applies to the timeline only.")}</p>
 				<section class="ecr-single-acceptance"></section>
+				<section class="ecr-card ecr-health-card" hidden>
+					<div class="ecr-section-head"><div><h3>${__("Performance at a glance")}</h3><p>${__("Every rate is a share of the mails the mail server accepted. Colours follow common sending guidelines.")}</p></div></div>
+					<div class="ecr-health"></div>
+					<p class="ecr-note ecr-health-note"></p>
+				</section>
 				<section class="ecr-metrics"></section>
 				<div class="ecr-dashboard-row"><section class="ecr-card ecr-chart-card">
 					<div class="ecr-section-head"><div><h3>${__("Opens and clicks")}</h3><p>${__("Daily first actions during the selected period")}</p></div><span class="ecr-chart-period"></span></div>
 					<div id="ecr-trend"></div>
 					<p class="ecr-note ecr-timeline-note"></p>
 				</section>
-				<section class="ecr-card ecr-highlights-card"><div class="ecr-section-head"><div><h3>${__("Recorded actions")}</h3><p>${__("Total engagement for this selection")}</p></div></div><div class="ecr-peaks"></div></section></div>
+				<section class="ecr-card ecr-highlights-card"><div class="ecr-section-head"><div><h3>${__("Engagement funnel")}</h3><p>${__("How many accepted mails led to each step")}</p></div></div><div class="ecr-peaks"></div></section></div>
 				<section class="ecr-card ecr-links-card">
 					<div class="ecr-section-head"><div><h3>${__("Clicks per link")}</h3><p>${__("People who clicked each link in the email")}</p></div></div>
 					<div class="ecr-links"></div>
 					<p class="ecr-note ecr-utm"></p>
+				</section>
+				<section class="ecr-card ecr-clients-card" hidden>
+					<div class="ecr-section-head"><div><h3>${__("Who opens, and on what")}</h3><p>${__("Mail app and device of the first open of each recipient")}</p></div></div>
+					<div class="ecr-clients"></div>
+					<p class="ecr-note ecr-clients-note"></p>
 				</section>
 				<section class="ecr-card ecr-details">
 					<div class="ecr-section-head"><div><h3 class="ecr-contacts-title">${__("Contacts: Clicked")}</h3><p>${__("People behind each recorded action")}</p></div><div class="ecr-detail-meta"><span class="ecr-detail-total"></span><span class="ecr-detail-actions"><button type="button" class="btn btn-default btn-xs ecr-save-segment">${__("Save as segment")}</button><button type="button" class="btn btn-default btn-xs ecr-export">${__("Export")}</button></span></div></div>
@@ -276,6 +302,11 @@ class EmailCampaignReport {
 					<p class="ecr-summary-note ecr-cohort-note"></p>
 					<div class="ecr-overall-result" hidden>
 						<section class="ecr-cohort-metrics"></section>
+						<section class="ecr-card ecr-chart-card ecr-sendtime-card">
+							<div class="ecr-section-head"><div><h3>${__("When people engage")}</h3><p>${__("Swiss time. Use it to pick the day and hour for the next send.")}</p></div><select class="form-control ecr-sendtime-days" aria-label="${this.esc(__("Period"))}"><option value="30">${__("Last 30 days")}</option><option value="90" selected>${__("Last 90 days")}</option><option value="180">${__("Last 180 days")}</option></select></div>
+							<p class="ecr-insight"></p>
+							<div class="ecr-sendtime-grid"><div><h4>${__("Opens by hour of the day")}</h4><div id="ecr-opens-hour"></div></div><div><h4>${__("Open rate by day the mail was sent")}</h4><div id="ecr-send-weekday"></div></div></div>
+						</section>
 						<section class="ecr-card ecr-chart-card"><div class="ecr-section-head"><div><h3>${__("Send activity")}</h3><p>${__("Completed attempts by send date")}</p></div><span class="ecr-cohort-range"></span></div><div id="ecr-overall-trend"></div></section>
 					</div>
 					<div class="ecr-compare-result" hidden>
@@ -455,6 +486,7 @@ class EmailCampaignReport {
 			if (event.key === "Escape") this.page.main.find(".ecr-suggestions").prop("hidden", true);
 		});
 		this.page.main.on("click", ".ecr-cohort-apply", () => this.loadCohort());
+		this.page.main.on("change", ".ecr-sendtime-days", () => this.loadSendTime());
 		this.page.main.on("click", "[data-remove-compare]", (event) => {
 			this.requestId += 1;
 			this.compareItems.splice(Number(event.currentTarget.dataset.removeCompare), 1);
@@ -564,6 +596,7 @@ class EmailCampaignReport {
 		];
 		this.page.main.find(".ecr-cohort-metrics").html(cards.map(([label, value, note]) =>
 			`<div class="ecr-card ecr-metric"><span>${this.esc(label)}</span><strong>${this.esc(value)}</strong><small>${this.esc(note)}</small></div>`).join(""));
+		this.loadSendTime();
 		const rows = data.trend || [];
 		this.page.main.find("#ecr-overall-trend").empty();
 		if (!rows.some((row) => Number(row.eligible || 0))) {
@@ -579,6 +612,46 @@ class EmailCampaignReport {
 				// A series with no failures would only be an empty legend entry and a line over the zero line.
 				...(failed.some(Boolean) ? [{ name: __("Failed"), color: "#d14343", values: failed }] : []),
 			],
+		});
+	}
+
+	async loadSendTime() {
+		const card = this.page.main.find(".ecr-sendtime-card");
+		const days = Number(this.page.main.find(".ecr-sendtime-days").val() || 90);
+		const token = (this.sendTimeToken = (this.sendTimeToken || 0) + 1);
+		try {
+			const { message } = await frappe.call({ method: "finbyzreach.finbyzreach.page.email_campaign_report.email_campaign_report.get_send_time_insights", args: { days }, type: "GET" });
+			if (token === this.sendTimeToken) this.renderSendTime(message || {});
+		} catch (error) {
+			if (token === this.sendTimeToken) card.find(".ecr-insight").text(__("Could not load the send-time view."));
+		}
+	}
+
+	renderSendTime(data) {
+		const weekdays = [__("Mon"), __("Tue"), __("Wed"), __("Thu"), __("Fri"), __("Sat"), __("Sun")];
+		const longDays = [__("Monday"), __("Tuesday"), __("Wednesday"), __("Thursday"), __("Friday"), __("Saturday"), __("Sunday")];
+		const hour = (value) => String(value).padStart(2, "0");
+		const lines = [];
+		if (data.best_hour !== null && data.best_hour !== undefined) lines.push(__("Most opens happen between {0}:00 and {1}:00.", [hour(data.best_hour), hour((data.best_hour + 1) % 24)]));
+		if (data.best_weekday !== null && data.best_weekday !== undefined) {
+			const day = (data.send_weekdays || [])[data.best_weekday] || {};
+			lines.push(__("Mails sent on {0} got the best open rate ({1}%, {2} mails).", [longDays[data.best_weekday], Number(day.open_rate || 0).toFixed(1), this.number(day.sent)]));
+		}
+		if (!lines.length) lines.push(__("Not enough data yet to name a best time. It needs at least {0} opens, and {1} mails sent on at least two different weekdays ({2} opens and {3} mails so far).", [data.min_opens || 10, data.min_sent || 20, this.number(data.total_opens), this.number(data.total_sent)]));
+		if (data.truncated) lines.push(__("Only the most recent mails of the period are counted."));
+		this.page.main.find(".ecr-insight").text(lines.join(" "));
+		const hours = data.opens_by_hour || new Array(24).fill(0);
+		ecrLineChart(this.page.main.find("#ecr-opens-hour")[0], {
+			type: "grouped", height: 210, labels: hours.map((_, index) => hour(index)),
+			titles: hours.map((_, index) => `${hour(index)}:00 – ${hour(index)}:59`),
+			series: [{ name: __("Opens"), color: "#2563eb", values: hours.map(Number) }],
+		});
+		const days = data.send_weekdays || [];
+		ecrLineChart(this.page.main.find("#ecr-send-weekday")[0], {
+			type: "grouped", height: 210, unit: "%", labels: weekdays,
+			// A day with only a few mails is drawn faded and says so, so nobody picks a send day from one mail.
+			titles: days.map((row, index) => `${longDays[index]} · ${this.number(row.sent)} ${row.sent === 1 ? __("mail") : __("mails")}${row.sent && row.sent < (data.min_sent || 20) ? ` (${__("too few to compare")})` : ""}`),
+			series: [{ name: __("Open rate"), color: "#1d7f67", values: days.map((row) => Number(row.open_rate || 0)), faded: days.map((row) => row.sent < (data.min_sent || 20)) }],
 		});
 	}
 
@@ -599,11 +672,16 @@ class EmailCampaignReport {
 			this.page.main.find("#ecr-compare-chart").html(`<div class="ecr-chart-empty">${__("No sends in this period. Try Last 90 days or a custom range.")}</div>`);
 			return;
 		}
-		new frappe.Chart("#ecr-compare-chart", {
-			data: { labels: items.map((item) => item.name), datasets: [
-				["acceptance_rate", __("Acceptance")], ["open_rate", __("Open")], ["click_rate", __("Click")], ["reply_rate", __("Reply")],
-			].map(([key, name]) => ({ name, values: items.map((item) => Number(item.summary?.[key] || 0)) })) },
-			type: "bar", height: 290, colors: ["#171717", "#1d7f67", "#2563eb", "#7c3aed"], axisOptions: { xIsSeries: true }, animate: 0,
+		ecrLineChart(this.page.main.find("#ecr-compare-chart")[0], {
+			type: "grouped",
+			unit: "%",
+			height: 300,
+			labels: items.map((item) => item.name),
+			titles: items.map((item) => item.name),
+			series: [
+				// Acceptance is about 100% for every campaign and would dwarf the rates people compare; it stays in the table.
+				["open_rate", __("Open"), "#1d7f67"], ["click_rate", __("Click"), "#2563eb"], ["reply_rate", __("Reply"), "#7c3aed"],
+			].map(([key, name, color]) => ({ name, color, values: items.map((item) => Number(item.summary?.[key] || 0)) })),
 		});
 	}
 
@@ -644,6 +722,8 @@ class EmailCampaignReport {
 			this.days = this.report.days || 30;
 			this.page.main.find(".ecr-state").text(__("Showing {0} campaign(s)", [this.report.campaign_count || 0]));
 			this.renderMetrics();
+			this.renderHealth();
+			this.renderClients();
 			this.renderTrend();
 			this.renderLinks();
 			this.highlightMetric();
@@ -709,6 +789,73 @@ class EmailCampaignReport {
 		}).join(""));
 	}
 
+	// A marketing manager's first questions: is the list healthy (bounces, spam, unsubscribes) and is the
+	// email working (opens, clicks, click-to-open)? Thresholds are the usual sending guidelines, and a rate
+	// from a handful of mails is shown but not judged.
+	renderHealth() {
+		const counts = this.report.summary || {};
+		const n = (key) => Number(counts[key] || 0);
+		const accepted = n("sent") + n("hard_bounce") + n("soft_bounce") + n("spam");
+		const completed = accepted + n("failed");
+		const card = this.page.main.find(".ecr-health-card");
+		if (!accepted) { card.attr("hidden", true); return; }
+		const smallSample = accepted < 100;
+		const pct = (value) => `${value < 1 && value > 0 ? value.toFixed(2) : value.toFixed(1)}%`;
+		const judge = (value, watch, high) => (smallSample ? "small" : value >= high ? "high" : value >= watch ? "watch" : "good");
+		const tiles = [
+			{ key: "open_rate", better: "up", label: __("Open rate"), value: 100 * n("opened") / accepted, note: __("Opened ÷ accepted"), state: "info" },
+			{ key: "click_rate", better: "up", label: __("Click rate"), value: 100 * n("clicked") / accepted, note: __("Clicked ÷ accepted"), state: "info" },
+			{ key: "click_to_open", better: "up", label: __("Click-to-open"), value: n("opened") ? 100 * n("clicked") / n("opened") : null, note: __("Clicked ÷ opened: how good the content is"), state: "info" },
+			{ key: "unsubscribe_rate", better: "down", label: __("Unsubscribe rate"), value: 100 * n("unsubscribed") / accepted, note: __("Healthy under 0.5%"), state: (v) => judge(v, 0.5, 1) },
+			{ key: "bounce_rate", better: "down", label: __("Bounce rate"), value: completed ? 100 * (n("hard_bounce") + n("soft_bounce")) / completed : 0, note: __("Healthy under 2%"), state: (v) => judge(v, 2, 5) },
+			{ key: "spam_rate", better: "down", label: __("Spam rate"), value: 100 * n("spam") / accepted, note: __("Healthy under 0.1%, act above 0.3%"), state: (v) => judge(v, 0.1, 0.3) },
+		];
+		// Your own average over the other campaigns, so a result is read against what is normal for you.
+		const bench = this.report.benchmark;
+		const versus = (tile) => {
+			const average = bench ? bench[tile.key] : null;
+			if (average === null || average === undefined || tile.value === null) return "";
+			const delta = tile.value - average;
+			const flat = Math.abs(delta) < 0.05;
+			const good = tile.better === "up" ? delta > 0 : delta < 0;
+			const tone = flat || smallSample ? "is-flat" : good ? "is-good" : "is-bad";
+			const size = Math.abs(delta) < 1 ? Math.abs(delta).toFixed(2) : Math.abs(delta).toFixed(1);
+			const change = flat ? __("in line") : `${delta > 0 ? "+" : "−"}${size} ${__("pts")}`;
+			return `<small class="ecr-delta ${tone}">${this.esc(__("Your average {0}", [pct(average)]))} · ${this.esc(change)}</small>`;
+		};
+		const chip = { good: __("Healthy"), watch: __("Watch"), high: __("Too high"), small: __("Few mails"), info: "" };
+		this.page.main.find(".ecr-health").html(tiles.map((tile) => {
+			const available = tile.value !== null;
+			const state = !available ? "info" : (typeof tile.state === "function" ? tile.state(tile.value) : tile.state);
+			return `<div class="ecr-health-tile" data-state="${state}"><span>${this.esc(tile.label)}</span><strong>${available ? pct(tile.value) : "-"}</strong>${chip[state] ? `<em>${this.esc(chip[state])}</em>` : ""}<small>${this.esc(tile.note)}</small>${versus(tile)}</div>`;
+		}).join(""));
+		this.page.main.find(".ecr-health-note").text([
+			smallSample ? __("Only {0} mails were accepted, too few to judge bounce, unsubscribe and spam rates reliably.", [accepted]) : "",
+			bench ? __("Your average is taken from {0} accepted mails in {1} other campaigns of the last {2} days.", [this.number(bench.accepted), bench.campaigns, bench.days]) : __("No average to compare with yet: it needs at least 30 accepted mails in 2 other campaigns of the last 180 days."),
+			__("Opens are counted when the tracking image loads. Image blocking and mail-app privacy features make them approximate, so clicks are the firmer signal. Gmail does not report spam complaints by person, so the spam rate can only be a minimum."),
+		].filter(Boolean).join(" "));
+		card.removeAttr("hidden");
+	}
+
+	renderClients() {
+		const data = this.report.clients || {};
+		const card = this.page.main.find(".ecr-clients-card");
+		if (!Number(data.opened || 0)) { card.attr("hidden", true); return; }
+		const recorded = Number(data.recorded || 0);
+		const list = (title, rows) => `<div class="ecr-share-col"><h4>${this.esc(title)}</h4>${rows.length ? rows.map((row) => {
+			const percent = recorded ? 100 * Number(row.count) / recorded : 0;
+			return `<div class="ecr-share-row"><span>${this.esc(row.name)}</span><strong>${this.number(row.count)} <small>${percent.toFixed(0)}%</small></strong><span class="ecr-bar-track"><span style="width:${percent}%"></span></span></div>`;
+		}).join("") : `<p class="ecr-note">${this.esc(__("Not recorded yet."))}</p>`}</div>`;
+		const apps = (data.clients || []).filter((row) => row.name !== "Not recorded");
+		this.page.main.find(".ecr-clients").html(list(__("Mail app"), apps) + list(__("Device"), data.devices || []));
+		const missing = Number(data.opened) - recorded;
+		this.page.main.find(".ecr-clients-note").text([
+			missing > 0 ? __("{0} of {1} opens were made before the mail app was recorded, so they are not shown.", [missing, data.opened]) : "",
+			__("Gmail, Yahoo and Apple Mail load images through a privacy proxy, so the real device is often hidden (shown as Unknown)."),
+		].filter(Boolean).join(" "));
+		card.removeAttr("hidden");
+	}
+
 	renderTrend() {
 		const rows = this.report.trend || [];
 		const keys = ["opened", "clicked"];
@@ -720,12 +867,18 @@ class EmailCampaignReport {
 		this.page.main.find(".ecr-timeline-note").text(this.report.notes?.timeline || "");
 		const counts = this.report.summary || {};
 		const actions = ["opened", "clicked", "replied", "unsubscribed"];
-		const maximum = Math.max(1, ...actions.map(key => Number(counts[key] || 0)));
-		this.page.main.find(".ecr-peaks").html(actions.map(key => {
+		// A funnel: each bar is a share of the accepted mails, so two campaigns can be compared at a glance.
+		const accepted = ["sent", "hard_bounce", "soft_bounce", "spam"].reduce((sum, key) => sum + Number(counts[key] || 0), 0);
+		const share = (count) => (accepted ? Math.min(100, 100 * count / accepted) : 0);
+		const row = (label, count, key) => {
+			const percent = share(count);
+			const tag = key ? `button type="button" class="ecr-action-bar" data-metric="${key}"` : `div class="ecr-action-bar is-static"`;
+			return `<${tag}><span><span>${this.esc(label)}</span><strong>${this.number(count)} <small>${percent.toFixed(percent && percent < 10 ? 1 : 0)}%</small></strong></span><span class="ecr-bar-track"><span style="width:${percent}%"></span></span></${key ? "button" : "div"}>`;
+		};
+		this.page.main.find(".ecr-peaks").html([row(__("Accepted by mail server"), accepted, null)].concat(actions.map((key) => {
 			const label = this.metrics.find(entry => entry[0] === key)[1];
-			const count = Number(counts[key] || 0);
-			return `<button type="button" class="ecr-action-bar" data-metric="${key}"><span><span>${this.esc(label)}</span><strong>${this.number(count)}</strong></span><span class="ecr-bar-track"><span style="width:${100 * count / maximum}%"></span></span></button>`;
-		}).join(""));
+			return row(label, Number(counts[key] || 0), key);
+		})).join(""));
 		if (!activeSeries.length) {
 			this.page.main.find("#ecr-trend").html(`<div class="ecr-chart-empty">${__("No recorded activity in this period.")}</div>`);
 			return;

@@ -30,6 +30,8 @@ app_include_css = [
     "/assets/finbyzreach/css/email_workspace.css?v=20261130.2",
 ]
 after_request = ["finbyzreach.subscription_embed.set_subscription_embed_policy"]
+# Records which mail app opened a campaign mail (coarse; see open_tracking.py).
+before_request = ["finbyzreach.open_tracking.before_request"]
 app_include_js = [
     "/assets/finbyzreach/js/form_route_guard.js?v=20261208.1",
     "/assets/finbyzreach/js/manual_workflow_start.js?v=20261130.2",

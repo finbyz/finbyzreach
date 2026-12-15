@@ -191,3 +191,48 @@
 .ecr-lc-tip i, .ecr-lc-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .ecr-lc-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; padding: 8px 0 12px; font-size: var(--text-xs); color: var(--ecr-muted); }
 .ecr-lc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Performance at a glance */
+.ecr-health { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; padding: 0 16px 8px; }
+.ecr-health-tile { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; border: 1px solid var(--ecr-border); border-left: 4px solid var(--ecr-border); border-radius: var(--border-radius-md, 8px); background: var(--ecr-card); }
+.ecr-health-tile > span { font-size: var(--text-xs); color: var(--ecr-muted); font-weight: 500; }
+.ecr-health-tile > strong { font-size: 22px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ecr-health-tile > small { font-size: 11px; color: var(--ecr-muted); line-height: 1.35; }
+.ecr-health-tile > em { align-self: flex-start; margin: 2px 0; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-style: normal; font-weight: 600; background: var(--ecr-bg); color: var(--ecr-muted); }
+.ecr-health-tile[data-state="good"] { border-left-color: #1d7f67; }
+.ecr-health-tile[data-state="good"] > em { background: #e4f4ee; color: #14684f; }
+.ecr-health-tile[data-state="watch"] { border-left-color: #d98e04; }
+.ecr-health-tile[data-state="watch"] > em { background: #fdf1d6; color: #8a5a00; }
+.ecr-health-tile[data-state="high"] { border-left-color: #d14343; }
+.ecr-health-tile[data-state="high"] > em { background: #fbe4e4; color: #a12b2b; }
+.ecr-health-tile[data-state="info"] { border-left-color: #2563eb; }
+.ecr-health-note { padding: 4px 16px 14px; }
+@media (max-width: 1100px) { .ecr-health { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .ecr-health { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ecr-action-bar.is-static { cursor: default; }
+.ecr-action-bar strong small { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--ecr-muted); }
+
+/* spacing between stacked cards (the health card used to sit flush on the tiles below it) */
+.ecr-health-card { margin-bottom: 16px; }
+.ecr-single-acceptance:not(:empty) { margin-bottom: 12px; }
+.ecr-delta { font-weight: 600; }
+.ecr-delta.is-good { color: #14684f; }
+.ecr-delta.is-bad { color: #a12b2b; }
+.ecr-delta.is-flat { color: var(--ecr-muted); font-weight: 500; }
+
+/* Who opens, and on what */
+.ecr-clients { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding: 0 16px 8px; }
+.ecr-share-col h4, .ecr-sendtime-grid h4 { margin: 0 0 10px; font-size: var(--text-sm); font-weight: 600; }
+.ecr-share-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 7px 0; font-size: var(--text-sm); }
+.ecr-share-row strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ecr-share-row strong small { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--ecr-muted); }
+.ecr-share-row .ecr-bar-track { grid-column: 1 / -1; }
+@media (max-width: 760px) { .ecr-clients { grid-template-columns: 1fr; } }
+
+/* When people engage */
+.ecr-insight { margin: 0; padding: 0 16px 12px; font-size: var(--text-sm); line-height: 1.5; }
+.ecr-sendtime-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 0 16px 8px; }
+.ecr-sendtime-grid > div { min-width: 0; }
+.ecr-sendtime-days { width: auto; min-width: 140px; }
+@media (max-width: 900px) { .ecr-sendtime-grid { grid-template-columns: 1fr; } }
+

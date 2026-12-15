@@ -433,3 +433,65 @@ class DeliveredTrackedPerCampaignTest(TestCase):
             self.assertIsNone(report._empty_aggregate(["C1"], False)["delivered"])
         on.assert_not_called()
 
+
+class SendTimeAndBenchmarkTest(TestCase):
+    def test_swiss_time_buckets_the_hour_and_weekday_of_opens_and_sends(self):
+        # 2026-12-14 is a Monday. Site time is Asia/Kolkata here, 4.5 hours ahead of Zurich in winter.
+        rows = [
+            {"released": "2026-12-14 14:30:00", "opened": 1, "opened_on": "2026-12-14 15:30:00"},
+            {"released": "2026-12-14 14:30:00", "opened": 0, "opened_on": None},
+        ]
+        with patch.object(report.frappe.utils, "get_system_timezone", return_value="Asia/Kolkata"):
+            data = report._bucket_send_time(rows)
+        # 15:30 in Kolkata is 11:00 in Zurich.
+        self.assertEqual(data["opens_by_hour"][11], 1)
+        self.assertEqual(data["opens_by_weekday"][0], 1)
+        self.assertEqual(data["send_weekdays"][0], {"weekday": 0, "sent": 2, "opened": 1, "open_rate": 50.0})
+        self.assertIsNone(data["best_hour"])
+        self.assertIsNone(data["best_weekday"])
+
+    def test_a_best_hour_and_weekday_are_named_only_with_enough_data(self):
+        rows = [{"released": "2026-12-14 14:30:00", "opened": 1, "opened_on": "2026-12-14 15:30:00"}] * 20
+        rows += [{"released": "2026-12-15 14:30:00", "opened": 0, "opened_on": None}] * 20
+        with patch.object(report.frappe.utils, "get_system_timezone", return_value="Asia/Kolkata"):
+            data = report._bucket_send_time(rows)
+        self.assertEqual(data["best_hour"], 11)
+        self.assertEqual(data["best_weekday"], 0)
+
+    def test_benchmark_is_your_average_over_the_other_campaigns_and_needs_enough_mail(self):
+        rows = [
+            frappe._dict(campaign_name="Old A", eligible=60, sent=60, failed=0, hard_bounce=0, soft_bounce=0, spam=0, opened=30, clicked=6, unsubscribed=0, replied=0, skipped=0),
+            frappe._dict(campaign_name="Old B", eligible=40, sent=38, failed=0, hard_bounce=2, soft_bounce=0, spam=0, opened=10, clicked=2, unsubscribed=1, replied=0, skipped=0),
+        ]
+        with patch.object(report, "_broadcast_names", return_value=["Old A", "Old B", "Now"]), \
+            patch.object(report, "_cohort_rows", return_value=rows) as cohort:
+            data = report._benchmark(["Now"])
+        self.assertEqual(cohort.call_args.args[0], ["Old A", "Old B"])
+        self.assertEqual((data["accepted"], data["campaigns"]), (100, 2))
+        self.assertEqual((data["open_rate"], data["click_rate"], data["bounce_rate"]), (40.0, 8.0, 2.0))
+        with patch.object(report, "_broadcast_names", return_value=["Old A", "Now"]), \
+            patch.object(report, "_cohort_rows", return_value=rows[:1]):
+            self.assertIsNone(report._benchmark(["Now"]))
+        with patch.object(report, "_broadcast_names", return_value=["Now"]):
+            self.assertIsNone(report._benchmark(["Now"]))
+
+    def test_benchmark_stays_quiet_for_a_user_who_cannot_read_every_campaign(self):
+        with patch.object(report, "_broadcast_names", side_effect=frappe.PermissionError):
+            self.assertIsNone(report._benchmark(["Now"]))
+
+    def test_clients_group_the_opens_by_mail_app_and_device(self):
+        rows = [
+            frappe._dict(client="Gmail", device="Unknown", total=5),
+            frappe._dict(client="Apple Mail", device="Mobile", total=3),
+            frappe._dict(client="Apple Mail", device="Desktop", total=1),
+            frappe._dict(client="Not recorded", device="Unknown", total=2),
+        ]
+        with patch.object(report.frappe.db, "sql", return_value=rows):
+            data = report._clients(["C1"])
+        self.assertEqual((data["opened"], data["recorded"]), (11, 9))
+        self.assertEqual(data["clients"][0], {"name": "Gmail", "count": 5})
+        # Apple Mail (3 + 1) comes next; equal counts would sort by name.
+        self.assertEqual(data["clients"][1], {"name": "Apple Mail", "count": 4})
+        self.assertEqual({row["name"]: row["count"] for row in data["devices"]}, {"Unknown": 5, "Mobile": 3, "Desktop": 1})
+        self.assertEqual(report._clients([])["opened"], 0)
+
