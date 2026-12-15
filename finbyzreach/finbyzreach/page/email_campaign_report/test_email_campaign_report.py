@@ -7,6 +7,7 @@ import frappe
 from finbyzreach.finbyzreach.page.email_campaign_report import email_campaign_report as report
 
 
+_original_delivery_events_on = report._delivery_events_on
 _mailgun_patch = patch.object(report, "_delivery_events_on", return_value=False)
 
 
@@ -387,3 +388,41 @@ class DeliveredCountTest(TestCase):
 
     def test_delivered_can_be_listed_and_exported_like_opened(self):
         self.assertEqual(report.FIELD_METRICS["delivered"], ("custom_delivered", "custom_delivered_on"))
+
+
+class DeliveredTrackedPerCampaignTest(TestCase):
+    """Delivered is unavailable, not zero, for campaigns sent from an Email Account that is not a Mailgun account."""
+
+    def tracked(self, names, accounts, used_in_db, mailgun_on=True):
+        rows = [MagicMock(email_account=account) for account in accounts]
+        # The module-level patch hides the real function; call the original.
+        original = _original_delivery_events_on
+        with patch("finbyzreach.mailgun.enabled", return_value=mailgun_on), \
+            patch("finbyzreach.mailgun.accounts", return_value=rows), \
+            patch.object(report.frappe.db, "exists", return_value=used_in_db) as exists:
+            return original(names), exists
+
+    def test_off_when_mailgun_is_off(self):
+        result, exists = self.tracked(["C1"], ["A"], True, mailgun_on=False)
+        self.assertFalse(result)
+        exists.assert_not_called()
+
+    def test_without_names_it_only_asks_whether_mailgun_is_on(self):
+        self.assertTrue(self.tracked(None, [], False)[0])
+
+    def test_off_when_no_account_or_no_campaign(self):
+        self.assertFalse(self.tracked(["C1"], [], True)[0])
+        self.assertFalse(self.tracked([], ["A"], True)[0])
+
+    def test_on_only_when_a_campaign_sends_from_a_mailgun_account(self):
+        result, exists = self.tracked(["C1", "C2"], ["B", "A"], True)
+        self.assertTrue(result)
+        exists.assert_called_once_with("Campaign", {"name": ["in", ["C1", "C2"]], "custom_email_account": ["in", ["A", "B"]]})
+        self.assertFalse(self.tracked(["C1"], ["A"], None)[0])
+
+    def test_a_summary_of_untracked_campaigns_shows_delivered_as_unavailable(self):
+        with patch.object(report, "_delivery_events_on", return_value=False) as on:
+            self.assertIsNone(report._empty_aggregate(["C1"])["delivered"])
+        on.assert_called_once_with(["C1"])
+        with patch.object(report, "_delivery_events_on", return_value=True):
+            self.assertEqual(report._empty_aggregate(["C1"])["delivered"], 0)

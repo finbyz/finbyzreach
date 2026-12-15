@@ -31,6 +31,11 @@ class BulkDeliveryTest(TestCase):
                 else:
                     setattr(frappe.local, key, value)
         self.addCleanup(restore)
+        # These tests replace frappe.db, so the Mailgun account lookup (a cached Single doc) cannot run.
+        # They are not about Mailgun: switch it off.
+        mailgun_off = patch('finbyzreach.mailgun.enabled', return_value=False)
+        mailgun_off.start()
+        self.addCleanup(mailgun_off.stop)
         frappe.local.db = MagicMock()
         frappe.local.db.get_default.return_value = 0
         frappe.local.db.count.return_value = 0

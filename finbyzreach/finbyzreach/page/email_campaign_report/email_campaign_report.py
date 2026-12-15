@@ -104,7 +104,7 @@ def _summary(names):
         as_dict=True,
     )
     data = {key: cint(value) for key, value in (rows[0] if rows else {}).items()}
-    if not _delivery_events_on():
+    if not _delivery_events_on(names):
         data["delivered"] = None
     return data
 
@@ -116,7 +116,7 @@ def get_campaign_summary(campaign_name, days=30):
     if str(days) not in ("7", "30", "90"):
         frappe.throw(_("Choose 7, 30 or 90 days"))
     first, last = _period_range(str(days))[:2]
-    summary = _empty_aggregate()
+    summary = _empty_aggregate(names)
     for row in _cohort_rows(names, first, last):
         _add_counts(summary, row)
     return {**summary, **_rates(summary)}
@@ -177,15 +177,28 @@ def get_comparison_options(scope="campaign"):
     )
 
 
-def _delivery_events_on():
-    """Delivered counts exist only when Mailgun reports them (Mailgun Settings)."""
-    from finbyzreach.mailgun import enabled
+def _delivery_events_on(names=None):
+    """Delivered counts exist only when Mailgun reports them (Mailgun Settings).
 
-    return enabled()
+    Given campaign names, only when at least one of them sends from an Email Account that is a Mailgun
+    account. Mail sent through another account never gets a delivery event, so its Delivered is
+    unavailable, not zero.
+    """
+    from finbyzreach.mailgun import accounts, enabled
+
+    if not enabled():
+        return False
+    if names is None:
+        return True
+    used = sorted({row.email_account for row in accounts() if row.email_account})
+    names = list(names)
+    if not used or not names:
+        return False
+    return bool(frappe.db.exists("Campaign", {"name": ["in", names], "custom_email_account": ["in", used]}))
 
 
-def _empty_aggregate():
-    return {**{key: 0 for key in AGGREGATE_FIELDS}, "delivered": 0 if _delivery_events_on() else None}
+def _empty_aggregate(names=None):
+    return {**{key: 0 for key in AGGREGATE_FIELDS}, "delivered": 0 if _delivery_events_on(names) else None}
 
 
 def _rates(counts):
@@ -254,16 +267,16 @@ def _add_counts(target, row):
 def get_overview(period="previous_month", from_date=None, to_date=None):
     first, last, selected_range = _period_range(period, from_date, to_date)
     names = _broadcast_names()
-    summary = _empty_aggregate()
+    summary = _empty_aggregate(names)
     daily = {}
     for row in _cohort_rows(names, first, last, daily=True):
         _add_counts(summary, row)
         day = str(row.day)
-        _add_counts(daily.setdefault(day, _empty_aggregate()), row)
+        _add_counts(daily.setdefault(day, _empty_aggregate(names)), row)
     return {
         "summary": {**summary, **_rates(summary)},
         "trend": [
-            {"date": str(first + timedelta(days=offset)), **daily.get(str(first + timedelta(days=offset)), _empty_aggregate())}
+            {"date": str(first + timedelta(days=offset)), **daily.get(str(first + timedelta(days=offset)), _empty_aggregate(names))}
             for offset in range((last - first).days + 1)
         ],
         "campaign_count": len(names),
@@ -349,7 +362,7 @@ def get_comparison(scope="campaign", values=None, period="previous_month", from_
         _add_counts(counts_by_campaign[row.campaign_name], row)
     results = []
     for value, names in selections.items():
-        summary = _empty_aggregate()
+        summary = _empty_aggregate(names)
         for name in names:
             _add_counts(summary, counts_by_campaign[name])
         results.append({"name": value, "campaign_count": len(names), "summary": {**summary, **_rates(summary)}})
@@ -484,7 +497,7 @@ def get_report(scope="campaign", value=None, days=30, from_date=None, to_date=No
         "notes": {
             "delivered": (
                 _("Delivered as reported by Mailgun. A mail sent before Mailgun events were switched on has no receipt.")
-                if _delivery_events_on()
+                if _delivery_events_on(names)
                 else _("Inbox delivery receipts are not available; Sent means the mail server accepted the message.")
             ),
             "hard_bounce": _("Recorded Frappe Communication Bounced statuses. Missing provider feedback cannot be counted."),
