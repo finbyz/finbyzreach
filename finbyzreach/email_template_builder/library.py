@@ -16,6 +16,9 @@ from .tokens import validate_semantic_tokens
 COPY_FIELDS = (
 	"custom_language",
 	"custom_email_type",
+	"custom_email_account",
+	"custom_sender_name",
+	"custom_reply_to",
 	"use_html",
 	"response_html",
 	"response",

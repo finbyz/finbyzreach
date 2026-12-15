@@ -971,6 +971,47 @@
    "dt": "Email Template",
    "name": "Email Template-custom_version_group",
    "module": "Email Template Builder"
+  },
+  {
+   "dt": "Email Template",
+   "fieldname": "custom_sender_section",
+   "fieldtype": "Section Break",
+   "label": "Sender",
+   "insert_after": "custom_version_group",
+   "module": "Email Template Builder",
+   "name": "Email Template-custom_sender_section",
+   "collapsible": 1,
+   "description": "Optional. When set, a workflow that sends this email uses this sender instead of its own."
+  },
+  {
+   "dt": "Email Template",
+   "fieldname": "custom_email_account",
+   "fieldtype": "Link",
+   "label": "Outgoing email account",
+   "options": "Email Account",
+   "insert_after": "custom_sender_section",
+   "module": "Email Template Builder",
+   "name": "Email Template-custom_email_account",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
+  },
+  {
+   "dt": "Email Template",
+   "fieldname": "custom_sender_name",
+   "fieldtype": "Data",
+   "label": "Sender name",
+   "insert_after": "custom_email_account",
+   "module": "Email Template Builder",
+   "name": "Email Template-custom_sender_name"
+  },
+  {
+   "dt": "Email Template",
+   "fieldname": "custom_reply_to",
+   "fieldtype": "Data",
+   "options": "Email",
+   "label": "Reply-To address",
+   "insert_after": "custom_sender_name",
+   "module": "Email Template Builder",
+   "name": "Email Template-custom_reply_to"
   }
  ],
  "custom_perms": [],

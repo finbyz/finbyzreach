@@ -11,6 +11,10 @@
   "folder",
   "custom_email_type",
   "custom_language",
+  "custom_sender_section",
+  "custom_email_account",
+  "custom_sender_name",
+  "custom_reply_to",
   "enabled",
   "thumbnail",
   "subject",
@@ -157,6 +161,31 @@
    "label": "Language",
    "in_list_view": 1,
    "in_standard_filter": 1
+  },
+  {
+   "fieldname": "custom_sender_section",
+   "fieldtype": "Section Break",
+   "label": "Sender",
+   "collapsible": 1,
+   "description": "Optional. New emails made from this master start with this sender."
+  },
+  {
+   "fieldname": "custom_email_account",
+   "fieldtype": "Link",
+   "options": "Email Account",
+   "label": "Outgoing email account",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
+  },
+  {
+   "fieldname": "custom_sender_name",
+   "fieldtype": "Data",
+   "label": "Sender name"
+  },
+  {
+   "fieldname": "custom_reply_to",
+   "fieldtype": "Data",
+   "options": "Email",
+   "label": "Reply-To address"
   }
  ],
  "links": [],

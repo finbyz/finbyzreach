@@ -59,12 +59,29 @@ def validate_metadata(doc, method=None):
 		from finbyzreach.consent import email_policy
 		if not email_policy(doc.custom_email_type).available:
 			frappe.throw(_("Choose an active email type"))
+	_validate_sender(doc)
 	if doc.doctype == "Email Template Master" and doc.get("enabled") and language and doc.get("custom_email_type"):
 		if frappe.db.exists(doc.doctype, {"name": ["!=", doc.name or ""], "enabled": 1,
 			"custom_language": language, "custom_email_type": doc.custom_email_type}):
 			frappe.throw(_("An enabled master already exists for this email type and language"))
 	if doc.doctype in ("Email Template", "Email Template Master"):
 		_validate_raw_segment_member_usage(doc)
+
+
+def _validate_sender(doc):
+	"""The sender an email carries: an enabled outgoing account, an optional name and a valid Reply-To."""
+	account = doc.get("custom_email_account")
+	if account and (doc.is_new() or doc.has_value_changed("custom_email_account")):
+		if not frappe.db.get_value("Email Account", account, "enable_outgoing"):
+			frappe.throw(_("Email Account {0} is not enabled for outgoing mail").format(frappe.bold(account)))
+	reply_to = (doc.get("custom_reply_to") or "").strip()
+	if reply_to:
+		from frappe.utils import validate_email_address
+
+		if not validate_email_address(reply_to):
+			frappe.throw(_("Reply-To {0} is not an email address").format(frappe.bold(reply_to)))
+	if doc.get("custom_sender_name") and len(doc.custom_sender_name) > 140:
+		frappe.throw(_("The sender name can have at most 140 characters"))
 
 
 def _validate_raw_segment_member_usage(doc):
