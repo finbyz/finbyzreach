@@ -12,6 +12,10 @@ class TestFolderRename(TestCase):
         self.document.name = "Old"
         self.database = MagicMock()
         self.database.exists.return_value = False
+        # The documents here are mocks, so build no real permission message; the tests only need the refusal.
+        refusal = patch("finbyzreach.permission_messages.throw_no_permission", side_effect=frappe.PermissionError)
+        refusal.start()
+        self.addCleanup(refusal.stop)
         for target, kwargs in [
             ("get_doc", {"return_value": self.document}),
             ("rename_doc", {"side_effect": lambda doctype, old, new, **kw: new}),

@@ -197,8 +197,12 @@ def _delivery_events_on(names=None):
     return bool(frappe.db.exists("Campaign", {"name": ["in", names], "custom_email_account": ["in", used]}))
 
 
-def _empty_aggregate(names=None):
-    return {**{key: 0 for key in AGGREGATE_FIELDS}, "delivered": 0 if _delivery_events_on(names) else None}
+def _empty_aggregate(names=None, on=None):
+    """Zeroed counts. `on` is the answer of _delivery_events_on(names) when the caller already has it,
+    so a loop over days or campaigns does not ask the database again for each one."""
+    if on is None:
+        on = _delivery_events_on(names)
+    return {**{key: 0 for key in AGGREGATE_FIELDS}, "delivered": 0 if on else None}
 
 
 def _rates(counts):
@@ -267,16 +271,17 @@ def _add_counts(target, row):
 def get_overview(period="previous_month", from_date=None, to_date=None):
     first, last, selected_range = _period_range(period, from_date, to_date)
     names = _broadcast_names()
-    summary = _empty_aggregate(names)
+    on = _delivery_events_on(names)
+    summary = _empty_aggregate(names, on)
     daily = {}
     for row in _cohort_rows(names, first, last, daily=True):
         _add_counts(summary, row)
         day = str(row.day)
-        _add_counts(daily.setdefault(day, _empty_aggregate(names)), row)
+        _add_counts(daily.setdefault(day, _empty_aggregate(names, on)), row)
     return {
         "summary": {**summary, **_rates(summary)},
         "trend": [
-            {"date": str(first + timedelta(days=offset)), **daily.get(str(first + timedelta(days=offset)), _empty_aggregate(names))}
+            {"date": str(first + timedelta(days=offset)), **daily.get(str(first + timedelta(days=offset)), _empty_aggregate(names, on))}
             for offset in range((last - first).days + 1)
         ],
         "campaign_count": len(names),

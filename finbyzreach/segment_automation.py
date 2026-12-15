@@ -1,4 +1,6 @@
 """Reach Segment adapters for FinbyzAI business events."""
+import re
+
 import frappe
 
 TOPIC = 'crm.segment.entered'
@@ -291,7 +293,8 @@ def drain_batch():
         if not frappe.db.get_value('Reach Segment Pending Record', row.name, 'name', for_update=True):
             continue
         identity = (row.record_doctype, row.record_name)
-        savepoint = f'reach_segment_drain_{row.name}'
+        # A savepoint name is part of the SQL, so keep it to letters, digits and underscores.
+        savepoint = 'reach_segment_drain_' + re.sub(r'\W', '_', str(row.name))
         frappe.db.savepoint(savepoint)
         try:
             if identity not in processed:

@@ -6,6 +6,16 @@ frappe.ui.form.on("Mailgun Settings", {
 			"blue",
 			true
 		);
+		// Events switched on with no account row: every event from Mailgun is refused.
+		const active = (frm.doc.accounts || []).some((row) => row.enabled);
+		if (frm.doc.enabled && !active) {
+			frm.set_intro(
+				__("Mailgun events are on but no account is listed, so every event from Mailgun is refused. Add a row with the Email Account and its Webhook Signing Key."),
+				"red"
+			);
+		} else {
+			frm.set_intro("");
+		}
 	},
 });
 

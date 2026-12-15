@@ -55,6 +55,7 @@ class TestMailgunReplay(TestCase):
 			patch.object(mailgun, "now_datetime", return_value=datetime(2026, 1, 1)),
 			patch.object(frappe, "get_doc", side_effect=receipt),
 			patch.object(frappe, "set_user"),
+			patch.object(frappe.db, "get_value", return_value="Account A") as get_value,
 			patch.object(mailgun, "apply_event", return_value="Delivered") as apply_event,
 			patch.object(mailgun, "_note_event") as note_event,
 			patch.object(frappe.db, "commit") as commit,
@@ -62,7 +63,9 @@ class TestMailgunReplay(TestCase):
 		):
 			self.assertEqual(mailgun.webhook(), {"result": "Delivered"})
 			self.assertEqual(mailgun.webhook(), {"result": "already recorded"})
-		apply_event.assert_called_once_with(payload["event-data"])
+		# The event may only change mail sent from the Email Account of the row that signed it.
+		get_value.assert_called_once_with(mailgun.ACCOUNT, "R-1", "email_account")
+		apply_event.assert_called_once_with(payload["event-data"], "Account A")
 		note_event.assert_called_once_with("delivered", "R-1")
 		self.assertEqual(signing_account.call_args.args[2], "aaa")
 		commit.assert_called_once()
@@ -202,15 +205,46 @@ class TestMailgunApply(TestCase):
 			result, doc, *_ = self.apply({"event": "failed", "severity": "permanent"}, status="Sent")
 		self.assertEqual(result, "Bounced")
 
-	def test_delivered_since_asks_for_a_delivery_at_or_after_the_event(self):
+	def test_delivered_since_asks_for_a_delivery_at_or_after_the_event_with_a_locking_read(self):
 		doc = self.communication()
 		when = datetime(2026, 12, 7, 12, 0, 0)
-		with patch.object(mailgun.frappe.db, "exists", return_value="EC-1") as exists:
+		with patch.object(mailgun.frappe.db, "get_value", return_value="EC-1") as get_value:
 			self.assertTrue(mailgun._delivered_since(doc, when))
-		exists.assert_called_once_with(
+		get_value.assert_called_once_with(
 			"Email Campaign",
 			{"custom_communication": "C-1", "custom_delivered": 1, "custom_delivered_on": [">=", when]},
+			"name",
+			for_update=True,
 		)
+
+	def test_the_sending_account_comes_from_the_email_queue_first(self):
+		with patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db:
+			db.get_value.side_effect = lambda doctype, *args, **kw: {"Email Queue": "Queue Account", "Communication": "Comm Account"}[doctype]
+			self.assertEqual(mailgun._sent_from("C-1"), "Queue Account")
+			db.get_value.side_effect = lambda doctype, *args, **kw: {"Email Queue": None, "Communication": "Comm Account"}[doctype]
+			self.assertEqual(mailgun._sent_from("C-1"), "Comm Account")
+
+	def test_an_event_cannot_change_a_mail_sent_from_another_email_account(self):
+		doc = self.communication("Sent")
+		with patch.object(mailgun, "find_communication", return_value="C-1"), \
+			patch.object(mailgun.frappe, "get_doc", return_value=doc), \
+			patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db:
+			db.get_value.return_value = "Account B"
+			result = mailgun.apply_event({"event": "failed", "severity": "permanent"}, "Account A")
+		self.assertEqual(result, "other account")
+		doc.db_set.assert_not_called()
+
+	def test_an_event_for_a_mail_of_the_same_or_an_unknown_account_is_applied(self):
+		for sent_from in ("Account A", None, ""):
+			doc = self.communication("Sent")
+			with patch.object(mailgun, "find_communication", return_value="C-1"), \
+				patch.object(mailgun.frappe, "get_doc", return_value=doc), \
+				patch.object(mailgun, "_addresses", return_value=["x@example.com"]), \
+				patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db, \
+				patch("finbyzreach.consent.capture_delivery_failure"):
+				db.get_value.return_value = sent_from
+				result = mailgun.apply_event({"event": "failed", "severity": "permanent"}, "Account A")
+			self.assertEqual(result, "Bounced")
 
 	def test_unknown_message_and_unused_event_do_nothing(self):
 		with patch.object(mailgun, "find_communication", return_value=None):
@@ -277,6 +311,8 @@ class TestMailgunCounter(TestCase):
 		self.assertEqual(count_call.args[2], 2)
 		fields_call = next(call for call in db.set_single_value.call_args_list if isinstance(call.args[1], dict))
 		self.assertEqual(fields_call.args[1]["last_event_type"], "delivered")
+		for call in db.set_single_value.call_args_list:
+			self.assertIs(call.kwargs.get("update_modified"), False)
 
 	def test_the_total_is_read_with_a_locking_read_because_frappe_ignores_for_update_on_a_single(self):
 		"""Twelve events at once on the dev site lost eleven counts when the total was read with
@@ -460,4 +496,26 @@ class TestMailgunFeedbackId(TestCase):
 			patch.object(mailgun, "sends_through_mailgun", return_value=True):
 			mailgun.add_feedback_id_header(queue, frappe._dict(name="C1"))
 		queue.db_set.assert_called_once()
+
+
+class TestMailgunSingleKeyPatch(TestCase):
+	def run_patch(self, enabled, rows, old_key):
+		from finbyzreach.patches.v1_0 import warn_mailgun_single_key_removed as patch_module
+
+		with patch.object(patch_module.frappe, "db", new_callable=MagicMock) as db, \
+			patch.object(patch_module.frappe, "log_error") as log_error:
+			db.get_single_value.return_value = enabled
+			db.count.return_value = rows
+			db.sql.return_value = [(1,)] if old_key else []
+			patch_module.execute()
+		return log_error
+
+	def test_notes_a_site_that_had_mailgun_on_with_the_old_key_and_no_rows(self):
+		log_error = self.run_patch(enabled=1, rows=0, old_key=True)
+		log_error.assert_called_once()
+		self.assertIn("account row", log_error.call_args.kwargs["title"])
+
+	def test_stays_quiet_when_there_is_nothing_to_warn_about(self):
+		for enabled, rows, old_key in ((0, 0, True), (1, 1, True), (1, 0, False)):
+			self.run_patch(enabled, rows, old_key).assert_not_called()
 

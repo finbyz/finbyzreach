@@ -162,14 +162,30 @@ def _event_time(event_data):
 		return now_datetime()
 
 
-def apply_event(event_data):
-	"""Write one event. Returns what happened, for the response and the tests. Safe to repeat."""
+def _sent_from(communication):
+	"""The Email Account a mail went out from. Campaign mails have it on the Email Queue only, so that is
+	asked first; the Communication is the fallback. Empty when neither knows."""
+	return frappe.db.get_value("Email Queue", {"communication": communication}, "email_account") or frappe.db.get_value(
+		"Communication", communication, "email_account"
+	)
+
+
+def apply_event(event_data, email_account=None):
+	"""Write one event. Returns what happened, for the response and the tests. Safe to repeat.
+
+	With `email_account`, only a mail that was sent from that Email Account is changed, so the signing key
+	of one Mailgun account cannot change mail of another.
+	"""
 	result = outcome(event_data)
 	if not result:
 		return "ignored"
 	communication = find_communication(event_data)
 	if not communication:
 		return "unknown message"
+	if email_account:
+		sent_from = _sent_from(communication)
+		if sent_from and sent_from != email_account:
+			return "other account"
 	kind, status = result
 	doc = frappe.get_doc("Communication", communication, for_update=True)
 	if kind == "delivered":
@@ -196,10 +212,14 @@ def apply_event(event_data):
 
 def _delivered_since(doc, when):
 	"""True when a delivered event at or after `when` is already recorded for this mail."""
+	# A locking read, so a delivery that committed while this webhook waited for the Communication lock
+	# is seen. A plain read uses the snapshot this request began with and would miss it.
 	return bool(
-		frappe.db.exists(
+		frappe.db.get_value(
 			"Email Campaign",
 			{"custom_communication": doc.name, "custom_delivered": 1, "custom_delivered_on": [">=", when]},
+			"name",
+			for_update=True,
 		)
 	)
 
@@ -295,8 +315,11 @@ def _note_event(event_name, account=None):
 	that signed the event."""
 	now = now_datetime()
 	current = _locked_total()
-	frappe.db.set_single_value(SETTINGS, "events_received", current + 1)
-	frappe.db.set_single_value(SETTINGS, {"last_event_at": now, "last_event_type": event_name})
+	# update_modified=False: an admin who has Mailgun Settings open must not get "modified after you opened it".
+	frappe.db.set_single_value(SETTINGS, "events_received", current + 1, update_modified=False)
+	frappe.db.set_single_value(
+		SETTINGS, {"last_event_at": now, "last_event_type": event_name}, update_modified=False
+	)
 	frappe.db.value_cache.pop(SETTINGS, None)
 	if account:
 		count = frappe.db.get_value(ACCOUNT, account, "events_received", for_update=True)
@@ -360,7 +383,7 @@ def webhook():
 	frappe.set_user("Administrator")
 	if not _record_signature(signature, settings.signature_max_age_minutes):
 		return {"result": "already recorded"}
-	result = apply_event(event_data)
+	result = apply_event(event_data, frappe.db.get_value(ACCOUNT, account, "email_account"))
 	_note_event(event_label(event_data), account)
 	frappe.db.commit()
 	# Mailgun repeats an event until it gets a 2xx answer, so a message of another system also gets one.

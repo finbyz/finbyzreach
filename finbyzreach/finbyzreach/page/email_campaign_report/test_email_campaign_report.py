@@ -426,3 +426,10 @@ class DeliveredTrackedPerCampaignTest(TestCase):
         on.assert_called_once_with(["C1"])
         with patch.object(report, "_delivery_events_on", return_value=True):
             self.assertEqual(report._empty_aggregate(["C1"])["delivered"], 0)
+
+    def test_the_caller_can_pass_the_answer_so_a_loop_does_not_ask_again(self):
+        with patch.object(report, "_delivery_events_on") as on:
+            self.assertEqual(report._empty_aggregate(["C1"], True)["delivered"], 0)
+            self.assertIsNone(report._empty_aggregate(["C1"], False)["delivered"])
+        on.assert_not_called()
+

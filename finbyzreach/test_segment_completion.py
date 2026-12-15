@@ -344,12 +344,16 @@ class DrainHandshakeTest(TestCase):
 
     def test_failed_drain_frees_owner_and_keeps_rows(self):
         self.assertTrue(automation._drain_script(automation._CLAIM,'T1',60))
-        with patch.object(automation,'pending_batch',return_value=self.rows(0,1)),\
-             patch.object(automation,'sync_record',side_effect=RuntimeError('boom')):
-            with self.assertRaises(RuntimeError):
-                automation.drain_changes(token='T1')
+        # A record that fails is isolated (62c6c03): its work is rolled back to its savepoint, the error is
+        # logged and its pending row is dropped, so one poison record cannot block the queue.
+        with patch.object(automation,'pending_batch',side_effect=[self.rows(0,1),[]]),\
+             patch.object(automation,'sync_record',side_effect=RuntimeError('boom')),\
+             patch.object(frappe,'log_error') as log_error:
+            automation.drain_changes(token='T1')
+        log_error.assert_called_once()
+        frappe.db.rollback.assert_called_once_with(save_point='reach_segment_drain_P00000')
+        frappe.db.delete.assert_any_call('Reach Segment Pending Record',{'name':'P00000'})
         self.assertIsNone(self.owner())
-        frappe.db.delete.assert_not_called()
 
     def test_records_captured_inside_a_drain_do_not_enqueue(self):
         def fan_out(preference):
