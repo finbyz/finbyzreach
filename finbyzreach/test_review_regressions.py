@@ -115,6 +115,7 @@ class SubscriptionRegressionTest(TestCase):
             kwargs["confirmation_batch"].append(("Confirm", "Confirm " + topic))
             return "Pending"
         with patch.object(preferences, "request_subscription", side_effect=request), \
+                patch.object(preferences, "_topic", return_value=frappe._dict(category="Mailing Type", double_opt_in=1)), \
                 patch.object(preferences, "_queue_confirmation") as send:
             self.assertEqual(preferences._request_public_address.__wrapped__("a@example.com", ["A", "B"], "de", "Alice", "One"), "Pending")
         send.assert_called_once_with("a@example.com", "Confirm", "Confirm A<hr>Confirm B")
@@ -164,8 +165,8 @@ class AdditionalBoundaryRegressions(TestCase):
 
     def test_public_names_are_bound_to_the_new_confirmation_token(self):
         import hashlib
-        # A public sign-up to a mailing type always needs the double opt-in (topics never do).
-        option = frappe._dict(category='Mailing Type', double_opt_in=0)
+        # A public sign-up to a mailing type with double opt-in needs the confirmation (topics never do).
+        option = frappe._dict(category='Mailing Type', double_opt_in=1)
         with patch.object(preferences, '_topic', return_value=option), \
                 patch.object(preferences, 'is_subscribed', return_value=False), \
                 patch.object(frappe.db, 'get_value', return_value=None), \

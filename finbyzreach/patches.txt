@@ -41,3 +41,4 @@ finbyzreach.patches.v1_0.lower_mailgun_event_window
 finbyzreach.patches.v1_0.index_segment_pending_identity
 finbyzreach.patches.v1_0.add_email_marketing_status_indexes
 finbyzreach.patches.v1_0.warn_mailgun_single_key_removed
+finbyzreach.patches.v1_0.topics_subscribed_or_unsubscribed

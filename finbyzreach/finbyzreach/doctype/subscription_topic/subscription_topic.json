@@ -67,7 +67,8 @@
    "fieldtype": "Check",
    "label": "Double opt-in",
    "default": "1",
-   "depends_on": "eval:doc.category === 'Mailing Type'"
+   "depends_on": "eval:doc.category === 'Mailing Type'",
+   "description": "On: a new subscriber must confirm by e-mail first. Off: a sign-up on the subscribe page or a form is Subscribed at once and gets no confirmation e-mail. Someone who unsubscribed earlier always has to confirm again."
   },
   {
    "fieldname": "deliver_while_pending",

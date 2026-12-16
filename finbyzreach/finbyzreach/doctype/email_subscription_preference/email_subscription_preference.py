@@ -1,6 +1,7 @@
 import hashlib
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 from frappe.utils import validate_email_address
 
@@ -17,6 +18,12 @@ class EmailSubscriptionPreference(Document):
 		validate_email_address(self.email, throw=True)
 		if self.status not in ("Pending", "Subscribed", "Unsubscribed", "Expired"):
 			frappe.throw("Invalid subscription status")
+		if (
+			self.status in ("Pending", "Expired")
+			and (self.is_new() or self.has_value_changed("status"))
+			and frappe.db.get_value("Subscription Topic", self.subscription_topic, "category") == "Topic"
+		):
+			frappe.throw(_("A topic is a preference only. Choose Subscribed or Unsubscribed."))
 
 
 def on_doctype_update():

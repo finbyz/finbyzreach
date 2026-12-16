@@ -122,6 +122,12 @@ def _save(email, topic, status, source, *, token_hash=None, expires=None, langua
 	email = normalize_email(email)
 	source = str(source or "")[:140]
 	option = _topic(topic, active=status not in ("Unsubscribed", "Expired"))
+	if option.category == "Topic":
+		# Topics are preferences only: Subscribed or Unsubscribed, never Pending or Expired.
+		if status == "Expired":
+			return None
+		if status == "Pending":
+			status = "Subscribed"
 	name = preference_name(email, topic)
 	doc = frappe.get_doc(PREFERENCE_DOCTYPE, name, for_update=True) if frappe.db.exists(PREFERENCE_DOCTYPE, name) else frappe.new_doc(PREFERENCE_DOCTYPE)
 	is_new = doc.is_new()
@@ -255,17 +261,17 @@ def unsubscribe(email, topic, source="Email unsubscribe link"):
 	return _save(email, topic, "Unsubscribed", source)
 
 
-def needs_confirmation(option, source, unverified=False):
+def needs_confirmation(option, source=None, unverified=False):
 	"""Whether subscribing needs the double opt-in email.
 
 	Topics are preferences only: they never block an email, so they never need a confirmation.
-	A guest on /subscribe can type any address, so a public sign-up to a mailing type always
-	needs the double opt-in. The Lead is created only in confirm(), after the person consents.
-	``unverified`` says the same for other public entry points, such as a Forms Pro form.
+	For a mailing type the "Double opt-in" setting decides, also on /subscribe and on forms:
+	off means Subscribed at once, with no confirmation email (client decision, UAT retest 15.12).
+	An address that opted out is the exception, see ``request_subscription``: an anonymous
+	request can never undo an opt-out. ``source`` and ``unverified`` stay in the signature so
+	callers do not change; they no longer decide.
 	"""
-	return option.category != "Topic" and (
-		unverified or source == "Public registration" or frappe.utils.cint(option.double_opt_in)
-	)
+	return option.category != "Topic" and bool(frappe.utils.cint(option.double_opt_in))
 
 
 def request_subscription(email, topic, source="Preference center", language=None, *, confirmation_batch=None, subscriber_names=None, force=False, unverified=False):
@@ -287,6 +293,10 @@ def request_subscription(email, topic, source="Preference center", language=None
 	reopen = bool(existing and existing.status == "Unsubscribed" and (unverified or source == "Public registration"))
 	if not reopen and not needs_confirmation(option, source, unverified):
 		_save(email, topic, "Subscribed", source, **consent_metadata)
+		if source == "Public registration" and option.category != "Topic":
+			# No confirmation step, so the Lead for Lead-based campaigns is created now, not in confirm().
+			remember_name(email, **(subscriber_names or {}))
+			_ensure_public_subscriber_lead(email)
 		return "Subscribed"
 
 	waiting = existing and (existing.status == "Pending" or (reopen and existing.confirmation_hash))
@@ -360,16 +370,18 @@ def _request_public_address(email, selected, language, first_name, last_name):
 	# throttled, but a third party on another IP can no longer single-shot-lock a victim's
 	# email out of signing up merely by knowing it (REACH-L3).
 	from finbyzreach.consent import suppressed_addresses
+	# The answer depends on the chosen mailing types only (public information), never on the
+	# address: its consent and suppression status stay private.
+	answer = "Pending" if any(needs_confirmation(_topic(topic), "Public registration") for topic in selected) else "Subscribed"
 	if suppressed_addresses([email]):
-		return "Pending"
+		return answer
 	batch = []
 	for topic in selected:
 		request_subscription(email, topic, "Public registration", language=language,
 			confirmation_batch=batch, subscriber_names={"first_name": first_name, "last_name": last_name})
 	if batch:
 		_queue_confirmation(email, batch[0][0], "<hr>".join(message for _, message in batch))
-	# The public response is independent of the address's consent and suppression status.
-	return "Pending"
+	return answer
 
 
 def _ensure_public_subscriber_lead(email, name_key=None):

@@ -17,10 +17,26 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		request = preferences._request_public_address.__wrapped__
 		with (
 			patch.object(consent, "suppressed_addresses", side_effect=[{"person@example.com"}, set(), set()]),
+			patch.object(preferences, "_topic", return_value=SimpleNamespace(category="Topic", double_opt_in=0)),
 			patch.object(preferences, "request_subscription", side_effect=["Subscribed", "Pending"]),
 		):
 			replies = [request("person@example.com", ["Topic"], None, None, None) for _ in range(3)]
-		self.assertEqual(replies, ["Pending", "Pending", "Pending"])
+		# The answer follows the chosen types only: a topic needs no confirmation, whoever the address is.
+		self.assertEqual(replies, ["Subscribed", "Subscribed", "Subscribed"])
+
+	def test_public_response_for_a_mailing_type_follows_its_double_opt_in_setting(self):
+		from finbyzreach import consent
+
+		request = preferences._request_public_address.__wrapped__
+		for double_opt_in, expected in ((1, "Pending"), (0, "Subscribed")):
+			with (
+				patch.object(consent, "suppressed_addresses", return_value={"person@example.com"}),
+				patch.object(preferences, "_topic", return_value=SimpleNamespace(category="Mailing Type", double_opt_in=double_opt_in)),
+				patch.object(preferences, "request_subscription") as subscribe,
+			):
+				# A suppressed address gets the same answer as any other, and nothing is stored or sent.
+				self.assertEqual(request("person@example.com", ["Press"], None, None, None), expected)
+			subscribe.assert_not_called()
 
 	def _call_rate_limited_public_address(self, email, ip):
 		"""Exercises the real @rate_limit-decorated function (not __wrapped__), so the
@@ -32,10 +48,11 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		frappe.local.request_ip = ip
 		with (
 			patch.object(consent, "suppressed_addresses", return_value=set()),
+			patch.object(preferences, "_topic", return_value=SimpleNamespace(category="Mailing Type", double_opt_in=1)),
 			patch.object(preferences, "request_subscription", return_value="Pending"),
 			patch.object(frappe, "request", MagicMock(method="POST")),
 		):
-			return preferences._request_public_address(email, ["Topic"], None, None, None)
+			return preferences._request_public_address(email, ["News"], None, None, None)
 
 	def test_different_ips_do_not_lock_each_other_out_for_the_same_email(self):
 		email = f"reachl3-{frappe.generate_hash(length=8)}@example.com"
@@ -102,8 +119,11 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		result, request = self._resend({"category": "Mailing Type", "double_opt_in": 1})
 		self.assertEqual(result, "Pending")
 		self.assertTrue(request.call_args.kwargs["force"])
-		result, request = self._resend({"category": "Mailing Type", "double_opt_in": 0}, "Public registration")
+		result, request = self._resend({"category": "Mailing Type", "double_opt_in": 1}, "Public registration")
 		self.assertEqual(request.call_args.args[2], "Public registration")
+		# Without double opt-in there is nothing to confirm, also for a public sign-up.
+		with self.assertRaises(frappe.ValidationError):
+			self._resend({"category": "Mailing Type", "double_opt_in": 0}, "Public registration")
 
 	def test_compliance_footer_stays_inside_visual_email(self):
 		html = email_marketing._insert_email_footer("<html><body>Hello</body></html>", "<a>Preferences</a>")
@@ -334,6 +354,44 @@ class TestSubscriptionPreferences(unittest.TestCase):
 			save.assert_not_called()
 			reopen.assert_called_once()
 			queue.assert_called_once()
+
+	def _request_without_double_opt_in(self, existing, source, **kwargs):
+		with (
+			patch.object(preferences, "_topic", return_value=SimpleNamespace(category="Mailing Type", double_opt_in=0, modified=None, description="")),
+			patch.object(preferences, "is_subscribed", return_value=False),
+			patch.object(preferences, "_save", return_value=SimpleNamespace(name="pref-1")) as save,
+			patch.object(preferences, "_save_reopen_request", return_value=SimpleNamespace(name="pref-1")) as reopen,
+			patch.object(preferences, "_queue_confirmation") as queue,
+			patch.object(preferences, "_ensure_public_subscriber_lead") as lead,
+			patch.object(preferences, "remember_name") as remember,
+			patch.object(preferences, "doi_message", return_value=("Subject", "Body")),
+			patch.object(preferences, "now_datetime", return_value=datetime(2026, 12, 16, 12, 0)),
+			patch.object(preferences, "get_url", side_effect=lambda path: "https://example.com" + path),
+			patch.object(preferences.frappe, "db", new=MagicMock(get_value=MagicMock(return_value=existing))),
+			patch("finbyzreach.consent.suppressed_addresses", return_value=[]),
+			patch("finbyzreach.consent.policy_ready", return_value=False),
+		):
+			result = preferences.request_subscription("person@example.com", "Press", source, **kwargs)
+		return result, save, reopen, queue, lead
+
+	def test_mailing_type_without_double_opt_in_subscribes_at_once(self):
+		"""Kaya, 15.12: DOI off means Subscribed at once and no confirmation email, also on /subscribe and forms."""
+		for source, extra in (("Public registration", {"subscriber_names": {"first_name": "Ann"}}), ("Forms Pro", {"unverified": True})):
+			result, save, reopen, queue, lead = self._request_without_double_opt_in(None, source, **extra)
+			self.assertEqual(result, "Subscribed")
+			self.assertEqual(save.call_args.args[2], "Subscribed")
+			reopen.assert_not_called()
+			queue.assert_not_called()
+			# Only the public page creates the Lead, as confirm() would have done after the link.
+			self.assertEqual(lead.call_count, 1 if source == "Public registration" else 0)
+
+	def test_double_opt_in_off_still_never_undoes_an_opt_out(self):
+		existing = SimpleNamespace(status="Unsubscribed", requested_on=None, confirmation_hash=None)
+		result, save, reopen, queue, lead = self._request_without_double_opt_in(existing, "Public registration")
+		self.assertEqual(result, "Pending")
+		save.assert_not_called()
+		reopen.assert_called_once()
+		queue.assert_called_once()
 
 	def test_signed_preference_center_can_still_resubscribe(self):
 		existing = SimpleNamespace(status="Unsubscribed", requested_on=None, confirmation_hash=None)
