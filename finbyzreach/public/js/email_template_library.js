@@ -309,6 +309,18 @@ frappe.provide("frappe.email_template_library");
 				label: __("Subject"),
 				reqd: 1,
 			},
+			// Mandatory on a master: it decides who may receive the emails made from it.
+			{
+				fieldname: "email_type",
+				fieldtype: "Link",
+				options: "Subscription Topic",
+				label: __("Email type"),
+				reqd: 1,
+				description: __("Decides who may receive this email. Transactional ignores marketing opt-outs."),
+				get_query: () => ({
+					filters: { disabled: 0, category: ["in", ["Mailing Type", "System"]] },
+				}),
+			},
 		];
 
 		if (perm.folder.read) {

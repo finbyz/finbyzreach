@@ -362,6 +362,14 @@ def create_visual_template(template_name, subject=None, template_doctype=None, f
 	if template_doctype == EMAIL_TEMPLATE_MASTER_DOCTYPE:
 		doc.folder = folder or None
 		doc.enabled = 1
+		# The email type is mandatory on a master (it decides who may receive the emails made from it).
+		email_type = str(email_type or "").strip()
+		if not email_type:
+			frappe.throw(_("Choose an email type"))
+		from finbyzreach.consent import email_policy
+		if not email_policy(email_type).available:
+			frappe.throw(_("Choose an active email type"))
+		doc.custom_email_type = email_type
 	else:
 		# EM-16: the New Email dialog also sets the email type, language and folder.
 		email_type = str(email_type or "").strip()

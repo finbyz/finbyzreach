@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import unittest
 from copy import deepcopy
 from email import message_from_string, policy
 from unittest.mock import patch
@@ -105,6 +106,14 @@ def _default_outgoing_account():
 	account.insert(ignore_permissions=True, ignore_mandatory=True)
 	frappe.clear_cache()
 
+
+
+def _active_email_type():
+	"""Any active mailing type on the site, for tests that create a master template."""
+	rows = frappe.get_all("Subscription Topic", filters={"disabled": 0, "category": ["in", ["Mailing Type", "System"]]}, pluck="name", limit=1)
+	if not rows:
+		raise unittest.SkipTest("The site has no active email type")
+	return rows[0]
 
 class TestEmailTemplateBuilder(IntegrationTestCase):
 	def test_every_layout_and_block_compiles(self):
@@ -1435,12 +1444,15 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 
 	def test_master_is_directly_editable_and_creates_an_independent_email(self):
 		master_name = f"_Test Builder Master {frappe.generate_hash(length=8)}"
+		email_type = _active_email_type()
 		created = create_visual_template(
 			master_name,
 			subject="Reusable welcome",
 			template_doctype=EMAIL_TEMPLATE_MASTER_DOCTYPE,
+			email_type=email_type,
 		)
 		self.assertIn("template_doctype=Email%20Template%20Master", created["route"])
+		self.assertEqual(frappe.db.get_value(EMAIL_TEMPLATE_MASTER_DOCTYPE, master_name, "custom_email_type"), email_type)
 
 		master = frappe.get_doc(EMAIL_TEMPLATE_MASTER_DOCTYPE, master_name)
 		result = save_builder(
@@ -1466,6 +1478,16 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 		self.assertEqual(email.custom_builder_subject_source, "Campaign subject")
 		self.assertNotEqual(email.name, master.name)
 
+
+	def test_a_master_cannot_be_created_without_an_email_type(self):
+		master_name = f"_Test Builder Master {frappe.generate_hash(length=8)}"
+		with self.assertRaises(frappe.ValidationError):
+			create_visual_template(master_name, subject="No type", template_doctype=EMAIL_TEMPLATE_MASTER_DOCTYPE)
+		self.assertFalse(frappe.db.exists(EMAIL_TEMPLATE_MASTER_DOCTYPE, master_name))
+		with self.assertRaises(frappe.ValidationError):
+			create_visual_template(
+				master_name, subject="Bad type", template_doctype=EMAIL_TEMPLATE_MASTER_DOCTYPE, email_type="No such type"
+			)
 	def test_builder_target_doctype_is_allowlisted(self):
 		self.assertEqual(normalize_template_doctype(None), "Email Template")
 		self.assertEqual(normalize_template_doctype(EMAIL_TEMPLATE_MASTER_DOCTYPE), EMAIL_TEMPLATE_MASTER_DOCTYPE)
