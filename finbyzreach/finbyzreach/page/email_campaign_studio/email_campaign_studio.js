@@ -1541,8 +1541,9 @@ class EmailCampaignStudio {
 		const list = (options || this.replyToOptions || [{ value: "", label: __("Sending mailbox (no separate Reply-To)") }]).filter(option => !option.legacy);
 		this.replyToOptions = list;
 		const shown = saved && !list.some(option => option.value === saved) ? [...list, { value: saved, label: saved, legacy: true }] : list;
-		this.senderForm.set_df_property("reply_to", "options", shown.map(({ value, label }) => ({ value, label })));
-		this.senderForm.refresh_field("reply_to");
+		const field = this.senderForm.get_field("reply_to");
+		field.df.options = shown.map(({ value, label }) => ({ value, label }));
+		field.refresh();
 	}
 
 	async setBootstrapFormValues(form, values) {
@@ -1907,6 +1908,9 @@ class EmailCampaignStudio {
 				field.df.read_only = editable ? 0 : 1;
 				field.refresh();
 			}));
+		// EM-39: a scheduled campaign is frozen. The filter builder, quick starts and other controls are not form
+		// fields, so read_only does not reach them: make every setting card inert. Design (preview, test) stays usable.
+		this.$root.find("#ecs-step-1,#ecs-step-2,#ecs-step-3,#ecs-step-4,#ecs-step-5").each((_, element) => { element.inert = !editable; });
 		this.page.btn_primary.toggle(editable);
 		this.page.btn_secondary.toggle(editable);
 		this.$root.find("#ecs-launch-btn,#ecs-draft-btn").toggle(editable);
@@ -2869,6 +2873,8 @@ class EmailCampaignStudio {
 			this.renderWizard();
 			this.updateSummary();
 			this.updateDeliveryCapacity();
+			// Show the status banner, not the settings that were just frozen.
+			window.scrollTo({ top: 0 });
 			return result;
 		}).always(() => this.setBusy(false));
 	}

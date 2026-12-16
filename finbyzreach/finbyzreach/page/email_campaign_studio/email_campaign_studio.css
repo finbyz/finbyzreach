@@ -221,3 +221,6 @@
 	color: var(--heading-color, var(--text-color));
 	margin: 4px 0 12px !important;
 }
+
+/* EM-39: frozen setting cards look frozen. */
+.ecs-readonly [inert] { opacity: 0.72; filter: grayscale(0.25); }
