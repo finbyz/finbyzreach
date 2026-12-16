@@ -36,10 +36,31 @@ class TestReplyToChoice(IntegrationTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				studio._reply_to_choice("other@megasol.ch", "CAMP-1")
 
+	def _bootstrap(self, may_read_accounts=True):
+		accounts = [
+			frappe._dict(name="Mailgun", email_id="marketing@megasol.ch", default_outgoing=1),
+			frappe._dict(name="Mailgun 2", email_id="marketing@megasol.ch", default_outgoing=0),
+			frappe._dict(name="Info", email_id="info@megasol.ch", default_outgoing=0),
+		]
+
+		def has_permission(doctype=None, ptype="read", *args, **kwargs):
+			if doctype == "Email Account" and not may_read_accounts:
+				return False
+			return True
+
+		def get_list(doctype, **kwargs):
+			return accounts if doctype == "Email Account" else []
+
+		with patch.object(frappe, "get_list", side_effect=get_list), patch.object(frappe, "has_permission", side_effect=has_permission):
+			return studio.get_bootstrap()["reply_to_options"]
+
 	def test_the_bootstrap_lists_the_choices_in_order(self):
-		with patch.object(email_marketing, "reply_to_choices", return_value=["marketing@megasol.ch"]):
-			options = studio.get_bootstrap()["reply_to_options"]
-		self.assertEqual([option["value"] for option in options], ["", "@contact_owner", "marketing@megasol.ch"])
+		options = self._bootstrap()
+		self.assertEqual([option["value"] for option in options], ["", "@contact_owner", "marketing@megasol.ch", "info@megasol.ch"])
+
+	def test_a_user_who_cannot_read_email_accounts_sees_no_addresses(self):
+		options = self._bootstrap(may_read_accounts=False)
+		self.assertEqual([option["value"] for option in options], ["", "@contact_owner"])
 
 	def test_a_fixed_address_is_used_as_it_is(self):
 		self.assertEqual(email_marketing.resolve_reply_to("info@megasol.ch", SimpleNamespace(), "Lead"), "info@megasol.ch")

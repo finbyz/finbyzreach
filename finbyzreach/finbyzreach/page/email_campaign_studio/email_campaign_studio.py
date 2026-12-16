@@ -779,7 +779,11 @@ def get_bootstrap(campaign_name=None):
 		"reply_to_options": [
 			{"value": "", "label": _("Sending mailbox (no separate Reply-To)")},
 			{"value": email_marketing.REPLY_TO_OWNER, "label": _("The owner of each contact")},
-			*({"value": address, "label": address} for address in email_marketing.reply_to_choices()),
+			# From the permission-checked account list above, so a user who may not read
+			# Email Accounts is not shown their addresses.
+			*({"value": address, "label": address} for address in dict.fromkeys(
+				str(account.email_id).strip() for account in accounts if account.email_id
+			)),
 		],
 		"email_groups": [
 			{"value": group.name, "label": strip_html(group.title or group.name)}
