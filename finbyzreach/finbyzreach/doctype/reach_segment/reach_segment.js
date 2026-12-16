@@ -1,5 +1,23 @@
 // Saved filters remain the authority for Active membership.
-// SEG-17: plain words for Frappe's "Like" / "Not Like" in segment filter rows.
+// SEG-17: plain words for Frappe's "Like" / "Not Like" in segment filter rows, plus "starts with".
+// "starts with" is stored as a normal "like" with the wildcard at the end ("Bern%"), so the server and
+// existing segments need no change. Loading turns such a pattern back into "starts with".
+const REACH_STARTS_WITH = "starts with";
+function reachStartsWithPattern(value) {
+    const text = String(value ?? "");
+    return text.length > 1 && text.endsWith("%") && !text.slice(0, -1).includes("%") && !text.includes("_") ? text.slice(0, -1) : null;
+}
+function reachToStored(filter) {
+    const [doctype, field, operator, value] = filter;
+    if (operator !== REACH_STARTS_WITH) return filter;
+    return [doctype, field, "like", `${String(value ?? "").replace(/%/g, "")}%`];
+}
+function reachFromStored(filter) {
+    const [doctype, field, operator, value] = filter;
+    const prefix = operator === "like" ? reachStartsWithPattern(value) : null;
+    return prefix === null ? filter : [doctype, field, REACH_STARTS_WITH, prefix];
+}
+const reachStoredFilters = group => group.get_filters().map(reachToStored);
 function reachFilterGroup(options) {
     const group = new frappe.ui.FilterGroup(options);
     const pushFilter = group._push_new_filter;
@@ -7,11 +25,13 @@ function reachFilterGroup(options) {
         const result = pushFilter.apply(this, args);
         const filter = result || this.filters?.at(-1);
         if (filter?.conditions) {
-            const words = {like: __("contains"), "not like": __("does not contain")};
-            filter.conditions = filter.conditions.map(condition => [condition[0], words[condition[0]] || condition[1]]);
-            for (const [value, word] of Object.entries(words)) {
-                filter.filter_edit_area?.find(".condition option").filter((_index, option) => option.value === value).text(word);
+            // special_labels is Frappe's own way to rename a condition, for the dropdown and the shown value.
+            filter.special_labels = {...(filter.special_labels || {}), like: __("contains"), "not like": __("does not contain"), [REACH_STARTS_WITH]: __("starts with")};
+            if (!filter.conditions.some(condition => condition[0] === REACH_STARTS_WITH)) {
+                const like = filter.conditions.findIndex(condition => condition[0] === "like");
+                filter.conditions.splice(like < 0 ? filter.conditions.length : like + 1, 0, [REACH_STARTS_WITH, __("starts with")]);
             }
+            if (filter.condition) filter.$condition?.find(".es-button__label").text(filter.get_condition_label(filter.condition));
         }
         return result;
     };
@@ -19,6 +39,8 @@ function reachFilterGroup(options) {
 }
 const REACH_LINK_LABELS = () => ({Customer:__("Linked company (Customer)"), Quotation:__("Linked quotations"), "Sales Order":__("Linked sales orders"),
     Opportunity:__("Linked opportunities"), Address:__("Address (own or company)")});
+// SEG-25 / SEG-50: a stored time is shown in the user's date format, without seconds fractions.
+const reachTime = value => value ? frappe.datetime.str_to_user(String(value).split(".")[0]) : "";
 class ReachSegmentBuilder {
     constructor(frm) {
         this.frm = frm;
@@ -62,6 +84,7 @@ class ReachSegmentBuilder {
                 <span class="rs-page"></span><button type="button" class="btn btn-default btn-sm rs-next">${__("Next")}</button></div>
             </div><div class="rs-excluded-view" hidden><div class="rs-toolbar">
                 <strong class="rs-excluded-count"></strong><input type="search" class="form-control rs-excluded-search" aria-label="${escape(__("Search excluded records"))}" placeholder="${escape(__("Search excluded records"))}">
+                ${this.canWrite && !this.frm.doc.archived ? `<button type="button" class="btn btn-default btn-sm rs-exclude-person">${__("Exclude a person")}</button>` : ""}
                 <button type="button" class="btn btn-default btn-sm rs-excluded-columns">${__("Columns")}</button>
                 <button type="button" class="btn btn-default btn-sm rs-excluded-export">${__("Export")}</button></div><div class="rs-excluded-results"></div><div class="rs-pagination">
                 <button type="button" class="btn btn-default btn-sm rs-excluded-prev">${__("Previous")}</button><span class="rs-excluded-page"></span>
@@ -75,6 +98,20 @@ class ReachSegmentBuilder {
         this.$root.find(".rs-excluded-prev").on("click",()=>{ if(this.excludedPage){this.excludedPage--;this.loadExcluded();} });
         this.$root.find(".rs-excluded-next").on("click",()=>{this.excludedPage++;this.loadExcluded();});
         this.$root.find(".rs-excluded-results").on("click","[data-restore]",e=>this.mutate([$(e.currentTarget).attr("data-restore")],"restore"));
+        // SEG-22: exclude someone who is not a member (yet): search by name or e-mail address.
+        this.$root.find(".rs-exclude-person").on("click", () => {
+            const dialog = new frappe.ui.Dialog({title: __("Exclude a person"), fields: [
+                {fieldname: "records", fieldtype: "MultiSelectList", label: __("Search by name or e-mail address"),
+                    get_data: txt => frappe.call({method: "finbyzreach.segments.search_segment_records", type: "GET", args: {segment_name: this.frm.doc.name, txt}}).then(r => r.message || [])},
+                {fieldtype: "HTML", options: `<p class="text-muted">${__("They never become a member, also when they match the filters later. Restore them here to undo.")}</p>`}],
+                primary_action_label: __("Exclude"),
+                primary_action: values => {
+                    if (!values.records?.length) return frappe.msgprint(__("Choose at least one person"));
+                    dialog.hide();
+                    this.mutate(values.records, "exclude");
+                }});
+            dialog.show();
+        });
         this.$root.find(".rs-history-next").on("click",()=>this.loadHistory(this.historyCursor));
         this.$root.find(".rs-excluded-search").on("input",()=>{ clearTimeout(this.excludedTimer); this.excludedTimer=setTimeout(()=>{this.excludedPage=0;this.loadExcluded();},400); });
         this.$root.find(".rs-excluded-columns").on("click",()=>this.columnsDialog());
@@ -177,7 +214,7 @@ class ReachSegmentBuilder {
         item.filter.update_filter_button = () => {};
         // "+ Add a Filter" opens the searchable field picker instead of a blank "ID" row (segment feedback b).
         item.filter.wrapper.find(".add-filter").off("click").on("click", () => this.canWrite && this.pickerDialog(item));
-        const initialized = filters.length ? item.filter.add_filters(filters).then(() => item.filter.toggle_empty_filters(false)) : Promise.resolve();
+        const initialized = filters.length ? item.filter.add_filters(filters.map(reachFromStored)).then(() => item.filter.toggle_empty_filters(false)) : Promise.resolve();
         $group.find(".rs-rule-match").val(match).prop("disabled", excluded || !this.canWrite).on("change", e => { item.match = e.target.value; this.changed(); });
         $group.find(".rs-remove-group").prop("disabled", !this.canWrite).on("click", () => { items.splice(items.indexOf(item), 1); $group.remove(); this.changed(); });
         $group.find(".rs-group-pick").prop("disabled",!this.canWrite).on("click",()=>this.pickerDialog(item));
@@ -240,7 +277,7 @@ class ReachSegmentBuilder {
         const [dt, field, operator, value] = row;
         const label = __(frappe.meta.get_docfield(dt || doctype, field)?.label || field);
         if (operator === "is") return `${label} ${value === "set" ? __("contains data") : __("does not contain data")}`;
-        const words = {"=":__("is"), "!=":__("is not"), "like":__("contains"), "not like":__("does not contain"), "in":__("is one of"), "not in":__("is not one of"),
+        const words = {"=":__("is"), "!=":__("is not"), "like":__("contains"), "not like":__("does not contain"), "starts with":__("starts with"), "in":__("is one of"), "not in":__("is not one of"),
             ">":__("is greater than"), "<":__("is less than"), ">=":__("is at least"), "<=":__("is at most")};
         const shown = Array.isArray(value) ? value.join(", ") : String(value ?? "").replace(/^%|%$/g, "");
         return `${label} ${words[operator] || operator} ${shown}`;
@@ -307,7 +344,7 @@ class ReachSegmentBuilder {
                         options:[{value:"any",label:__("At least one")},{value:"all",label:__("All of them")}]},
                     {fieldname:"rules",fieldtype:"HTML"}
                 ],primary_action_label:__("Add condition"),primary_action:values=>{
-                    const filters = filter.get_filters();
+                    const filters = reachStoredFilters(filter);
                     if (!filters.length) return frappe.msgprint(__("Add at least one condition"));
                     this.addSpecial({kind:"related",doctype,quantifier:values.quantifier,filters:[filters]},group); dialog.hide();
                 }});
@@ -439,20 +476,20 @@ class ReachSegmentBuilder {
         this.changed();
     }
     groupDefinition(item) {
-        const conditions = [...item.filter.get_filters(), ...item.specials,
+        const conditions = [...reachStoredFilters(item.filter), ...item.specials,
             ...item.children.map(child => this.groupDefinition(child)).filter(Boolean)];
         return conditions.length ? {operator:item.match, conditions} : null;
     }
     definition() {
         const groups = this.groups.map(item => this.groupDefinition(item)).filter(Boolean);
-        const legacy = this.groups.map(item => item.filter.get_filters()).filter(group => group.length);
+        const legacy = this.groups.map(item => reachStoredFilters(item.filter)).filter(group => group.length);
         const nested = this.groups.some(item => item.children.length || item.specials.length);
         groups.push(...this.specials);
         const custom = nested || this.specials.length || this.$root.find(".rs-match").val() === "AND" || groups.some(g => g.operator === "OR");
         return {
             filter_groups_json: JSON.stringify(legacy),
             filter_expression_json: custom && groups.length ? JSON.stringify({operator: this.$root.find(".rs-match").val(), conditions: groups}) : "",
-            exclude_filters_json: JSON.stringify(this.exclusions.map(i => i.filter.get_filters()).filter(g => g.length)),
+            exclude_filters_json: JSON.stringify(this.exclusions.map(i => reachStoredFilters(i.filter)).filter(g => g.length)),
             exclude_segments_json: JSON.stringify(this.segmentExclusionControl.get_value() || []),
         };
     }
@@ -602,7 +639,7 @@ class ReachSegmentBuilder {
         this.$root.find(".rs-excluded-export").prop("hidden", !canExport);
         this.$root.find(".rs-excluded-columns").prop("hidden", !this.canWrite);
         this.$root.find(".rs-excluded-count").text(__("{0} excluded", [this.frm.doc.excluded_count || 0]));
-        this.$root.find(".rs-excluded-results").html(data.rows.length ? `<table class="table table-bordered"><thead><tr>${columns.map(c=>`<th>${escape(label(c))}</th>`).join("")}<th>${__("Reason")}</th><th>${__("By")}</th><th>${__("When")}</th><th></th></tr></thead><tbody>${data.rows.map(row=>`<tr>${columns.map(c=>`<td>${cell(row,c)}</td>`).join("")}<td>${escape(row.reason || "")}</td><td>${escape(row.owner || "")}</td><td>${escape(String(row.creation || ""))}</td><td>${row.manual && this.canWrite ? `<button type="button" class="btn btn-default btn-xs" data-restore="${escape(row.record_name)}">${__("Restore")}</button>`:""}</td></tr>`).join("")}</tbody></table>` : `<p>${__("No excluded records")}</p>`);
+        this.$root.find(".rs-excluded-results").html(data.rows.length ? `<table class="table table-bordered"><thead><tr>${columns.map(c=>`<th>${escape(label(c))}</th>`).join("")}<th>${__("Reason")}</th><th>${__("By")}</th><th>${__("When")}</th><th></th></tr></thead><tbody>${data.rows.map(row=>`<tr>${columns.map(c=>`<td>${cell(row,c)}</td>`).join("")}<td>${escape(row.reason || "")}</td><td>${escape(row.owner || "")}</td><td>${escape(reachTime(row.creation))}</td><td>${row.manual && this.canWrite ? `<button type="button" class="btn btn-default btn-xs" data-restore="${escape(row.record_name)}">${__("Restore")}</button>`:""}</td></tr>`).join("")}</tbody></table>` : `<p>${__("No excluded records")}</p>`);
         this.$root.find(".rs-excluded-prev").prop("disabled",!this.excludedPage);
         this.$root.find(".rs-excluded-next").prop("disabled",!data.has_more);
         this.$root.find(".rs-excluded-page").text(__("Page {0}",[this.excludedPage+1]));
@@ -615,11 +652,15 @@ class ReachSegmentBuilder {
         const escape = frappe.utils.escape_html;
         this.historyCursor = data.next_cursor;
         this.$root.find(".rs-history-next").prop("disabled",!data.next_cursor);
-        this.$root.find(".rs-history-results").html(`<table class="table table-bordered"><thead><tr><th>${__("Record")}</th><th>${__("Change")}</th><th>${__("By")}</th><th>${__("When")}</th></tr></thead><tbody>${data.events.map(row=>`<tr><td>${escape(row.record_name || "")}</td><td>${escape(__(row.event))}</td><td>${escape(row.actor || "")}</td><td>${escape(String(row.event_time || ""))}</td></tr>`).join("")}</tbody></table>`);
+        this.$root.find(".rs-history-results").html(`<table class="table table-bordered"><thead><tr><th>${__("Record")}</th><th>${__("Change")}</th><th>${__("By")}</th><th>${__("When")}</th></tr></thead><tbody>${data.events.map(row=>`<tr><td>${escape(row.record_name || "")}</td><td>${escape(__(row.event))}</td><td>${escape(row.actor || "")}</td><td>${escape(reachTime(row.event_time))}</td></tr>`).join("")}</tbody></table>`);
         if (!after && data.samples.length && frappe.Chart) {
             this.$root.find(".rs-chart").empty();
-            new frappe.Chart(this.$root.find(".rs-chart")[0],{type:"line",height:200,
-                data:{labels:data.samples.map(row=>String(row.sample_date)),datasets:[{name:__("Members"),values:data.samples.map(row=>row.member_count)}]}});
+            // SEG-49: short labels (day.month.) fit under the chart; the tooltip shows the full date.
+            const short = value => { const [year, month, day] = String(value).split(" ")[0].split("-"); return day && month ? `${day}.${month}.` : String(value); };
+            new frappe.Chart(this.$root.find(".rs-chart")[0],{type:"line",height:200,axisOptions:{xIsSeries:1},
+                tooltipOptions:{formatTooltipX:label=>label},
+                data:{labels:data.samples.map(row=>short(row.sample_date)),datasets:[{name:__("Members"),values:data.samples.map(row=>row.member_count)}]}});
+            this.$root.find(".rs-chart").attr("title",__("Members per day"));
         }
     }
     async fetchUsage() {
@@ -733,11 +774,21 @@ class ReachSegmentBuilder {
                 dialog.show();
             });
         }
+        // SEG-32: archive or restore from the ⋯ menu. A segment used by a live workflow or a scheduled email is refused with the reason.
+        const archived = Boolean(this.frm.doc.archived);
+        this.frm.page.add_menu_item(archived ? __("Restore") : __("Archive"), async () => {
+            const {message} = await frappe.call({method: "finbyzreach.segments.set_segments_archived", type: "POST", args: {names: [this.frm.doc.name], archived: archived ? 0 : 1}});
+            const failed = message?.failed?.[0];
+            if (failed) return frappe.msgprint({title: archived ? __("The segment was not restored") : __("The segment was not archived"), indicator: "orange", message: frappe.utils.escape_html(failed.reason)});
+            frappe.show_alert({message: archived ? __("Segment restored") : __("Segment archived"), indicator: "green"});
+            this.frm.reload_doc();
+        });
         this.frm.add_custom_button(__("Columns"), () => this.columnsDialog());
+        // SEG-34: the dialog is called "Duplicate segment" (Frappe's default title is "Enter Value").
         this.frm.add_custom_button(__("Duplicate"), () => frappe.prompt([{fieldname: "new_name", fieldtype: "Data", label: __("New name"), reqd: 1}, {fieldname: "copy_members", fieldtype: "Check", label: __("Copy current static members")}], async values => {
             const {message} = await frappe.call({method: "finbyzreach.segments.duplicate_segment", args: {segment_name: this.frm.doc.name, ...values}});
             frappe.set_route("Form", "Reach Segment", message);
-        }));
+        }, __("Duplicate segment"), __("Duplicate")));
     }
 }
 // The filter editor draws into the read-only filter_groups_json field, and Frappe hides a

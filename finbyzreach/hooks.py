@@ -60,6 +60,11 @@ app_include_js = [
 # include js in page
 # page_js = {"page" : "public/js/file.js"}
 
+# SEG-32: pickers of Reach Segment never offer archived segments.
+standard_queries = {
+    "Reach Segment": "finbyzreach.segments.search_segments",
+}
+
 # include js in doctype views
 doctype_js = {
     "Contact": "public/js/contact.js",
