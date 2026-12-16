@@ -330,7 +330,8 @@ class EmailCampaignStudio {
 			{ fieldtype: "Column Break" },
 			{ fieldname: "sender_name", label: __("Sender Name"), fieldtype: "Data", description: __("The name recipients will see."), change },
 			{ fieldtype: "Column Break" },
-			{ fieldname: "reply_to", label: __("Reply-To"), fieldtype: "Data", options: "Email", description: __("Optional address that receives replies instead of the sending mailbox."), change },
+			{ fieldname: "reply_to", label: __("Reply-To"), fieldtype: "Select", options: [{ value: "", label: __("Sending mailbox (no separate Reply-To)") }], default: "",
+				description: __("Who receives the replies: the sending mailbox, one of your outgoing mailboxes, or the owner of each contact."), change },
 		]);
 		this.scheduleForm = this.makeForm("#ecs-schedule-form", [
 			// EM-22: send now starts at the current moment; EM-23: the time zone is always shown.
@@ -917,17 +918,7 @@ class EmailCampaignStudio {
 		}
 		if (this.wizardStep === "sender") {
 			if (!this.formValues(this.senderForm, true)) return;
-			// EM-26: a reply-to that is not an e-mail address is refused here with a clear message,
-			// instead of being dropped silently when the draft is saved.
-			const replyTo = String(this.senderForm.get_value("reply_to") || "").trim();
-			if (replyTo && !frappe.utils.validate_type(replyTo, "email")) {
-				frappe.msgprint({
-					title: __("Reply-To is not an e-mail address"),
-					message: __("Enter a valid e-mail address for Reply-To, for example info@megasol.ch, or leave it empty."),
-					indicator: "red",
-				});
-				return;
-			}
+			// EM-26: Reply-To is a choice from the list, so there is no free text to check here.
 		}
 		if (this.wizardStep === "who") {
 			await this.previewAudience();
@@ -1545,6 +1536,15 @@ class EmailCampaignStudio {
 		}
 	}
 
+	// Reply-To choices: the list comes from the server; a saved address that is not in it is added, so it still shows.
+	setReplyToOptions(options, saved = "") {
+		const list = (options || this.replyToOptions || [{ value: "", label: __("Sending mailbox (no separate Reply-To)") }]).filter(option => !option.legacy);
+		this.replyToOptions = list;
+		const shown = saved && !list.some(option => option.value === saved) ? [...list, { value: saved, label: saved, legacy: true }] : list;
+		this.senderForm.set_df_property("reply_to", "options", shown.map(({ value, label }) => ({ value, label })));
+		this.senderForm.refresh_field("reply_to");
+	}
+
 	async setBootstrapFormValues(form, values) {
 		for (const [fieldname, value] of Object.entries(values)) {
 			await form.set_value(fieldname, value);
@@ -1605,6 +1605,7 @@ class EmailCampaignStudio {
 			const data = response.message || {};
 			this.emailGroupOptions = data.email_groups || [];
 			this.senderForm.get_field("email_account").set_data(data.email_accounts || []);
+			this.setReplyToOptions(data.reply_to_options);
 			this.defaultTestRecipient = data.default_test_recipient || "";
 			this.timezone = data.timezone || "Europe/Zurich";
 			this.defaultWindow = data.default_window || null;
@@ -1739,6 +1740,8 @@ class EmailCampaignStudio {
 				subject_override: "",
 				preheader_override: "",
 			}));
+			// A campaign saved before Reply-To became a choice keeps its address, shown as its own entry.
+			this.setReplyToOptions(null, campaign.reply_to);
 			await this.runBootstrapStep(__("Loading sender identity"), () => this.setBootstrapFormValues(this.senderForm, {
 				email_account: data.default_email_account || "",
 				sender_name: "",
@@ -1834,6 +1837,8 @@ class EmailCampaignStudio {
 			this.manualExclusions = campaign.manual_exclusions || [];
 			this.campaignEditable = campaign.editable !== false;
 			this.renderAttachments();
+			// A campaign saved before Reply-To became a choice keeps its address, shown as its own entry.
+			this.setReplyToOptions(null, campaign.reply_to);
 			await this.runBootstrapStep(__("Loading sender identity"), () => this.setBootstrapFormValues(this.senderForm, {
 				email_account: campaign.email_account || "",
 				sender_name: campaign.sender_name || "",

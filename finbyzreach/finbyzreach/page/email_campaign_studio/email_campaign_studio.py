@@ -776,6 +776,11 @@ def get_bootstrap(campaign_name=None):
 			}
 			for account in accounts
 		],
+		"reply_to_options": [
+			{"value": "", "label": _("Sending mailbox (no separate Reply-To)")},
+			{"value": email_marketing.REPLY_TO_OWNER, "label": _("The owner of each contact")},
+			*({"value": address, "label": address} for address in email_marketing.reply_to_choices()),
+		],
 		"email_groups": [
 			{"value": group.name, "label": strip_html(group.title or group.name)}
 			for group in email_groups
@@ -909,6 +914,18 @@ def preview_email(payload=None, sample_lead=None):
 	}
 
 
+def _reply_to_choice(value, campaign_name=None):
+	"""Reply-To must be one of the choices of the sender step. A value the campaign already has stays valid."""
+	value = str(value or "").strip()
+	if not value or value == email_marketing.REPLY_TO_OWNER:
+		return value
+	if campaign_name and value == str(frappe.db.get_value("Campaign", campaign_name, "custom_reply_to") or "").strip():
+		return value
+	if value.lower() not in {address.lower() for address in email_marketing.reply_to_choices()}:
+		frappe.throw(_("Choose the Reply-To from the list."), title=_("Reply-To"))
+	return value
+
+
 def _required(payload, fieldname, label):
 	value = payload.get(fieldname)
 	if value in (None, "", []):
@@ -1000,7 +1017,7 @@ def _campaign_values(payload, context, require_ready=True, preview=None):
 		"custom_content_topic": payload.get("content_topic"),
 		"custom_email_account": ready_value("email_account", _("Email Account")),
 		"custom_sender_name": str(payload.get("sender_name") or "").strip()[:140],
-		"custom_reply_to": str(payload.get("reply_to") or "").strip(),
+		"custom_reply_to": _reply_to_choice(payload.get("reply_to"), payload.get("source_campaign")),
 		"custom_lead_filters_json": context.include_filters_json,
 		"custom_exclude_filters_json": context.exclude_filters_json,
 		"custom_exclude_email_groups_json": frappe.as_json(context.email_groups),
@@ -1238,9 +1255,11 @@ def send_test(payload=None, recipient=None, sample_lead=None, recipients=None):
 			else slug(_required(payload, "campaign_title", _("Campaign Title")))
 		),
 	)
-	reply_to = str(
-		(campaign.custom_reply_to if frozen else payload.get("reply_to")) or ""
-	).strip()
+	reply_to = email_marketing.resolve_reply_to(
+		(campaign.custom_reply_to if frozen else _reply_to_choice(payload.get("reply_to"), payload.get("source_campaign"))),
+		lead,
+		getattr(lead, "doctype", None),
+	) or ""
 	if reply_to:
 		validate_email_address(reply_to, throw=True)
 	sender_name = str(

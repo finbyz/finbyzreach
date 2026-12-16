@@ -407,7 +407,7 @@ def validate_campaign(doc, require_ready=False, skip_queued_check=False):
 					doc.custom_email_account
 				)
 			)
-	if doc.custom_reply_to:
+	if doc.custom_reply_to and doc.custom_reply_to != REPLY_TO_OWNER:
 		validate_email_address(doc.custom_reply_to, throw=True)
 	if doc.custom_email_template and frappe.get_meta("Email Template").has_field(
 		"custom_reference_doctype"
@@ -1466,6 +1466,30 @@ def decorate_campaign_links(html, campaign, recipient_name, track_clicks=None):
 	return str(soup)
 
 
+# EM-26: the Reply-To of a campaign is a choice, not free text: the sending mailbox (empty), the
+# address of an enabled outgoing Email Account, or the owner of each contact. The owner is kept
+# as this marker and turned into an address for every recipient when the mail is queued.
+REPLY_TO_OWNER = "@contact_owner"
+OWNER_FIELDS = {"Lead": "lead_owner", "Customer": "account_manager"}
+
+
+def reply_to_choices():
+	"""Addresses of enabled outgoing Email Accounts, in the order of the account list."""
+	rows = frappe.get_all("Email Account", filters={"enable_outgoing": 1}, fields=["email_id"], order_by="name asc", limit_page_length=500)
+	return list(dict.fromkeys(str(row.email_id).strip() for row in rows if row.email_id))
+
+
+def resolve_reply_to(value, party=None, doctype=None):
+	"""The Reply-To address for one recipient, or None (replies then go to the sending mailbox)."""
+	value = str(value or "").strip()
+	if value != REPLY_TO_OWNER:
+		return value or None
+	field = OWNER_FIELDS.get(doctype or getattr(party, "doctype", None))
+	owner = party.get(field) if party is not None and field and hasattr(party, "get") else None
+	address = frappe.db.get_value("User", owner, "email") if owner else None
+	return address if address and validate_email_address(address) else None
+
+
 def _sender(campaign):
 	account = frappe.get_cached_doc("Email Account", campaign.custom_email_account)
 	return (
@@ -1636,7 +1660,7 @@ def _dispatch_recipient(recipient, campaign):
 		send_priority=0,
 		recipients=[recipient.custom_recipient_email],
 		sender=_sender(campaign),
-		reply_to=campaign.custom_reply_to or None,
+		reply_to=resolve_reply_to(campaign.custom_reply_to, party, audience_doctype),
 		subject=rendered.subject,
 		content=delivery_html,
 		reference_doctype=audience_doctype,
@@ -2194,7 +2218,7 @@ def send_campaign_test(campaign_name, recipient, sample_lead):
 	queue = frappe.sendmail(
 		recipients=[recipient],
 		sender=_sender(campaign),
-		reply_to=campaign.custom_reply_to or None,
+		reply_to=resolve_reply_to(campaign.custom_reply_to, lead if hasattr(lead, "get") else None, getattr(lead, "doctype", None)),
 		subject=f"[TEST] {rendered.subject}",
 		content=html,
 		reference_doctype="Campaign",

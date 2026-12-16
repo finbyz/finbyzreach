@@ -1,0 +1,60 @@
+"""EM-26: the Reply-To of a campaign is a choice, not free text (Kaya, UAT retest 15.12.2026)."""
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from finbyzreach import email_marketing
+from finbyzreach.finbyzreach.page.email_campaign_studio import email_campaign_studio as studio
+
+
+class TestReplyToChoice(IntegrationTestCase):
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def test_choices_are_the_addresses_of_enabled_outgoing_accounts(self):
+		choices = email_marketing.reply_to_choices()
+		expected = {row.email_id for row in frappe.get_all("Email Account", filters={"enable_outgoing": 1}, fields=["email_id"])}
+		self.assertEqual(set(choices), expected)
+		self.assertEqual(len(choices), len(set(choices)))
+
+	def test_free_text_is_refused_but_a_choice_is_kept(self):
+		with patch.object(email_marketing, "reply_to_choices", return_value=["marketing@megasol.ch", "info@megasol.ch"]):
+			self.assertEqual(studio._reply_to_choice(""), "")
+			self.assertEqual(studio._reply_to_choice(email_marketing.REPLY_TO_OWNER), email_marketing.REPLY_TO_OWNER)
+			self.assertEqual(studio._reply_to_choice(" Info@Megasol.ch "), "Info@Megasol.ch")
+			with self.assertRaises(frappe.ValidationError):
+				studio._reply_to_choice("someone@gmail.com")
+
+	def test_a_value_the_campaign_already_has_stays_valid(self):
+		with (
+			patch.object(email_marketing, "reply_to_choices", return_value=["info@megasol.ch"]),
+			patch.object(frappe.db, "get_value", return_value="old@megasol.ch"),
+		):
+			self.assertEqual(studio._reply_to_choice("old@megasol.ch", "CAMP-1"), "old@megasol.ch")
+			with self.assertRaises(frappe.ValidationError):
+				studio._reply_to_choice("other@megasol.ch", "CAMP-1")
+
+	def test_the_bootstrap_lists_the_choices_in_order(self):
+		with patch.object(email_marketing, "reply_to_choices", return_value=["marketing@megasol.ch"]):
+			options = studio.get_bootstrap()["reply_to_options"]
+		self.assertEqual([option["value"] for option in options], ["", "@contact_owner", "marketing@megasol.ch"])
+
+	def test_a_fixed_address_is_used_as_it_is(self):
+		self.assertEqual(email_marketing.resolve_reply_to("info@megasol.ch", SimpleNamespace(), "Lead"), "info@megasol.ch")
+		self.assertIsNone(email_marketing.resolve_reply_to("", SimpleNamespace(), "Lead"))
+
+	def test_the_contact_owner_is_resolved_for_each_recipient(self):
+		lead = frappe._dict(doctype="Lead", lead_owner="owner@example.com")
+		customer = frappe._dict(doctype="Customer", account_manager="manager@example.com")
+		emails = {"owner@example.com": "sales.one@megasol.ch", "manager@example.com": "sales.two@megasol.ch"}
+		with patch.object(frappe.db, "get_value", side_effect=lambda doctype, name, field: emails.get(name)):
+			self.assertEqual(email_marketing.resolve_reply_to(email_marketing.REPLY_TO_OWNER, lead, "Lead"), "sales.one@megasol.ch")
+			self.assertEqual(email_marketing.resolve_reply_to(email_marketing.REPLY_TO_OWNER, customer, "Customer"), "sales.two@megasol.ch")
+
+	def test_without_an_owner_replies_go_to_the_sending_mailbox(self):
+		self.assertIsNone(email_marketing.resolve_reply_to(email_marketing.REPLY_TO_OWNER, frappe._dict(doctype="Lead", lead_owner=None), "Lead"))
+		self.assertIsNone(email_marketing.resolve_reply_to(email_marketing.REPLY_TO_OWNER, frappe._dict(doctype="Contact"), "Contact"))
+		with patch.object(frappe.db, "get_value", return_value=None):
+			self.assertIsNone(email_marketing.resolve_reply_to(email_marketing.REPLY_TO_OWNER, frappe._dict(doctype="Lead", lead_owner="gone@example.com"), "Lead"))
