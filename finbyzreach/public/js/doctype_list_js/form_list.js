@@ -2,7 +2,8 @@ frappe.listview_settings["Form"] = frappe.listview_settings["Form"] || {};
 frappe.provide("frappe.megasol_marketing");
 
 // FB-01: one "New form" dialog for Start > Build a form and Forms > Add new. The team is chosen on
-// the server (the user's current Forms Pro team); the folder is optional.
+// the server (the user's current Forms Pro team). Any characters work in the name; the answers go to
+// a list of their own or to an existing DocType such as Lead or Contact; single or multi-page.
 frappe.megasol_marketing.new_form = async function (shell) {
     shell = shell || frappe.app?.sidebar?.current_module || "";
     let folders = [];
@@ -11,18 +12,38 @@ frappe.megasol_marketing.new_form = async function (shell) {
     } catch (error) {
         folders = [];
     }
+    let doctypes = [];
+    try {
+        doctypes = (await frappe.call({method: "forms_pro.api.form.get_doctype_list"})).message || [];
+    } catch (error) {
+        doctypes = [];
+    }
+    const SINGLE = __("Single page"), MULTI = __("Multi-page");
     const dialog = new frappe.ui.Dialog({
-        title: __("New form"),
+        title: __("Build a form"),
         fields: [
-            {fieldname: "form_name", fieldtype: "Data", label: __("Name"), reqd: 1},
+            {fieldname: "form_name", fieldtype: "Data", label: __("Name"), reqd: 1,
+                description: __("Any characters work. This is the title of the form.")},
+            {fieldname: "pages", fieldtype: "Select", label: __("Pages"), options: [SINGLE, MULTI].join("\n"), default: SINGLE,
+                description: __("Multi-page starts with two steps and a Next button.")},
+            {fieldname: "target", fieldtype: "Autocomplete", label: __("Save the answers in"), options: doctypes,
+                description: __("Empty: a new list just for this form. Pick Lead or Contact to create or update those records.")},
             {fieldname: "folder", fieldtype: "Select", label: __("Folder"),
                 options: [{label: __("No folder"), value: ""}, ...folders.map(row => ({label: row.folder_name || row.name, value: row.name}))],
                 default: ""},
         ],
         primary_action_label: __("Create draft"),
         async primary_action(values) {
-            const response = await frappe.call({method: "forms_pro.utils.form_generator.create_form", type: "POST",
-                args: {form_name: values.form_name, folder: values.folder || ""}, freeze: true});
+            const target = (values.target || "").trim();
+            if (target && !doctypes.includes(target)) {
+                frappe.msgprint(__("Pick a DocType from the list, or leave it empty."));
+                return;
+            }
+            const args = {form_name: values.form_name, folder: values.folder || "", pages: values.pages === MULTI ? "multi" : "single"};
+            if (target) args.doctype = target;
+            const response = await frappe.call({
+                method: target ? "forms_pro.utils.form_generator.create_form_with_doctype" : "forms_pro.utils.form_generator.create_form",
+                type: "POST", args, freeze: true});
             const name = response.message?.form_document;
             if (!name) return;
             dialog.hide();
