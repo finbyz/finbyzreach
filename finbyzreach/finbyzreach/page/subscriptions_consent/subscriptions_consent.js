@@ -138,7 +138,7 @@ class ConsentCenter {
 				<thead><tr><th>${__("Name")}</th><th>${__("Labels")}</th><th>${__("Consent")}</th><th class="text-right">${__("Subscribed")}</th><th class="text-right">${__("Pending")}</th><th class="text-right">${__("Unsubscribed")}</th><th class="text-right" title="${__("Confirmation link expired without a confirmation. Never counts as subscribed.")}">${__("Expired")}</th><th></th></tr></thead>
 				<tbody>${rows.map(row => {
 					const count = this.data.counts?.[row.name] || {};
-					const num = status => this.data.counts === null || category === "System" ? `<span class="text-muted">—</span>` : Number(count[status] || 0);
+					const num = status => this.data.counts === null || category === "System" || (category === "Topic" && ["Pending", "Expired"].includes(status)) ? `<span class="text-muted">—</span>` : Number(count[status] || 0);
 					return `<tr class="${row.disabled ? "cc-disabled" : ""}"><td><strong>${e(row.name)}</strong>${row.disabled ? ` <span class="indicator-pill gray">${__("Disabled")}</span>` : ""}${row.description ? `<p class="text-muted">${e(row.description)}</p>` : ""}</td>
 						<td class="cc-labels">${labelsCell(row)}</td><td>${consentPill(row)}</td>
 						<td class="text-right">${num("Subscribed")}</td><td class="text-right">${num("Pending")}</td><td class="text-right">${num("Unsubscribed")}</td><td class="text-right">${num("Expired")}</td><td class="text-right">${menu(row)}</td></tr>`;
@@ -148,7 +148,7 @@ class ConsentCenter {
 	rules() {
 		this.$root.find(".cc-body").html(`<section class="cc-card"><h4>${__("Three layers of protection")}</h4><div class="cc-layers">${[
 			[__("Layer 1 · Segment"), __("Filter in the segment (optional)"), __("A segment can filter on the subscription status of a mailing type. Recommended, but not required: Layer 2 checks campaign recipients anyway.")],
-			[__("Layer 2 · Send guard"), __("Check before sending (always on for campaigns)"), __("Campaign emails are checked when the audience is built and again when the mail server takes them: subscription to the mailing type, unsubscribes, hard bounce, spam complaint, duplicate address. Workflow emails get the same check only when the send step sets an email type. Steps without one check unsubscribes and Do Not Contact only.")],
+			[__("Layer 2 · Send guard"), __("Check before sending (always on for campaigns)"), __("Campaign emails are checked when the audience is built and again when the mail server takes them: subscription to the mailing type, unsubscribes, hard bounce, spam complaint, duplicate address. Workflow emails get the same check. Every email needs an email type: a campaign cannot be scheduled and a workflow cannot be published without one, and a send without a type is blocked.")],
 			[__("Layer 3 · In the email"), __("Unsubscribe always possible"), __("Every marketing email carries its own unsubscribe and preference center links, which Megasol places in the email, plus the one-click List-Unsubscribe header. An email without an unsubscribe link is not sent. Transactional emails need no link.")]
 		].map(([k, t, d]) => `<div class="cc-layer"><small class="text-muted">${k}</small><strong>${t}</strong><p class="text-muted">${d}</p></div>`).join("")}</div></section>
 		<section class="cc-card"><h4>${__("Who receives an email")}</h4><table class="table"><tbody>${[
@@ -156,8 +156,8 @@ class ConsentCenter {
 			[__("Not subscribed, or unsubscribed from the mailing type"), __("Skipped when the mailing type requires consent")],
 			[__("DOI pending"), __("Skipped, unless the mailing type allows delivery while pending")],
 			[__("Lead or Contact unsubscribed, Do Not Contact, or globally unsubscribed"), __("Skipped when the mailing type requires consent")],
-			[__("Lead disabled"), __("Skipped in campaigns. In workflows, skipped when the email type requires consent or no type is set")],
-			[__("Hard bounce or spam complaint"), __("Blocked for every email type, Transactional included. Not checked for workflow steps without an email type")],
+			[__("Lead disabled"), __("Skipped in campaigns. In workflows, skipped when the email type requires consent")],
+			[__("Hard bounce or spam complaint"), __("Blocked for every email type, Transactional included, in campaigns and in workflows. Always checked")],
 			[__("Excluded by segment filters or an email group"), __("Not sent")],
 			[__("Same address more than once in a campaign"), __("Sent once")],
 			[__("Mailing type without consent, or Transactional"), __("Subscriptions and unsubscribes do not block delivery. Hard bounces and spam complaints still do")],
@@ -500,7 +500,10 @@ class ConsentCenter {
 		const id = this.previewRequest = (this.previewRequest || 0) + 1;
 		const r = await frappe.call({method: this.method + "address_preview", type: "GET", args: {email}});
 		if (id !== this.previewRequest || this.tab !== "address") return;
-		this.$root.find("#cc-preview").html((r.message || []).map(row => `<div class="cc-decision"><strong>${this.escape(row.name)}</strong><span>${this.escape(row.status)} · ${this.escape(row.reason || __("Eligible to receive"))}</span></div>`).join(""));
+		const rows = r.message || [], topics = rows.filter(row => row.category === "Topic");
+		const decision = row => `<div class="cc-decision"><strong>${this.escape(row.name)}</strong><span>${this.escape(row.status)}${row.category === "Topic" ? "" : ` · ${this.escape(row.reason || __("Eligible to receive"))}`}</span></div>`;
+		this.$root.find("#cc-preview").html(rows.filter(row => row.category !== "Topic").map(decision).join("")
+			+ (topics.length ? `<h5 class="cc-topic-head">${__("Topics")}</h5><p class="text-muted">${__("Preferences only. A topic never blocks an email.")}</p>${topics.map(decision).join("")}` : ""));
 	}
 
 	/* ---------------- Consent log (CS-10) ---------------- */
@@ -511,19 +514,29 @@ class ConsentCenter {
 		const e = v => this.escape(v);
 		const topics = this.data.types.filter(t => t.category !== "System").map(t => t.name);
 		const person = p => p ? `<a href="/app/${frappe.router.slug(p.doctype)}/${encodeURIComponent(p.name)}">${e(p.label)}</a> <span class="text-muted small">${__(p.doctype)}</span>` : `<span class="text-muted">—</span>`;
+		const sourceCell = row => {
+			const record = row.source_record;
+			const link = record ? ` <a class="small" href="/app/${frappe.router.slug(record.doctype)}/${encodeURIComponent(record.name)}">${e(record.name)}</a>` : "";
+			return `${e(row.source_group === row.source ? row.source : __(row.source_group))}${link}`;
+		};
+		const versionCell = row => row.version_label
+			? `${e(row.version_label)}${row.consent_text ? ` <a class="small" data-consent-text="${e(row.name)}">${__("View text")}</a>` : ""}`
+			: `<span class="text-muted">—</span>`;
+		this.logTexts = Object.fromEntries(message.rows.map(row => [row.name, row.consent_text || ""]));
 		this.$root.find(".cc-body").html(`<section class="cc-card cc-table">
 			<div class="cc-filters">
 				<input class="form-control input-sm" data-log-filter="search" placeholder="${__("Search email address")}" value="${e(f.search || "")}">
 				<select class="form-control input-sm" data-log-filter="status"><option value="">${__("Action: all")}</option>${["Subscribed", "Pending", "Unsubscribed", "Expired"].map(s => `<option value="${s}" ${f.status === s ? "selected" : ""}>${__(s)}</option>`).join("")}</select>
 				<select class="form-control input-sm" data-log-filter="topic"><option value="">${__("Mailing type / topic: all")}</option>${topics.map(t => `<option value="${e(t)}" ${f.topic === t ? "selected" : ""}>${e(t)}</option>`).join("")}</select>
-				<select class="form-control input-sm" data-log-filter="source"><option value="">${__("Source: all")}</option>${(message.sources || []).map(s => `<option value="${e(s)}" ${f.source === s ? "selected" : ""}>${e(s)}</option>`).join("")}</select>
+				<select class="form-control input-sm" data-log-filter="source"><option value="">${__("Source: all")}</option>${(message.sources || []).map(s => `<option value="${e(s)}" ${f.source === s ? "selected" : ""}>${e(__(s))}</option>`).join("")}</select>
 				${message.can_export ? `<button class="btn btn-default btn-sm" data-log-export>${__("Export CSV")}</button>` : ""}
 			</div>
 			<table class="table"><thead><tr>${[__("Date and time"), __("Contact / lead"), __("Email"), __("Mailing type / topic"), __("Action"), __("Source"), __("Text version")].map(label => `<th>${label}</th>`).join("")}</tr></thead>
-			<tbody>${message.rows.map(row => `<tr><td>${e(frappe.datetime.str_to_user(row.event_time))}</td><td>${person(row.person)}</td><td>${e(row.email)}</td><td>${e(row.subscription_topic)}</td><td>${e(__(row.status))}</td><td>${e(row.source)}</td><td>${e(row.consent_version)}</td></tr>`).join("") || `<tr><td colspan="7">${__("No consent events")}</td></tr>`}</tbody></table>
+			<tbody>${message.rows.map(row => `<tr><td>${e(frappe.datetime.str_to_user(row.event_time))}</td><td>${person(row.person)}</td><td>${e(row.email)}</td><td>${e(row.subscription_topic)}</td><td>${e(__(row.status))}</td><td>${sourceCell(row)}</td><td>${versionCell(row)}</td></tr>`).join("") || `<tr><td colspan="7">${__("No consent events")}</td></tr>`}</tbody></table>
 			<div class="cc-pagination"><button class="btn btn-default btn-sm" data-log-page="-1" ${offset === 0 ? "disabled" : ""}>${__("Previous")}</button><span>${__("Page")} ${Math.floor(offset / 50) + 1}</span><button class="btn btn-default btn-sm" data-log-page="1" ${message.has_more ? "" : "disabled"}>${__("Next")}</button></div></section>`);
 		const $body = this.$root.find(".cc-body");
 		$body.find("[data-log-filter]").on("change", ev => { this.logFilters[$(ev.currentTarget).attr("data-log-filter")] = ev.currentTarget.value || undefined; this.offset = 0; this.log(); });
+		$body.find("[data-consent-text]").on("click", ev => frappe.msgprint({title: __("Text the person agreed to"), message: `<p style="white-space: pre-wrap">${e(this.logTexts[$(ev.currentTarget).attr("data-consent-text")])}</p>`}));
 		$body.find("[data-log-filter=search]").on("keydown", ev => { if (ev.key === "Enter") $(ev.currentTarget).trigger("change"); });
 		$body.find("[data-log-export]").on("click", () => {
 			const params = new URLSearchParams(Object.entries(this.logFilters).filter(([, v]) => v));

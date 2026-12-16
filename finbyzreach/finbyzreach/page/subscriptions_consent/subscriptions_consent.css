@@ -88,3 +88,4 @@ details.pc-panel[open] > summary { margin-bottom: var(--margin-sm); }
 
 /* Count columns keep their own width, so "Unsubscribed" and "Expired" never run together. */
 .cc-table th.text-right { white-space: nowrap; }
+.cc-topic-head { margin: var(--margin-lg) 0 0; }
