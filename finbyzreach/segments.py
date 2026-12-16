@@ -5,6 +5,7 @@ import json
 import frappe
 from finbyzreach.permission_messages import can_list, check_doc_permission, require_permission
 from frappe import _
+from frappe.query_builder.functions import Count
 
 from finbyzreach import email_marketing
 
@@ -480,7 +481,12 @@ def excluded_segment_records(segment_name, start=0, with_paging=0, search=None):
     columns = effective_columns(doc)
     values = {row.name: row for row in fetch_rows(doc.audience_doctype, names, columns)} if names else {}
     result = [dict(reasons[name], values=values.get(name) or {}) for name in names]
-    return dict(rows=result, has_more=len(all_names) > 50, columns=columns) if cint(with_paging) else result
+    if not cint(with_paging):
+        return result
+    # The segment's own counter only counts records that match the filters; manual exclusions of
+    # people who are not matches (SEG-22) are in this list too, so count the list itself.
+    total = frappe.qb.from_(excluded_query(doc, search).as_('excluded')).select(Count('*')).run()[0][0]
+    return dict(rows=result, has_more=len(all_names) > 50, columns=columns, total=total)
 
 
 @frappe.whitelist(methods=['POST'])

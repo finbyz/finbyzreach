@@ -82,3 +82,5 @@ class TestSegmentActions(IntegrationTestCase):
 		excluded = segments.excluded_segment_records(self.segments[0])
 		self.assertEqual([row["record_name"] for row in excluded], [lead.name])
 		self.assertTrue(excluded[0]["manual"])
+		paged = segments.excluded_segment_records(self.segments[0], with_paging=1)
+		self.assertEqual(paged["total"], 1)

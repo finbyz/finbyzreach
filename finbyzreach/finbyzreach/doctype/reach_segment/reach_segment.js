@@ -638,7 +638,7 @@ class ReachSegmentBuilder {
         const canExport = frappe.model.can_export?.("Reach Segment", this.frm);
         this.$root.find(".rs-excluded-export").prop("hidden", !canExport);
         this.$root.find(".rs-excluded-columns").prop("hidden", !this.canWrite);
-        this.$root.find(".rs-excluded-count").text(__("{0} excluded", [this.frm.doc.excluded_count || 0]));
+        this.$root.find(".rs-excluded-count").text(__("{0} excluded", [data.total ?? (this.frm.doc.excluded_count || 0)]));
         this.$root.find(".rs-excluded-results").html(data.rows.length ? `<table class="table table-bordered"><thead><tr>${columns.map(c=>`<th>${escape(label(c))}</th>`).join("")}<th>${__("Reason")}</th><th>${__("By")}</th><th>${__("When")}</th><th></th></tr></thead><tbody>${data.rows.map(row=>`<tr>${columns.map(c=>`<td>${cell(row,c)}</td>`).join("")}<td>${escape(row.reason || "")}</td><td>${escape(row.owner || "")}</td><td>${escape(reachTime(row.creation))}</td><td>${row.manual && this.canWrite ? `<button type="button" class="btn btn-default btn-xs" data-restore="${escape(row.record_name)}">${__("Restore")}</button>`:""}</td></tr>`).join("")}</tbody></table>` : `<p>${__("No excluded records")}</p>`);
         this.$root.find(".rs-excluded-prev").prop("disabled",!this.excludedPage);
         this.$root.find(".rs-excluded-next").prop("disabled",!data.has_more);
