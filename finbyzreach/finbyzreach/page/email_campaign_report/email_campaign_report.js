@@ -48,8 +48,13 @@ function ecrLineChart(container, config) {
 	draw();
 	if (window.ResizeObserver) {
 		let width = container.clientWidth;
+		// Redraw on the next frame, not inside the observer callback: resizing the chart from there makes the
+		// browser report "ResizeObserver loop completed with undelivered notifications".
 		container._ecrObserver = new ResizeObserver(() => {
-			if (container.clientWidth !== width) { width = container.clientWidth; draw(); }
+			if (container.clientWidth === width) return;
+			width = container.clientWidth;
+			cancelAnimationFrame(container._ecrFrame);
+			container._ecrFrame = requestAnimationFrame(draw);
 		});
 		container._ecrObserver.observe(container);
 	}
