@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+import hashlib
 import json
 from zoneinfo import ZoneInfo
 
@@ -111,6 +112,7 @@ def _summary(names):
 
 
 BENCHMARK_DAYS = 180
+BENCHMARK_CACHE_SECONDS = 300
 BENCHMARK_MIN_ACCEPTED = 30
 BENCHMARK_MIN_CAMPAIGNS = 2
 SEND_TIME_ZONE = "Europe/Zurich"
@@ -157,6 +159,20 @@ def _benchmark(current_names):
     }
 
 
+def _cached_benchmark(current_names):
+    """_benchmark for a few minutes. It reads every campaign of 180 days and changes slowly, but it depends on
+    which campaigns this user may read, so the user is part of the key."""
+    names_hash = hashlib.sha1(",".join(sorted(current_names)).encode()).hexdigest()
+    key = f"finbyzreach_report_benchmark|{frappe.session.user}|{names_hash}"
+    cached = frappe.cache.get_value(key)
+    if cached is not None:
+        return cached or None
+    result = _benchmark(current_names)
+    # {} stands for "too little to compare with", so that is cached too.
+    frappe.cache.set_value(key, result or {}, expires_in_sec=BENCHMARK_CACHE_SECONDS)
+    return result
+
+
 def _clients(names):
     """Mail apps and devices behind the opens of these campaigns. Opens from before the mail app was
     recorded show as 'Not recorded'."""
@@ -180,8 +196,17 @@ def _clients(names):
         if row.client != "Not recorded":
             devices[row.device] = devices.get(row.device, 0) + cint(row.total)
     opened = sum(clients.values())
-    ranked = lambda values: [{"name": name, "count": count} for name, count in sorted(values.items(), key=lambda item: (-item[1], item[0]))]
-    return {"opened": opened, "recorded": opened - clients.get("Not recorded", 0), "clients": ranked(clients), "devices": ranked(devices)}
+
+    def ranked(values):
+        ordered = sorted(values.items(), key=lambda item: (-item[1], item[0]))
+        return [{"name": name, "count": count} for name, count in ordered]
+
+    return {
+        "opened": opened,
+        "recorded": opened - clients.get("Not recorded", 0),
+        "clients": ranked(clients),
+        "devices": ranked(devices),
+    }
 
 
 def _local(value):
@@ -197,15 +222,17 @@ def _bucket_send_time(rows):
     opens_by_hour, opens_by_weekday = [0] * 24, [0] * 7
     sent_by_weekday, opened_by_send_weekday = [0] * 7, [0] * 7
     for row in rows:
+        # A row may stand for several mails with the same minute (key "n"), which keeps the query small.
+        weight = cint(row.get("n")) or 1
         sent = _local(row.get("released"))
         if sent:
-            sent_by_weekday[sent.weekday()] += 1
+            sent_by_weekday[sent.weekday()] += weight
             if cint(row.get("opened")):
-                opened_by_send_weekday[sent.weekday()] += 1
+                opened_by_send_weekday[sent.weekday()] += weight
         opened = _local(row.get("opened_on")) if cint(row.get("opened")) else None
         if opened:
-            opens_by_hour[opened.hour] += 1
-            opens_by_weekday[opened.weekday()] += 1
+            opens_by_hour[opened.hour] += weight
+            opens_by_weekday[opened.weekday()] += weight
     weekdays = [
         {"weekday": day, "sent": sent_by_weekday[day], "opened": opened_by_send_weekday[day], "open_rate": _pct(opened_by_send_weekday[day], sent_by_weekday[day])}
         for day in range(7)
@@ -238,18 +265,35 @@ def get_send_time_insights(days=90):
     if not names:
         return {**_bucket_send_time([]), "days": days, "truncated": False}
     first = getdate(nowdate()) - timedelta(days=days)
-    rows = frappe.db.sql(
+    # Counted in SQL per minute, not per mail: the hour and weekday are taken in Swiss time afterwards, and a
+    # minute (not an hour) keeps that right for a site time zone with a half-hour offset.
+    where = f"""{_where(names)} and ec.custom_released_at >= %s
+            and ec.custom_delivery_status in ('Sent', 'Bounced', 'Soft-Bounced', 'Marked As Spam')"""
+    sent = frappe.db.sql(
         f"""
-        select ec.custom_released_at released, ec.custom_opened opened, ec.custom_opened_on opened_on
+        select date_format(ec.custom_released_at, '%%Y-%%m-%%d %%H:%%i:00') released, ec.custom_opened opened, count(*) n
         from `tabEmail Campaign` ec
-        where {_where(names)} and ec.custom_released_at >= %s
-            and ec.custom_delivery_status in ('Sent', 'Bounced', 'Soft-Bounced', 'Marked As Spam')
+        where {where}
+        group by 1, 2
         limit {SEND_TIME_MAX_ROWS + 1}
         """,
         [*names, first],
         as_dict=True,
     )
-    return {**_bucket_send_time(rows[:SEND_TIME_MAX_ROWS]), "days": days, "truncated": len(rows) > SEND_TIME_MAX_ROWS}
+    opens = frappe.db.sql(
+        f"""
+        select date_format(ec.custom_opened_on, '%%Y-%%m-%%d %%H:%%i:00') opened_on, 1 opened, count(*) n
+        from `tabEmail Campaign` ec
+        where {where} and ec.custom_opened = 1 and ec.custom_opened_on is not null
+        group by 1
+        limit {SEND_TIME_MAX_ROWS + 1}
+        """,
+        [*names, first],
+        as_dict=True,
+    )
+    truncated = len(sent) > SEND_TIME_MAX_ROWS or len(opens) > SEND_TIME_MAX_ROWS
+    rows = sent[:SEND_TIME_MAX_ROWS] + opens[:SEND_TIME_MAX_ROWS]
+    return {**_bucket_send_time(rows), "days": days, "truncated": truncated}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -656,7 +700,7 @@ def get_report(scope="campaign", value=None, days=30, from_date=None, to_date=No
         "links": _link_clicks(names),
         "utm": _utm_values(names),
         "trend": _trend(names, first_day, last_day),
-        "benchmark": _benchmark(names),
+        "benchmark": _cached_benchmark(names),
         "clients": _clients(names),
         "campaign_count": len(names),
         "days": (last_day - first_day).days + 1,

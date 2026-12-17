@@ -36,6 +36,42 @@ class TestReplyToChoice(IntegrationTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				studio._reply_to_choice("other@megasol.ch", "CAMP-1")
 
+	def _user_without_email_account_access(self):
+		email = "zz-reply-to-designer@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc({"doctype": "User", "email": email, "first_name": "ZZ Reply", "send_welcome_email": 0,
+				"roles": [{"role": "Email Designer"}]}).insert(ignore_permissions=True)
+		return email
+
+	def test_a_user_who_cannot_read_email_accounts_gets_no_mailbox_as_reply_to(self):
+		user = self._user_without_email_account_access()
+		self.assertTrue(email_marketing.reply_to_choices())  # Administrator sees the mailboxes
+		frappe.set_user(user)
+		try:
+			self.assertFalse(frappe.has_permission("Email Account", "read"))
+			self.assertEqual(email_marketing.reply_to_choices(), [])
+			mailbox = frappe.get_all("Email Account", filters={"enable_outgoing": 1}, pluck="email_id", limit=1)
+		finally:
+			frappe.set_user("Administrator")
+		frappe.set_user(user)
+		try:
+			with self.assertRaises(frappe.ValidationError):
+				studio._reply_to_choice(mailbox[0])
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_the_legacy_reply_to_of_a_campaign_the_user_cannot_read_is_refused(self):
+		campaign = frappe.get_doc({"doctype": "Campaign", "campaign_name": f"ZZ Reply-To {frappe.generate_hash(length=6)}"}).insert()
+		frappe.db.set_value("Campaign", campaign.name, "custom_reply_to", "legacy@example.com")
+		self.assertEqual(studio._reply_to_choice("legacy@example.com", campaign.name), "legacy@example.com")
+		frappe.set_user(self._user_without_email_account_access())
+		try:
+			self.assertFalse(frappe.has_permission("Campaign", "read", doc=campaign.name))
+			with self.assertRaises(frappe.ValidationError):
+				studio._reply_to_choice("legacy@example.com", campaign.name)
+		finally:
+			frappe.set_user("Administrator")
+
 	def _bootstrap(self, may_read_accounts=True):
 		accounts = [
 			frappe._dict(name="Mailgun", email_id="marketing@megasol.ch", default_outgoing=1),

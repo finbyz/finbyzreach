@@ -34,8 +34,12 @@ class TestEmailSenderFields(IntegrationTestCase):
 		with patch.object(frappe.db, "get_value", return_value=0):
 			with self.assertRaisesRegex(frappe.ValidationError, "not enabled for outgoing mail"):
 				languages._validate_sender(doc)
-		with patch.object(frappe.db, "get_value", return_value=1):
+		with patch.object(frappe.db, "get_value", return_value=1), \
+			patch.object(languages.frappe, "get_cached_doc", return_value=frappe._dict(doctype="Email Account")), \
+			patch.object(languages, "check_doc_permission") as check:
 			languages._validate_sender(doc)
+		check.assert_called_once()
+		self.assertEqual(check.call_args.args[1], "read")
 
 	def test_reply_to_must_be_an_email_address(self):
 		with self.assertRaisesRegex(frappe.ValidationError, "not an email address"):

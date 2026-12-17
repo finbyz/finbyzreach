@@ -6,6 +6,7 @@ import frappe
 from finbyzreach.permission_messages import can_list, check_doc_permission, require_permission
 from frappe import _
 from frappe.query_builder.functions import Count
+from frappe.utils import cint
 
 from finbyzreach import email_marketing
 
@@ -147,7 +148,6 @@ def preview_segment_audience(segment_name, limit=None):
 	doc = frappe.get_doc("Reach Segment", segment_name)
 	check_doc_permission(doc, "read")
 	from finbyzreach.segment_service import member_names
-	from frappe.utils import cint
 	return member_names(doc, limit=max(1, min(cint(limit) or 200, 1000)))
 
 
@@ -268,7 +268,6 @@ def retry_segment_snapshot(segment_name):
 @frappe.whitelist(methods=['POST'])
 def preview_segment_page(segment_name=None, definition=None, after=None, page_length=50, search=None, include_count=1, sort_by=None, sort_order='asc'):
     """SQL pagination: never return/download the complete audience for a page."""
-    from frappe.utils import cint
     from finbyzreach.segment_service import member_query, parsed_list
     if definition and segment_name and not frappe.has_permission('Reach Segment', 'write', doc=segment_name):
         # A read-only user cannot edit filters, so show the saved segment instead of refusing.
@@ -473,7 +472,6 @@ def _exclusion_reasons(doc, names, detailed=True):
 @frappe.whitelist(methods=['GET'])
 def excluded_segment_records(segment_name, start=0, with_paging=0, search=None):
     """Excluded tab: search, the segment's columns, reason, who and when."""
-    from frappe.utils import cint
     doc = _segment(segment_name)
     all_names = [row[0] for row in excluded_query(doc, search).offset(max(0, cint(start))).limit(51).run()]
     names = all_names[:50]
@@ -491,7 +489,6 @@ def excluded_segment_records(segment_name, start=0, with_paging=0, search=None):
 
 @frappe.whitelist(methods=['POST'])
 def duplicate_segment(segment_name, new_name, copy_members=0):
-    from frappe.utils import cint
     from finbyzreach.segment_service import MEMBER, EXCLUSION, _insert_members, member_names
     doc = _segment(segment_name)
     require_ready(doc)
@@ -525,7 +522,6 @@ def duplicate_segment(segment_name, new_name, copy_members=0):
 def record_segments(doctype, name, after=None, paginated=0):
     """Bounded widget lookup; one UNION query per page of readable definitions."""
     from finbyzreach.segment_service import member_query, AUDIENCE_TYPES
-    from frappe.utils import cint
     from pypika.terms import ValueWrapper
     if doctype not in AUDIENCE_TYPES:
         frappe.throw(_('Unsupported segment audience'))
@@ -811,7 +807,6 @@ def _change_segments(names, change):
 @frappe.whitelist(methods=['POST'])
 def set_segments_archived(names, archived=1):
     """SEG-32: archive or restore segments. An archived segment is hidden from lists and pickers."""
-    from frappe.utils import cint
     flag = 1 if cint(archived) else 0
 
     def change(doc):

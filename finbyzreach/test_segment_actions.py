@@ -38,6 +38,26 @@ class TestSegmentActions(IntegrationTestCase):
 		self.assertEqual(result["failed"][0]["name"], "ZZTEST does not exist")
 		self.assertTrue(result["failed"][0]["reason"])
 
+	def test_a_segment_whose_save_fails_after_writing_is_rolled_back_and_the_others_still_change(self):
+		from unittest.mock import patch
+
+		from finbyzreach.finbyzreach.doctype.reach_segment.reach_segment import ReachSegment
+
+		def fail_for_first(doc, *args, **kwargs):
+			if doc.name == self.segments[0]:
+				frappe.throw("A hook of another app refused this segment")
+
+		def archive(doc):
+			doc.archived = 1
+
+		# on_update runs after the row is written, like a doc_event of another app that raises late.
+		with patch.object(ReachSegment, "on_update", fail_for_first, create=True):
+			result = segments._change_segments(json.dumps(self.segments), archive)
+		self.assertEqual(result["done"], [self.segments[1]])
+		self.assertEqual([row["name"] for row in result["failed"]], [self.segments[0]])
+		self.assertEqual(frappe.db.get_value("Reach Segment", self.segments[0], "archived"), 0)
+		self.assertEqual(frappe.db.get_value("Reach Segment", self.segments[1], "archived"), 1)
+
 	def test_nothing_chosen_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
 			segments.set_segments_archived([], 1)

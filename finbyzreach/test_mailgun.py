@@ -540,22 +540,105 @@ class TestMailgunSenderId(TestCase):
 					self.assertTrue(5 <= len(ORIGINAL_SENDER_ID()) <= 15)
 
 
+class TestMailgunWebhookEndpoint(TestCase):
+	"""The public endpoint with `?account=`: the 401 paths and the result, through webhook() itself."""
+
+	def setUp(self):
+		from finbyzreach.mailgun import endpoint
+
+		self.endpoint = endpoint
+		self.row = MagicMock(webhook_key="keyA", email_account="Account A")
+		self.row.name = "ROW-A"
+		self.row.get_password.return_value = KEY
+		self.previous_user = frappe.session.user
+		self.addCleanup(frappe.set_user, self.previous_user)
+		for target in (
+			patch.object(config, "enabled", return_value=True),
+			patch.object(config, "accounts", return_value=[self.row]),
+			patch.object(endpoint.frappe, "get_cached_doc", return_value=frappe._dict(signature_max_age_minutes=480)),
+			patch.object(endpoint.frappe.db, "get_value", return_value="Account A"),
+			patch.object(endpoint.frappe.db, "commit"),
+			patch.object(endpoint.counters, "note_event"),
+			patch.object(endpoint.auth, "claim_signature", return_value=True),
+		):
+			target.start()
+			self.addCleanup(target.stop)
+
+	def call(self, account="keyA", payload=None, signature=None):
+		payload = {"signature": signature or sign(), "event-data": {"event": "delivered"}} if payload is None else payload
+		request = MagicMock(args={"account": account} if account is not None else {})
+		request.get_json.return_value = payload
+		with patch.object(self.endpoint.frappe, "request", request, create=True):
+			return self.endpoint.webhook()
+
+	def test_a_valid_event_for_its_own_url_is_applied_for_that_rows_account(self):
+		with patch.object(self.endpoint.events, "apply_event", return_value="applied") as apply_event:
+			self.assertEqual(self.call(), {"result": "applied"})
+		apply_event.assert_called_once_with({"event": "delivered"}, "Account A")
+
+	def test_an_event_of_another_account_is_reported_as_such(self):
+		with patch.object(self.endpoint.events, "apply_event", return_value="other account"):
+			self.assertEqual(self.call(), {"result": "other account"})
+
+	def test_no_account_a_wrong_account_or_a_wrong_key_is_refused(self):
+		for account, signature in ((None, None), ("", None), ("keyB", None), ("keyA", sign(key="someone else's key"))):
+			with self.subTest(account=account), patch.object(self.endpoint.events, "apply_event") as apply_event:
+				with self.assertRaises(frappe.AuthenticationError):
+					self.call(account=account, signature=signature)
+			apply_event.assert_not_called()
+
+	def test_a_payload_that_is_not_an_object_is_refused(self):
+		with self.assertRaises(frappe.AuthenticationError):
+			self.call(payload=["not", "an", "object"])
+
+	def test_a_replayed_event_is_not_applied_twice(self):
+		with patch.object(self.endpoint.auth, "claim_signature", return_value=False), \
+			patch.object(self.endpoint.events, "apply_event") as apply_event:
+			self.assertEqual(self.call(), {"result": "already recorded"})
+		apply_event.assert_not_called()
+
+	def test_nothing_is_accepted_while_mailgun_events_are_off(self):
+		with patch.object(config, "enabled", return_value=False), self.assertRaises(frappe.PermissionError):
+			self.call()
+
+
 class TestMailgunSingleKeyPatch(TestCase):
-	def run_patch(self, enabled, rows, old_key):
+	def run_patch(self, enabled, rows, old_key, accounts=("Account A",), key="old-key", save_error=None):
 		from finbyzreach.patches.v1_0 import warn_mailgun_single_key_removed as patch_module
 
+		settings = MagicMock()
+		settings.save.side_effect = save_error
 		with patch.object(patch_module.frappe, "db", new_callable=MagicMock) as db, \
 			patch.object(patch_module, "old_key_exists", return_value=old_key), \
+			patch.object(patch_module, "get_decrypted_password", return_value=key), \
+			patch.object(patch_module.frappe, "get_all", return_value=list(accounts)), \
+			patch.object(patch_module.frappe, "get_doc", return_value=settings), \
 			patch.object(patch_module.frappe, "log_error") as log_error:
 			db.get_single_value.return_value = enabled
 			db.count.return_value = rows
 			patch_module.execute()
+		self.settings, self.db = settings, db
 		return log_error
 
-	def test_notes_a_site_that_had_mailgun_on_with_the_old_key_and_no_rows(self):
+	def test_a_single_outgoing_account_gets_the_old_key_as_its_row(self):
 		log_error = self.run_patch(enabled=1, rows=0, old_key=True)
-		log_error.assert_called_once()
-		self.assertIn("account row", log_error.call_args.kwargs["title"])
+		self.settings.append.assert_called_once_with(
+			"accounts", {"enabled": 1, "email_account": "Account A", "webhook_signing_key": "old-key"}
+		)
+		self.settings.save.assert_called_once()
+		self.db.delete.assert_called_once()
+		self.assertIn("replace the webhook URL", log_error.call_args.kwargs["title"])
+
+	def test_several_or_no_outgoing_accounts_leave_a_note_instead_of_a_guess(self):
+		for accounts in (("Account A", "Account B"), ()):
+			log_error = self.run_patch(enabled=1, rows=0, old_key=True, accounts=accounts)
+			self.settings.append.assert_not_called()
+			self.assertIn("add an account row", log_error.call_args.kwargs["title"])
+
+	def test_a_row_that_cannot_be_saved_leaves_the_note(self):
+		log_error = self.run_patch(enabled=1, rows=0, old_key=True, save_error=frappe.ValidationError("no"))
+		self.db.delete.assert_not_called()
+		self.assertIn("add an account row", log_error.call_args.kwargs["title"])
 
 	def test_stays_quiet_when_there_is_nothing_to_warn_about(self):
 		for enabled, rows, old_key in ((0, 0, True), (1, 1, True), (1, 0, False)):

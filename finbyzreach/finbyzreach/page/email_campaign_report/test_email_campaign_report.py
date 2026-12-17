@@ -467,6 +467,33 @@ class SendTimeAndBenchmarkTest(TestCase):
         self.assertEqual(data["best_hour"], 11)
         self.assertEqual(data["best_weekday"], 0)
 
+    def test_a_row_that_stands_for_several_mails_counts_that_many_times(self):
+        rows = [
+            {"released": "2026-12-14 14:30:00", "opened": 1, "n": 3},
+            {"released": "2026-12-14 14:30:00", "opened": 0, "n": 1},
+            {"opened_on": "2026-12-14 15:30:00", "opened": 1, "n": 3},
+        ]
+        with patch.object(report.frappe.utils, "get_system_timezone", return_value="Asia/Kolkata"):
+            data = report._bucket_send_time(rows)
+        self.assertEqual(data["send_weekdays"][0], {"weekday": 0, "sent": 4, "opened": 3, "open_rate": 75.0})
+        self.assertEqual(data["opens_by_hour"][11], 3)
+        self.assertEqual(data["total_opens"], 3)
+
+    def test_the_benchmark_is_cached_per_user_and_a_missing_one_is_cached_too(self):
+        store = {}
+        cache = MagicMock()
+        cache.get_value.side_effect = store.get
+        cache.set_value.side_effect = lambda key, value, expires_in_sec=None: store.__setitem__(key, value)
+        with patch.object(report.frappe, "cache", cache), patch.object(report, "_benchmark", return_value={"campaigns": 3}) as bench:
+            self.assertEqual(report._cached_benchmark(["B", "A"]), {"campaigns": 3})
+            self.assertEqual(report._cached_benchmark(["A", "B"]), {"campaigns": 3})
+        bench.assert_called_once()
+        store.clear()
+        with patch.object(report.frappe, "cache", cache), patch.object(report, "_benchmark", return_value=None) as bench:
+            self.assertIsNone(report._cached_benchmark(["A"]))
+            self.assertIsNone(report._cached_benchmark(["A"]))
+        bench.assert_called_once()
+
     def test_benchmark_is_your_average_over_the_other_campaigns_and_needs_enough_mail(self):
         rows = [
             frappe._dict(campaign_name="Old A", eligible=60, sent=60, failed=0, hard_bounce=0, soft_bounce=0, spam=0, opened=30, clicked=6, unsubscribed=0, replied=0, skipped=0),

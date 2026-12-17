@@ -87,8 +87,10 @@ def _source_options():
 		if frappe.db.exists("Email Subscription Event", {"source": ["like", prefix + "%"]}):
 			options.append(label)
 	own = [prefix + "%" for prefix, _ in SOURCE_GROUPS]
-	rows = frappe.get_all("Email Subscription Event", filters=[["source", "not like", pattern] for pattern in own] + [["source", "is", "set"]],
-		pluck="source", distinct=True, order_by="source asc", limit_page_length=200)
+	filters = [["source", "not like", pattern] for pattern in own] + [["source", "is", "set"]]
+	rows = frappe.get_all(
+		"Email Subscription Event", filters=filters, pluck="source", distinct=True, order_by="source asc", limit_page_length=200
+	)
 	return sorted(set(options)) + [value for value in rows if value]
 
 
