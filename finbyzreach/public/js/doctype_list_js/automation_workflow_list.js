@@ -6,7 +6,9 @@ frappe.listview_settings["Automation Workflow"] = frappe.listview_settings["Auto
     settings.onload = function (listview) {
         previous?.(listview);
         // WF-02: the button says "New workflow", not the technical "Add Automation Workflow". The
-        // list sets its button again on every refresh, so the label is set after each of those.
+        // list sets its button again on every refresh, so the label is set after each of those. Frappe's
+        // list view has no setting for this label (list_view.js builds it from "Add {0}"), so the method
+        // is wrapped, and only when it exists: if a Frappe release renames it, the default label stays.
         if (!listview._new_workflow_label && typeof listview.set_primary_action === "function") {
             listview._new_workflow_label = true;
             const setPrimary = listview.set_primary_action.bind(listview);
