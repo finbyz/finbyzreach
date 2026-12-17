@@ -8,6 +8,7 @@ Apple Mail Privacy Protection) hide the real device, so "Unknown" is a normal an
 import re
 
 import frappe
+from frappe.database.utils import commit_after_response
 
 PIXEL_PATH = "/api/method/frappe.core.doctype.communication.email.mark_email_as_seen"
 
@@ -52,16 +53,21 @@ def note_client(communication, user_agent):
 	if not rows:
 		return False
 	client, device = classify(user_agent)
-	for name in rows:
-		frappe.db.set_value("Email Campaign", name, {"custom_open_client": client, "custom_open_device": device}, update_modified=False)
-	frappe.db.commit()
+
+	def write():
+		for name in rows:
+			frappe.db.set_value("Email Campaign", name, {"custom_open_client": client, "custom_open_device": device}, update_modified=False)
+
+	# Written and committed after the image is sent, like Frappe's own mark_email_as_seen: the open
+	# is a request nobody is logged in for, so it must not wait for or break on the write.
+	commit_after_response(write)
 	return True
 
 
 def before_request():
 	"""Runs for every request, so it looks at the path first. A failure must never break the tracking image."""
 	request = getattr(frappe.local, "request", None)
-	if not request or request.path != PIXEL_PATH:
+	if not request or request.path != PIXEL_PATH or getattr(frappe.flags, "read_only", False):
 		return
 	try:
 		note_client(frappe.form_dict.get("name"), request.headers.get("User-Agent"))

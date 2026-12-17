@@ -18,6 +18,9 @@ def sign(timestamp=None, token="tok123", key=KEY):
 	return {"timestamp": timestamp, "token": token, "signature": hmac.new(key.encode(), (timestamp + token).encode(), hashlib.sha256).hexdigest()}
 
 
+ORIGINAL_SENDER_ID = headers.sender_id
+
+
 class TestMailgunSignature(TestCase):
 	def test_valid_signature_is_accepted(self):
 		self.assertTrue(auth.signature_valid(KEY, sign(), 1440))
@@ -468,6 +471,12 @@ class TestMailgunFeedbackId(TestCase):
 		queue.get.side_effect = lambda key: email_account if key == "email_account" else None
 		return queue
 
+	def setUp(self):
+		super().setUp()
+		patcher = patch.object(headers, "sender_id", return_value="megasol")
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
 	def test_feedback_id_names_the_campaign_and_the_mail_type_never_one_mail(self):
 		campaign = frappe._dict(name="Spring Sale 2026", custom_subscription_topic="Product News")
 		self.assertEqual(headers.feedback_id(campaign), "Spring-Sale-2026:Product-News::megasol")
@@ -479,7 +488,6 @@ class TestMailgunFeedbackId(TestCase):
 		self.assertNotIn("\r", value)
 		self.assertEqual(len(value.split(":")), 4)
 		self.assertTrue(value.endswith(":megasol"))
-		self.assertTrue(5 <= len(headers.FEEDBACK_SENDER_ID) <= 15)
 
 	def test_header_is_added_for_a_mailgun_account(self):
 		queue = self.queue()
@@ -513,6 +521,23 @@ class TestMailgunFeedbackId(TestCase):
 			patch.object(config, "sends_through_mailgun", return_value=True):
 			headers.add_feedback_id_header(queue, frappe._dict(name="C1"))
 		queue.db_set.assert_called_once()
+
+
+class TestMailgunSenderId(TestCase):
+	def test_the_setting_wins(self):
+		with patch.object(headers.frappe.db, "get_single_value", return_value=" ClientOne "):
+			self.assertEqual(ORIGINAL_SENDER_ID(), "ClientOne")
+
+	def test_without_a_setting_the_site_name_is_used(self):
+		with patch.object(headers.frappe.db, "get_single_value", return_value=None):
+			for site, expected in (
+				("megasol.finbyz.com", "megasol"),
+				("erp.finbyz.tech", "erpreach"),
+				("a-very-long-client-name.example.com", "averylongclient"),
+			):
+				with patch.object(headers.frappe.local, "site", site, create=True):
+					self.assertEqual(ORIGINAL_SENDER_ID(), expected)
+					self.assertTrue(5 <= len(ORIGINAL_SENDER_ID()) <= 15)
 
 
 class TestMailgunSingleKeyPatch(TestCase):

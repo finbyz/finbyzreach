@@ -792,6 +792,9 @@ def _change_segments(names, change):
     """
     done, failed = [], []
     for name in _segment_names(names):
+        # A hook that raises after the row is written must not leave a half-saved segment behind.
+        save_point = 'bulk_segment_change'
+        frappe.db.savepoint(save_point)
         try:
             doc = frappe.get_doc('Reach Segment', name)
             check_doc_permission(doc, 'write')
@@ -799,6 +802,7 @@ def _change_segments(names, change):
             doc.save()
             done.append(name)
         except (frappe.ValidationError, frappe.PermissionError, frappe.DoesNotExistError) as error:
+            frappe.db.rollback(save_point=save_point)
             failed.append(dict(name=name, reason=frappe.utils.strip_html(str(error))))
             frappe.clear_last_message()
     return dict(done=done, failed=failed)

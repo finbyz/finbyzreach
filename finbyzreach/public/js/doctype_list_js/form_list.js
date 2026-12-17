@@ -14,7 +14,7 @@ frappe.megasol_marketing.new_form = async function (shell) {
         folders = [];
     }
     // The DocType list can take a few seconds the first time, so the dialog opens first and fills it in.
-    let doctypes = [];
+    let doctypes = [], doctypesLoaded = false;
     const SINGLE = __("Single page"), MULTI = __("Multi-page");
     const dialog = new frappe.ui.Dialog({
         title: __("Build a form"),
@@ -33,6 +33,10 @@ frappe.megasol_marketing.new_form = async function (shell) {
         primary_action_label: __("Create draft"),
         async primary_action(values) {
             const target = (values.target || "").trim();
+            if (target && !doctypesLoaded) {
+                frappe.msgprint(__("The DocType list is still loading. Try again in a moment."));
+                return;
+            }
             if (target && !doctypes.includes(target)) {
                 frappe.msgprint(__("Pick a DocType from the list, or leave it empty."));
                 return;
@@ -51,6 +55,7 @@ frappe.megasol_marketing.new_form = async function (shell) {
     dialog.show();
     frappe.call({method: "forms_pro.api.form.get_doctype_list"}).then(({message}) => {
         doctypes = message || [];
+        doctypesLoaded = true;
         // Autocomplete keeps its own list; set_df_property would not refresh the dropdown.
         dialog.get_field("target").set_data(doctypes);
         // "Lead" was filled in before this user's own permissions were known. If
@@ -61,6 +66,7 @@ frappe.megasol_marketing.new_form = async function (shell) {
             dialog.set_value("target", doctypes.includes("Contact") ? "Contact" : "");
         }
     }).catch(() => {
+        doctypesLoaded = true;
         if ((dialog.get_value("target") || "").trim() === "Lead") dialog.set_value("target", "");
     });
 };

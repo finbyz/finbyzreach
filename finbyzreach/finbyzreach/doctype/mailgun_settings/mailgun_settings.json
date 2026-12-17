@@ -7,6 +7,7 @@
  "field_order": [
   "enabled",
   "signature_max_age_minutes",
+  "feedback_sender_id",
   "accounts_section",
   "accounts",
   "activity_section",
@@ -29,6 +30,14 @@
    "default": "480",
    "depends_on": "enabled",
    "description": "Mailgun repeats an event for up to 8 hours when this site does not answer, so keep this at 480 or more; a longer window also lets a captured event be replayed for longer. The lowest value accepted is 60."
+  },
+  {
+   "fieldname": "feedback_sender_id",
+   "fieldtype": "Data",
+   "label": "Gmail Feedback-ID Sender ID",
+   "depends_on": "enabled",
+   "length": 15,
+   "description": "Campaign mail through Mailgun carries a Feedback-ID header ending in this value, so Google Postmaster Tools can show this site's spam rate. 5 to 15 letters and digits. Leave it empty to use the first part of the site name, and do not change it later."
   },
   {
    "fieldname": "accounts_section",

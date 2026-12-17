@@ -923,7 +923,11 @@ def _reply_to_choice(value, campaign_name=None):
 	value = str(value or "").strip()
 	if not value or value == email_marketing.REPLY_TO_OWNER:
 		return value
-	if campaign_name and value == str(frappe.db.get_value("Campaign", campaign_name, "custom_reply_to") or "").strip():
+	if (
+		campaign_name
+		and frappe.has_permission("Campaign", ptype="read", doc=campaign_name)
+		and value == str(frappe.db.get_value("Campaign", campaign_name, "custom_reply_to") or "").strip()
+	):
 		return value
 	if value.lower() not in {address.lower() for address in email_marketing.reply_to_choices()}:
 		frappe.throw(_("Choose the Reply-To from the list."), title=_("Reply-To"))

@@ -1488,6 +1488,39 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 			create_visual_template(
 				master_name, subject="Bad type", template_doctype=EMAIL_TEMPLATE_MASTER_DOCTYPE, email_type="No such type"
 			)
+	def test_a_master_made_before_the_type_was_required_can_still_be_saved(self):
+		master_name = f"_Test Builder Master {frappe.generate_hash(length=8)}"
+		create_visual_template(
+			master_name, subject="Old master", template_doctype=EMAIL_TEMPLATE_MASTER_DOCTYPE, email_type=_active_email_type()
+		)
+		frappe.db.set_value(EMAIL_TEMPLATE_MASTER_DOCTYPE, master_name, "custom_email_type", None)
+		master = frappe.get_doc(EMAIL_TEMPLATE_MASTER_DOCTYPE, master_name)
+		master.subject = "Edited"
+		master.save()
+		self.assertEqual(frappe.db.get_value(EMAIL_TEMPLATE_MASTER_DOCTYPE, master_name, "subject"), "Edited")
+
+	def test_a_user_who_cannot_read_an_email_account_cannot_make_an_email_send_from_it(self):
+		from finbyzreach.email_template_builder import languages
+
+		account = frappe.get_all("Email Account", filters={"enable_outgoing": 1}, pluck="name", limit=1)[0]
+		email = frappe.new_doc("Email Template")
+		email.custom_email_account = account
+		email_user = "zz-email-designer-only@example.com"
+		if not frappe.db.exists("User", email_user):
+			frappe.get_doc(
+				{"doctype": "User", "email": email_user, "first_name": "ZZ Designer", "send_welcome_email": 0,
+				 "roles": [{"role": "Email Designer"}]}
+			).insert(ignore_permissions=True)
+		languages._validate_sender(email)  # Administrator may read every account.
+		previous_user = frappe.session.user
+		try:
+			frappe.set_user(email_user)
+			self.assertFalse(frappe.has_permission("Email Account", "read"))
+			with self.assertRaises(frappe.PermissionError):
+				languages._validate_sender(email)
+		finally:
+			frappe.set_user(previous_user)
+
 	def test_builder_target_doctype_is_allowlisted(self):
 		self.assertEqual(normalize_template_doctype(None), "Email Template")
 		self.assertEqual(normalize_template_doctype(EMAIL_TEMPLATE_MASTER_DOCTYPE), EMAIL_TEMPLATE_MASTER_DOCTYPE)

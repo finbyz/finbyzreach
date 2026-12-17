@@ -58,7 +58,7 @@ frappe.megasol_marketing.workflow_list_actions = function (listview) {
         if (!row) return;
         frappe.prompt([{fieldname: "title", fieldtype: "Data", label: __("Name"), reqd: 1, default: row.title || row.name}], async values => {
             await frappe.call({method: API + "rename_workflow", type: "POST", args: envelope(row.name, {title: values.title})});
-            done(__("Renamed to {0}", [values.title]));
+            done(__("Renamed to {0}", [frappe.utils.escape_html(values.title)]));
         }, __("Rename workflow"), __("Rename"));
     });
     listview.page.add_action_item(__("Pause"), () => setState("PAUSED", __("Paused")));

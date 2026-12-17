@@ -55,6 +55,9 @@ def validate_metadata(doc, method=None):
 	# Only a new or changed language is checked: an email in a language that was removed later can still be edited.
 	if language and (doc.is_new() or doc.has_value_changed("custom_language")) and language not in email_languages():
 		frappe.throw(_("Choose a language from the language list"))
+	# New masters need a type. Masters made before the type was required can still be saved without one.
+	if doc.doctype == "Email Template Master" and doc.is_new() and not doc.get("custom_email_type"):
+		frappe.throw(_("Choose an email type"), title=_("Email Type"))
 	if doc.get("custom_email_type"):
 		from finbyzreach.consent import email_policy
 		if not email_policy(doc.custom_email_type).available:
@@ -74,6 +77,9 @@ def _validate_sender(doc):
 	if account and (doc.is_new() or doc.has_value_changed("custom_email_account")):
 		if not frappe.db.get_value("Email Account", account, "enable_outgoing"):
 			frappe.throw(_("Email Account {0} is not enabled for outgoing mail").format(frappe.bold(account)))
+		# The Link picker hides accounts the user may not read, but link validation does not check
+		# permission, and workflows send this email from the account. Campaigns make the same check.
+		check_doc_permission(frappe.get_cached_doc("Email Account", account), "read")
 	reply_to = (doc.get("custom_reply_to") or "").strip()
 	if reply_to:
 		from frappe.utils import validate_email_address

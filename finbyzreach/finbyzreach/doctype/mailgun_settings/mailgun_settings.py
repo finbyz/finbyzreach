@@ -1,4 +1,5 @@
 import ipaddress
+import re
 from urllib.parse import urlparse
 
 import frappe
@@ -16,12 +17,19 @@ class MailgunSettings(Document):
 	def validate(self):
 		if cint(self.enabled) and cint(self.signature_max_age_minutes) < 60:
 			frappe.throw(_("Accept events at least 60 minutes old, so repeated events are not lost."))
+		self.validate_sender_id()
 		self.keep_stored_activity()
 		self.validate_accounts()
 		self.warn_if_url_unreachable()
 
 	def on_update(self):
 		self.delete_removed_signing_keys()
+
+	def validate_sender_id(self):
+		value = (self.feedback_sender_id or "").strip()
+		if value and not re.fullmatch(r"[A-Za-z0-9]{5,15}", value):
+			frappe.throw(_("The Feedback-ID Sender ID needs 5 to 15 letters and digits."))
+		self.feedback_sender_id = value
 
 	def keep_stored_activity(self):
 		"""Keep the counters the webhook wrote, not the ones the form loaded."""

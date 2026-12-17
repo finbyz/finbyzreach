@@ -3,11 +3,28 @@
 import json
 import re
 
+import frappe
+
 from finbyzreach.mailgun import config
 
 # Gmail reports spam only as a rate per Feedback-ID identifier (Google Postmaster Tools), never per person.
 # Google wants a SenderId of 5 to 15 characters that stays the same across the mail stream.
-FEEDBACK_SENDER_ID = "megasol"
+SENDER_ID_MIN, SENDER_ID_MAX = 5, 15
+
+
+def sender_id():
+	"""The SenderId of this site: the field on Mailgun Settings, else made from the site name.
+
+	Set the field once and leave it, because Google groups its spam rate by this value.
+	"""
+	chosen = str(frappe.db.get_single_value(config.SETTINGS, "feedback_sender_id") or "").strip()
+	return chosen or default_sender_id()
+
+
+def default_sender_id():
+	"""First part of the site name (megasol.example.com gives megasol), padded when it is too short."""
+	name = re.sub(r"[^A-Za-z0-9]", "", str(frappe.local.site or "").split(".")[0])
+	return (name + "reach")[:SENDER_ID_MAX] if len(name) < SENDER_ID_MIN else name[:SENDER_ID_MAX]
 
 
 def add_variables_header(queue):
@@ -40,7 +57,7 @@ def feedback_id(campaign):
 			_feedback_part(campaign.get("name")),
 			_feedback_part(campaign.get("custom_subscription_topic")),
 			"",
-			FEEDBACK_SENDER_ID,
+			sender_id(),
 		)
 	)
 

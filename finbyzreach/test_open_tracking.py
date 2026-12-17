@@ -38,7 +38,7 @@ class TestNoteClient(TestCase):
 		db.set_value.assert_called_once_with(
 			"Email Campaign", "EC-1", {"custom_open_client": "Apple Mail", "custom_open_device": "Mobile"}, update_modified=False
 		)
-		db.commit.assert_called_once()
+		db.commit.assert_not_called()
 
 	def test_a_later_open_or_a_mail_outside_a_campaign_changes_nothing(self):
 		with patch.object(tracking.frappe, "get_all", return_value=[]), patch.object(tracking.frappe, "db", new_callable=MagicMock) as db:
