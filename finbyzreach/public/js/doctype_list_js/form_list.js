@@ -1,9 +1,10 @@
 frappe.listview_settings["Form"] = frappe.listview_settings["Form"] || {};
 frappe.provide("frappe.megasol_marketing");
 
-// FB-01: one "New form" dialog for Start > Build a form and Forms > Add new. The team is chosen on
-// the server (the user's current Forms Pro team). Any characters work in the name; the answers go to
-// a list of their own or to an existing DocType such as Lead or Contact; single or multi-page.
+// FB-01, FB-10: one "New form" dialog for Start > Build a form and Forms > Add new. The team is
+// chosen on the server (the user's current Forms Pro team). Any characters work in the name; single
+// or multi-page; the target defaults to Lead (else Contact, else nothing) so leaving it alone no
+// longer creates a new DocType by accident -- clearing the field is a deliberate "list of its own".
 frappe.megasol_marketing.new_form = async function (shell) {
     shell = shell || frappe.app?.sidebar?.current_module || "";
     let folders = [];
@@ -23,7 +24,8 @@ frappe.megasol_marketing.new_form = async function (shell) {
             {fieldname: "pages", fieldtype: "Select", label: __("Pages"), options: [SINGLE, MULTI].join("\n"), default: SINGLE,
                 description: __("Multi-page starts with two steps and a Next button.")},
             {fieldname: "target", fieldtype: "Autocomplete", label: __("Save the answers in"), options: [],
-                description: __("Empty: a new list just for this form. Pick Lead or Contact to create or update those records.")},
+                default: "Lead",
+                description: __("Each answer creates or updates a record there. Clear the field for a list just for this form.")},
             {fieldname: "folder", fieldtype: "Select", label: __("Folder"),
                 options: [{label: __("No folder"), value: ""}, ...folders.map(row => ({label: row.folder_name || row.name, value: row.name}))],
                 default: ""},
@@ -51,7 +53,16 @@ frappe.megasol_marketing.new_form = async function (shell) {
         doctypes = message || [];
         // Autocomplete keeps its own list; set_df_property would not refresh the dropdown.
         dialog.get_field("target").set_data(doctypes);
-    }).catch(() => {});
+        // "Lead" was filled in before this user's own permissions were known. If
+        // they may not create Lead records, fall back to Contact, else to a list
+        // of its own, rather than block Create with an invalid default.
+        const current = (dialog.get_value("target") || "").trim();
+        if (current && !doctypes.includes(current)) {
+            dialog.set_value("target", doctypes.includes("Contact") ? "Contact" : "");
+        }
+    }).catch(() => {
+        if ((dialog.get_value("target") || "").trim() === "Lead") dialog.set_value("target", "");
+    });
 };
 
 (() => {
