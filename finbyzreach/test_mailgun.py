@@ -234,8 +234,20 @@ class TestMailgunApply(TestCase):
 		self.assertEqual(result, "other account")
 		doc.db_set.assert_not_called()
 
-	def test_an_event_for_a_mail_of_the_same_or_an_unknown_account_is_applied(self):
-		for sent_from in ("Account A", None, ""):
+	def test_an_event_for_a_mail_of_an_unknown_account_is_refused(self):
+		# The signing key of one Mailgun account must not change a mail it cannot be tied to.
+		for sent_from in (None, ""):
+			doc = self.communication("Sent")
+			with patch.object(mailgun, "find_communication", return_value="C-1"), \
+				patch.object(mailgun.frappe, "get_doc", return_value=doc), \
+				patch.object(mailgun.frappe, "db", new_callable=MagicMock) as db:
+				db.get_value.return_value = sent_from
+				result = mailgun.apply_event({"event": "failed", "severity": "permanent"}, "Account A")
+			self.assertEqual(result, "other account")
+			doc.db_set.assert_not_called()
+
+	def test_an_event_for_a_mail_of_the_same_account_is_applied(self):
+		for sent_from in ("Account A",):
 			doc = self.communication("Sent")
 			with patch.object(mailgun, "find_communication", return_value="C-1"), \
 				patch.object(mailgun.frappe, "get_doc", return_value=doc), \
@@ -503,10 +515,10 @@ class TestMailgunSingleKeyPatch(TestCase):
 		from finbyzreach.patches.v1_0 import warn_mailgun_single_key_removed as patch_module
 
 		with patch.object(patch_module.frappe, "db", new_callable=MagicMock) as db, \
+			patch.object(patch_module, "old_key_exists", return_value=old_key), \
 			patch.object(patch_module.frappe, "log_error") as log_error:
 			db.get_single_value.return_value = enabled
 			db.count.return_value = rows
-			db.sql.return_value = [(1,)] if old_key else []
 			patch_module.execute()
 		return log_error
 
@@ -519,3 +531,77 @@ class TestMailgunSingleKeyPatch(TestCase):
 		for enabled, rows, old_key in ((0, 0, True), (1, 1, True), (1, 0, False)):
 			self.run_patch(enabled, rows, old_key).assert_not_called()
 
+
+class TestMailgunSettingsActivity(TestCase):
+	"""Counters and signing keys of Mailgun Settings rows (review M1, M2, L4)."""
+
+	def module(self):
+		from finbyzreach.finbyzreach.doctype.mailgun_settings import mailgun_settings
+
+		return mailgun_settings
+
+	def test_a_save_keeps_the_counters_the_webhook_wrote(self):
+		module = self.module()
+		row = frappe._dict(name="R-1", events_received=1, last_event_at=None, last_event_type="")
+		new_row = frappe._dict(name="new-row-1", events_received=0, last_event_at=None, last_event_type="")
+		doc = frappe._dict(doctype=module.ACCOUNT, accounts=[row, new_row])
+		doc.set = doc.__setitem__
+		stored = [frappe._dict(name="R-1", events_received=7, last_event_at="2026-12-17 10:00:00",
+			last_event_type="delivered")]
+		singles = {"events_received": 30, "last_event_at": "2026-12-17 10:00:00", "last_event_type": "delivered"}
+		with patch.object(module.frappe, "get_all", return_value=stored), \
+			patch.object(module.frappe.db, "get_single_value", side_effect=lambda dt, f, cache=True: singles[f]):
+			module.MailgunSettings.keep_stored_activity(doc)
+		self.assertEqual((row.events_received, row.last_event_type), (7, "delivered"))
+		self.assertEqual(new_row.events_received, 0)
+		self.assertEqual(doc.events_received, 30)
+
+	def test_removed_rows_lose_their_signing_key(self):
+		module = self.module()
+		doc = frappe._dict(accounts=[frappe._dict(name="R-1"), frappe._dict(name="R-2")])
+		with patch.object(module.frappe.db, "delete") as delete:
+			module.MailgunSettings.delete_removed_signing_keys(doc)
+		delete.assert_called_once_with("__Auth", {"doctype": module.ACCOUNT, "name": ("not in", ["R-1", "R-2"])})
+
+	def test_without_rows_every_row_signing_key_goes(self):
+		module = self.module()
+		with patch.object(module.frappe.db, "delete") as delete:
+			module.MailgunSettings.delete_removed_signing_keys(frappe._dict(accounts=[]))
+		delete.assert_called_once_with("__Auth", {"doctype": module.ACCOUNT})
+
+	def test_only_a_public_host_counts_as_reachable(self):
+		public_host = self.module().public_host
+		for host in ("megasol.finbyz.com", "8.8.8.8"):
+			self.assertTrue(public_host(host), host)
+		for host in ("", "localhost", "site.localhost", "box.local", "127.0.0.1", "192.168.1.5", "10.0.0.2"):
+			self.assertFalse(public_host(host), host)
+
+	def test_a_local_url_is_warned_about(self):
+		module = self.module()
+		doc = frappe._dict(accounts=[frappe._dict(name="R-1")])
+		with patch.object(module, "get_url", return_value="http://localhost:8041"), \
+			patch.object(module.frappe, "msgprint") as msgprint:
+			module.MailgunSettings.warn_if_url_unreachable(doc)
+		msgprint.assert_called_once()
+		with patch.object(module, "get_url", return_value="https://megasol.finbyz.com"), \
+			patch.object(module.frappe, "msgprint") as msgprint:
+			module.MailgunSettings.warn_if_url_unreachable(doc)
+		msgprint.assert_not_called()
+
+
+class TestMailgunUnusedKeyPatch(TestCase):
+	def run_patch(self, kept):
+		from finbyzreach.patches.v1_0 import delete_unused_mailgun_signing_keys as patch_module
+
+		with patch.object(patch_module.frappe, "db", new_callable=MagicMock) as db, \
+			patch.object(patch_module.frappe, "get_all", return_value=kept):
+			patch_module.execute()
+		return db.delete.call_args_list
+
+	def test_drops_the_old_single_key_and_keys_of_removed_rows(self):
+		calls = self.run_patch(["R-1"])
+		self.assertEqual(calls[0].args, ("__Auth", {"doctype": "Mailgun Settings", "fieldname": "webhook_signing_key"}))
+		self.assertEqual(calls[1].args, ("__Auth", {"doctype": "Mailgun Webhook Account", "name": ("not in", ["R-1"])}))
+
+	def test_without_rows_every_row_key_goes(self):
+		self.assertEqual(self.run_patch([])[1].args, ("__Auth", {"doctype": "Mailgun Webhook Account"}))

@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, cint, now_datetime
+from frappe.utils import cint, now_datetime
 
 SETTINGS = "Mailgun Settings"
 ACCOUNT = "Mailgun Webhook Account"
@@ -174,7 +174,7 @@ def apply_event(event_data, email_account=None):
 	"""Write one event. Returns what happened, for the response and the tests. Safe to repeat.
 
 	With `email_account`, only a mail that was sent from that Email Account is changed, so the signing key
-	of one Mailgun account cannot change mail of another.
+	of one Mailgun account cannot change mail of another. A mail whose account is unknown is not changed.
 	"""
 	result = outcome(event_data)
 	if not result:
@@ -182,10 +182,8 @@ def apply_event(event_data, email_account=None):
 	communication = find_communication(event_data)
 	if not communication:
 		return "unknown message"
-	if email_account:
-		sent_from = _sent_from(communication)
-		if sent_from and sent_from != email_account:
-			return "other account"
+	if email_account and _sent_from(communication) != email_account:
+		return "other account"
 	kind, status = result
 	doc = frappe.get_doc("Communication", communication, for_update=True)
 	if kind == "delivered":
@@ -291,10 +289,10 @@ def _locked_total():
 	"""Current events_received of the settings, read under a row lock.
 
 	Frappe ignores for_update for a Single DocType, so the stored rows are locked directly. The
-	'enabled' row is the lock: it is never deleted, while set_single_value deletes and re-inserts the
-	counter row. The counter is read after the lock is held, as a locking read, so it is the latest
-	committed value and not the snapshot this transaction began with. Uses the query builder, so it
-	works on any supported database backend.
+	'enabled' row is the lock, because set_single_value deletes and re-inserts the counter row. A save
+	of the settings deletes and re-inserts every row, 'enabled' too; then the save and this read wait
+	for each other on that row. The counter is read after the lock is held, as a locking read, so it is
+	the latest committed value and not the snapshot this transaction began with.
 	"""
 	singles = frappe.qb.DocType("Singles")
 

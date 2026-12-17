@@ -393,13 +393,14 @@ class DeliveredCountTest(TestCase):
 class DeliveredTrackedPerCampaignTest(TestCase):
     """Delivered is unavailable, not zero, for campaigns sent from an Email Account that is not a Mailgun account."""
 
-    def tracked(self, names, accounts, used_in_db, mailgun_on=True):
+    def tracked(self, names, accounts, used_in_db, mailgun_on=True, sent_through=False):
         rows = [MagicMock(email_account=account) for account in accounts]
         # The module-level patch hides the real function; call the original.
         original = _original_delivery_events_on
         with patch("finbyzreach.mailgun.enabled", return_value=mailgun_on), \
             patch("finbyzreach.mailgun.accounts", return_value=rows), \
-            patch.object(report.frappe.db, "exists", return_value=used_in_db) as exists:
+            patch.object(report.frappe.db, "exists", return_value=used_in_db) as exists, \
+            patch.object(report, "_sent_through", return_value=sent_through):
             return original(names), exists
 
     def test_off_when_mailgun_is_off(self):
@@ -419,6 +420,14 @@ class DeliveredTrackedPerCampaignTest(TestCase):
         self.assertTrue(result)
         exists.assert_called_once_with("Campaign", {"name": ["in", ["C1", "C2"]], "custom_email_account": ["in", ["A", "B"]]})
         self.assertFalse(self.tracked(["C1"], ["A"], None)[0])
+
+    def test_on_when_mail_already_went_out_through_a_mailgun_account(self):
+        # The campaign's account was changed after sending; the sent mail still has delivery events.
+        self.assertTrue(self.tracked(["C1"], ["A"], None, sent_through=True)[0])
+
+    def test_sent_through_runs_on_the_database(self):
+        # A real query, so a wrong field or join fails here and not in the report.
+        self.assertFalse(report._sent_through(["no-such-campaign"], ["no-such-account"]))
 
     def test_a_summary_of_untracked_campaigns_shows_delivered_as_unavailable(self):
         with patch.object(report, "_delivery_events_on", return_value=False) as on:

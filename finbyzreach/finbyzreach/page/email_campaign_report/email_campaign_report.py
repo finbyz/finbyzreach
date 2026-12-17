@@ -323,8 +323,9 @@ def get_comparison_options(scope="campaign"):
 def _delivery_events_on(names=None):
     """Delivered counts exist only when Mailgun reports them (Mailgun Settings).
 
-    Given campaign names, only when at least one of them sends from an Email Account that is a Mailgun
-    account. Mail sent through another account never gets a delivery event, so its Delivered is
+    Given campaign names, only when at least one of them sends, or already sent mail, from an Email Account
+    that is a Mailgun account. The sent mail is checked too because a campaign's account can be changed
+    after sending. Mail sent through another account never gets a delivery event, so its Delivered is
     unavailable, not zero.
     """
     from finbyzreach.mailgun import accounts, enabled
@@ -337,7 +338,23 @@ def _delivery_events_on(names=None):
     names = list(names)
     if not used or not names:
         return False
-    return bool(frappe.db.exists("Campaign", {"name": ["in", names], "custom_email_account": ["in", used]}))
+    if frappe.db.exists("Campaign", {"name": ["in", names], "custom_email_account": ["in", used]}):
+        return True
+    return _sent_through(names, used)
+
+
+def _sent_through(names, email_accounts):
+    """True when a recipient of these campaigns was sent from one of these Email Accounts."""
+    recipient, queue = frappe.qb.DocType("Email Campaign"), frappe.qb.DocType("Email Queue")
+    query = (
+        frappe.qb.from_(recipient)
+        .join(queue)
+        .on(queue.name == recipient.custom_email_queue)
+        .select(recipient.name)
+        .where(recipient.campaign_name.isin(names) & queue.email_account.isin(email_accounts))
+        .limit(1)
+    )
+    return bool(query.run())
 
 
 def _empty_aggregate(names=None, on=None):

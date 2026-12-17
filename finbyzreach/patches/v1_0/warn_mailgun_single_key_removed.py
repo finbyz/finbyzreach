@@ -12,9 +12,7 @@ def execute():
 		return
 	if frappe.db.count("Mailgun Webhook Account", {"parent": "Mailgun Settings"}):
 		return
-	if not frappe.db.sql(
-		"select 1 from `__Auth` where doctype='Mailgun Settings' and fieldname='webhook_signing_key' limit 1"
-	):
+	if not old_key_exists():
 		return
 	frappe.log_error(
 		title="Mailgun Settings: add an account row",
@@ -24,3 +22,14 @@ def execute():
 			"then put each row's Webhook URL into that domain's webhooks in Mailgun. Until then events are refused."
 		),
 	)
+
+
+def old_key_exists():
+	auth = frappe.qb.Table("__Auth")
+	query = (
+		frappe.qb.from_(auth)
+		.select(auth.name)
+		.where((auth.doctype == "Mailgun Settings") & (auth.fieldname == "webhook_signing_key"))
+		.limit(1)
+	)
+	return bool(query.run())
