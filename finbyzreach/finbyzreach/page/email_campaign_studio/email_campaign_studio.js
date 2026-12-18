@@ -1742,7 +1742,7 @@ class EmailCampaignStudio {
 				preheader_override: "",
 			}));
 			// A campaign saved before Reply-To became a choice keeps its address, shown as its own entry.
-			this.setReplyToOptions(null, campaign.reply_to);
+			this.setReplyToOptions(null);
 			await this.runBootstrapStep(__("Loading sender identity"), () => this.setBootstrapFormValues(this.senderForm, {
 				email_account: data.default_email_account || "",
 				sender_name: "",

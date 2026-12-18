@@ -55,3 +55,28 @@ test('before the server answers, only the sending mailbox is offered', () => {
     studio.setReplyToOptions(null);
     assert.deepEqual(values(field), ['']);
 });
+
+// A stand-in that accepts any property read or call, so a method can run to the end without the page around it.
+function anything() {
+    const target = function () {};
+    return new Proxy(target, {
+        get: (_, key) => (key === Symbol.toPrimitive ? () => '' : key === 'then' ? undefined : anything()),
+        apply: () => anything(),
+    });
+}
+
+test('opening a new campaign does not read a saved campaign', async () => {
+    const { studio, field } = studioWithSenderForm();
+    const REAL = new Set(['applyNewCampaignDefaults', 'setReplyToOptions']);
+    const runner = new Proxy(studio, {
+        get: (target, key) => (REAL.has(key) || Object.hasOwn(target, key) ? target[key] : anything()),
+        set: (target, key, value) => { target[key] = value; return true; },
+    });
+    runner.runBootstrapStep = async (label, step) => step();
+    runner.segmentPreset = () => ({});
+    runner.setBootstrapFormValues = async () => {};
+    runner.replyToOptions = SERVER_OPTIONS;
+    field.df.options = [{ value: 'old@megasol.ch', label: 'old@megasol.ch' }];
+    await runner.applyNewCampaignDefaults({});
+    assert.deepEqual(values(field), ['', '@contact_owner', 'info@megasol.ch']);
+});
