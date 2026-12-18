@@ -116,6 +116,11 @@ def _active_email_type():
 	return rows[0]
 
 class TestEmailTemplateBuilder(IntegrationTestCase):
+	def setUp(self):
+		super().setUp()
+		# Each test rolls back the templates, masters and mailing types it made, so none stay on the site.
+		self.addCleanup(frappe.db.rollback)
+
 	def test_every_layout_and_block_compiles(self):
 		for layout in LAYOUTS:
 			for block_type in BLOCK_TYPES:
@@ -1117,9 +1122,6 @@ class TestEmailTemplateBuilder(IntegrationTestCase):
 		make("archive.tar.gz", file_type="")
 		# Private file: excluded by the caller's own is_private=0 filter, not by this predicate.
 		make("private.png", is_private=1)
-
-		for doc in cases:
-			frappe.db.commit()
 
 		python_predicate = {
 			doc.name: _is_public_image_file(frappe.get_doc("File", doc.name).as_dict())
