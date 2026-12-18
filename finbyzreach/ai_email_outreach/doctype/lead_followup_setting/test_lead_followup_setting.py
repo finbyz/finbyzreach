@@ -5,6 +5,11 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 
+# The doctype links to Customer Group and Territory. Their ERPNext test records need a "_Test Customer", which is not on this site,
+# so the whole class stopped in setUpClass. These tests build their documents in memory and need none of them.
+IGNORE_TEST_RECORD_DEPENDENCIES = ["Customer Group", "Territory", "Customer"]
+
+
 class TestLeadFollowupSetting(IntegrationTestCase):
 	def test_transactional_inactive_email_type_is_rejected(self):
 		"""M11: inactive customer follow-up is a win-back/marketing flow. Transactional
