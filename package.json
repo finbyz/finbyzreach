@@ -13,6 +13,7 @@
     "dev:builder": "yarn --cwd builder dev",
     "typecheck": "yarn --cwd builder typecheck",
     "test": "yarn --cwd builder test",
+    "test:desk": "node --test 'tests/*.test.cjs'",
     "build:builder": "yarn --cwd builder build",
     "build": "yarn build:builder"
   },

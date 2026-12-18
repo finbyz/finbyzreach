@@ -10,7 +10,8 @@ function composer() {
 		show_alert() {}, set_route: (...route) => routes.push(route)}, __: text => text};
 	vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../finbyzreach/finbyzreach/page/email_campaign_studio/email_campaign_studio.js'), 'utf8') + '\nglobalThis.Studio = EmailCampaignStudio;', context);
 	const studio = Object.create(context.Studio.prototype);
-	Object.assign(studio, {wizardStep: 'what', wizardUsage: 'segment', editable: true,
+	// Object.create skips the constructor, so the fields it sets are given here.
+	Object.assign(studio, {wizardStep: 'what', wizardUsage: 'segment', editable: true, checklistReasons: [],
 		contentForm: {get_value: name => ({campaign_title: 'Newsletter', subscription_topic: 'News', email_template: 'Winter'})[name]},
 		renderWizard() {}, showTemplateState() {}, checkCampaignTitle: async () => true, loadWizardDesign: async () => true});
 	return {studio, messages, routes, frappe: context.frappe};

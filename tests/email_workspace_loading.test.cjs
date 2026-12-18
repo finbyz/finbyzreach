@@ -40,6 +40,7 @@ test('statistics waits for navigation assets before mounting', () => {
     const frappe = {
         pages: {'email-campaign-report': {}},
         ui: {make_app_page: () => page},
+        model: {can_read: () => true},
         require(paths, ready) { callback = ready; },
     };
     const code = fs.readFileSync(path.join(base, 'finbyzreach/page/email_campaign_report/email_campaign_report.js'), 'utf8');

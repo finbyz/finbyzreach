@@ -53,7 +53,9 @@ test('a frozen campaign shows its attachments without add or remove buttons', ()
 test('the A/B test state says what is happening and a tie goes to A', () => {
     const { instance, html } = studio();
     let content = '';
-    const wrapper = { html(value) { content = value; return this; } };
+    // renderAbState also shows or hides the A/B section through jQuery's closest() and toggleClass().
+    const section = { toggleClass() { return this; } };
+    const wrapper = { html(value) { content = value; return this; }, closest: () => section };
     instance.contentForm = { get_field: () => ({ $wrapper: wrapper }), get_value: () => 1 };
     instance.abStatus = { status: '', winner: '' };
     instance.renderAbState();

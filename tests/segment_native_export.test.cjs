@@ -15,7 +15,7 @@ for (const [write, allowed] of [[false, true], [true, false], [true, true], [fal
         const filename = path.join(__dirname, '../finbyzreach/finbyzreach/doctype/reach_segment/reach_segment.js');
         vm.runInNewContext(fs.readFileSync(filename, 'utf8') + '\nglobalThis.Builder = ReachSegmentBuilder;', context);
         const builder = Object.create(context.Builder.prototype);
-        builder.frm = {doc: {segment_type:'Active'}, perm:[{write}], is_new:() => false,
+        builder.frm = {doc: {segment_type:'Active'}, perm:[{write}], is_new:() => false, page: {add_menu_item() {}},
             add_custom_button: (label, callback, group) => buttons.push({label, group})};
         builder.actions();
         assert.equal(buttons.filter(button => button.group === 'Export').length, allowed ? 2 : 0);
