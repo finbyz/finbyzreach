@@ -311,6 +311,13 @@ def drain_batch():
                 for offset in range(0, len(repeats), 500):
                     frappe.db.delete('Reach Segment Pending Record', {'name': ['in', repeats[offset:offset + 500]]})
             frappe.db.delete('Reach Segment Pending Record', {'name': row.name})
+        except frappe.QueryDeadlockError:
+            # MariaDB error 1020 (snapshot isolation: another job committed a row this transaction
+            # had read) ends the transaction, so the savepoint no longer exists and rolling back
+            # to it fails with error 1305. This is not a poison record: roll everything back, keep
+            # the pending rows, and the next batch applies the record again on a fresh snapshot.
+            frappe.db.rollback()
+            continue
         except Exception:
             # A poison record must not block the queue forever, nor abort processing of the
             # other, unrelated rows already read in this batch. Roll back only this record's
