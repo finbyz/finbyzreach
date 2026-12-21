@@ -48,7 +48,7 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 					fieldtype: "Small Text",
 					label: __("What kind of email do you want to build?"),
 					reqd: 1,
-					placeholder: __("e.g. Modern welcome email for MegaSol Solar Solutions introducing our services, with solar benefits in 3 columns and a CTA button to schedule a consultation."),
+					placeholder: __("e.g. Modern welcome email introducing our services, with three key benefits in 3 columns and a CTA button to schedule a consultation."),
 				},
 				{
 					fieldname: "sample_chips_html",
