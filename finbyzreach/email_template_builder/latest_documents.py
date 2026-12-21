@@ -3,7 +3,7 @@
 They behave like a Link field with a short, fixed list of readable values, so the personalisation
 picker, the field check and the renderer all use the normal Link path ({{ latest_sales_order.grand_total }}).
 Only submitted documents count. Money and dates are shown formatted, ready for an email.
-"Record owner" is the Megasol user assigned to the record: the lead owner for a Lead, the account
+"Record owner" is the user assigned to the record: the lead owner for a Lead, the account
 manager for a Customer, and for a Contact the account manager of its customer or the owner of its lead.
 """
 from __future__ import annotations
@@ -106,7 +106,7 @@ def _latest_row(source_doctype: str, source_name: str, root: str) -> dict | None
 
 
 def _owner_user(source_doctype: str, source_name: str) -> str:
-	"""The Megasol user assigned to this Lead, Customer or Contact, or ""."""
+	"""The user assigned to this Lead, Customer or Contact, or ""."""
 	if source_doctype == "Lead":
 		return frappe.db.get_value("Lead", source_name, "lead_owner") or ""
 	if source_doctype == "Customer":

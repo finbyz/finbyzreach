@@ -10,6 +10,7 @@ from finbyzreach.permission_messages import check_doc_permission, require_permis
 from frappe import _
 from frappe.utils import cint, get_datetime, getdate, nowdate
 
+from finbyzreach.marketing_time import marketing_timezone_name
 from finbyzreach.workflow_email_stats import _handoff_key, _sent_workflow_rows
 
 
@@ -115,7 +116,6 @@ BENCHMARK_DAYS = 180
 BENCHMARK_CACHE_SECONDS = 300
 BENCHMARK_MIN_ACCEPTED = 30
 BENCHMARK_MIN_CAMPAIGNS = 2
-SEND_TIME_ZONE = "Europe/Zurich"
 SEND_TIME_MAX_ROWS = 100000
 SEND_TIME_MIN_OPENS = 10
 SEND_TIME_MIN_SENT = 20
@@ -210,14 +210,14 @@ def _clients(names):
 
 
 def _local(value):
-    """A site-time datetime as Swiss time, which is the time the Studio schedules in."""
+    """A site-time datetime in the marketing timezone, which is the time the Studio schedules in."""
     if not value:
         return None
-    return get_datetime(value).replace(tzinfo=ZoneInfo(frappe.utils.get_system_timezone())).astimezone(ZoneInfo(SEND_TIME_ZONE))
+    return get_datetime(value).replace(tzinfo=ZoneInfo(frappe.utils.get_system_timezone())).astimezone(ZoneInfo(marketing_timezone_name()))
 
 
 def _bucket_send_time(rows):
-    """Count opens by hour and weekday of the open, and sends and opens by weekday of the send (Swiss time).
+    """Count opens by hour and weekday of the open, and sends and opens by weekday of the send (marketing time).
     Monday is 0."""
     opens_by_hour, opens_by_weekday = [0] * 24, [0] * 7
     sent_by_weekday, opened_by_send_weekday = [0] * 7, [0] * 7
@@ -242,7 +242,7 @@ def _bucket_send_time(rows):
     solid = [row for row in weekdays if row["sent"] >= SEND_TIME_MIN_SENT and row["open_rate"] is not None]
     best_weekday = max(solid, key=lambda row: (row["open_rate"], row["sent"]))["weekday"] if len(solid) >= 2 else None
     return {
-        "timezone": SEND_TIME_ZONE,
+        "timezone": marketing_timezone_name(),
         "opens_by_hour": opens_by_hour,
         "opens_by_weekday": opens_by_weekday,
         "send_weekdays": weekdays,
@@ -265,7 +265,7 @@ def get_send_time_insights(days=90):
     if not names:
         return {**_bucket_send_time([]), "days": days, "truncated": False}
     first = getdate(nowdate()) - timedelta(days=days)
-    # Counted in SQL per minute, not per mail: the hour and weekday are taken in Swiss time afterwards, and a
+    # Counted in SQL per minute, not per mail: the hour and weekday are taken in marketing time afterwards, and a
     # minute (not an hour) keeps that right for a site time zone with a half-hour offset.
     where = f"""{_where(names)} and ec.custom_released_at >= %s
             and ec.custom_delivery_status in ('Sent', 'Bounced', 'Soft-Bounced', 'Marked As Spam')"""

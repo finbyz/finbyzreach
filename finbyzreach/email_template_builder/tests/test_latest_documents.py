@@ -61,7 +61,7 @@ class LatestDocumentsTest(IntegrationTestCase):
 
 
 class RecordOwnerFieldsTest(IntegrationTestCase):
-	"""EM-04: the Megasol user assigned to the record, as merge fields with a fallback."""
+	"""EM-04: the user assigned to the record, as merge fields with a fallback."""
 
 	def setUp(self):
 		frappe.local.latest_documents_cache = {}

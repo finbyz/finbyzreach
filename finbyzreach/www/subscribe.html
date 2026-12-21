@@ -26,7 +26,7 @@
 <div class="pc-page">
   <main class="pc-card subscription-signup" aria-labelledby="signup-title">
     <div class="pc-head">
-      <div class="pc-logo">{% if pc_theme.logo %}<img src="{{ pc_theme.logo | e }}" alt="Megasol">{% else %}<span class="pc-wordmark">MEGASOL</span>{% endif %}</div>
+      <div class="pc-logo">{% if pc_theme.logo %}<img src="{{ pc_theme.logo | e }}" alt="{{ pc_brand | e }}">{% else %}<span class="pc-wordmark">{{ (pc_brand or "") | upper | e }}</span>{% endif %}</div>
       <nav class="pc-lang-links" aria-label="{{ text.language | e }}">
         {% for lang, label in language_labels.items() %}
         <a href="/subscribe?lang={{ lang }}{% if embedded %}&amp;embed=1{% endif %}{% if preview %}&amp;pc_preview=1{% endif %}" {% if language == lang %}aria-current="page"{% endif %}>{{ label }}</a>

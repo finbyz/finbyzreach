@@ -26,11 +26,11 @@ frappe.listview_settings["Automation Workflow"] = frappe.listview_settings["Auto
             "/assets/finbyzreach/js/folder_sidebar.js",
         ], () => frappe.reach_folder_sidebar?.setup(listview));
         // WF-09: Share, Clone, Pause, Resume, Disable, Move to folder and Archive in the Actions menu.
-        frappe.require("/assets/finbyzreach/js/workflow_list_actions.js", () => frappe.megasol_marketing.workflow_list_actions(listview));
+        frappe.require("/assets/finbyzreach/js/workflow_list_actions.js", () => frappe.reach_marketing.workflow_list_actions(listview));
     };
     settings.add_fields = [...new Set([...(settings.add_fields || []), "status", "title", "folder"])];
     // WF-02: + New opens the same dialog as Start > Create a workflow, not the Desk form.
-    settings.primary_action = () => frappe.require("/assets/finbyzreach/js/new_workflow_dialog.js", () => frappe.megasol_marketing.new_workflow());
+    settings.primary_action = () => frappe.require("/assets/finbyzreach/js/new_workflow_dialog.js", () => frappe.reach_marketing.new_workflow());
     settings.get_form_link = doc => {
         const sidebar = frappe.app?.sidebar?.current_module || "";
         return `/app/automation-workflow-designer/${encodeURIComponent(doc.name)}/${encodeURIComponent(sidebar)}`;

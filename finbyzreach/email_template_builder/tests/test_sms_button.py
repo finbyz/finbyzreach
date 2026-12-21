@@ -32,7 +32,7 @@ class SmsButtonTest(IntegrationTestCase):
 
 	def test_phone_and_email_buttons_are_not_changed(self):
 		self.assertIn('href="tel:+41441234567"', _html("telephone", "+41441234567"))
-		self.assertIn('href="mailto:info@megasol.ch"', _html("email", "info@megasol.ch"))
+		self.assertIn('href="mailto:info@example.com"', _html("email", "info@example.com"))
 
 	def test_the_landing_page_builds_android_and_iphone_links(self):
 		target = sms_targets("+41 79 123 45 67", "Hello there")

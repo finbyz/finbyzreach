@@ -206,7 +206,7 @@ export function buttonActionIssue(action: string, value: unknown) {
     case 'file':
       return /^\/private\//.test(text) || /\/private\/files\//.test(text) ? 'Choose a public file. Private files cannot be opened by recipients.' : /^(?:\/files\/|https?:\/\/)/i.test(text) ? '' : 'Use a public file address that starts with /files/ or https://.'
     default:
-      return /^https?:\/\//i.test(text) || /^[\w-]+(?:\.[\w-]+)+(?:[/?#].*)?$/.test(text) ? '' : 'Enter a web address like https://megasol.ch.'
+      return /^https?:\/\//i.test(text) || /^[\w-]+(?:\.[\w-]+)+(?:[/?#].*)?$/.test(text) ? '' : 'Enter a web address like https://example.com.'
   }
 }
 

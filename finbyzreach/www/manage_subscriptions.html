@@ -14,7 +14,7 @@
 <div class="pc-page">
   <div class="pc-card">
     <div class="pc-head">
-      <div class="pc-logo">{% if pc_theme.logo %}<img src="{{ pc_theme.logo | e }}" alt="Megasol">{% else %}<span class="pc-wordmark">MEGASOL</span>{% endif %}</div>
+      <div class="pc-logo">{% if pc_theme.logo %}<img src="{{ pc_theme.logo | e }}" alt="{{ pc_brand | e }}">{% else %}<span class="pc-wordmark">{{ (pc_brand or "") | upper | e }}</span>{% endif %}</div>
       {% if language_urls %}
       <div class="pc-lang">
         <select id="preference-language" aria-label="{{ text.language | e }}" onchange="window.location.href=this.value">

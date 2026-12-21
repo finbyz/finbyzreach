@@ -36,8 +36,8 @@ def parse_embed_origins(value):
 
 
 def clean_language_rows(rows):
-	"""Validate the configured languages: lower-case codes, unique, German kept as the fallback."""
-	from finbyzreach.subscription_preferences import FALLBACK_LANGUAGE, LANGUAGE_CODE
+	"""Validate the configured languages: lower-case codes, unique."""
+	from finbyzreach.subscription_preferences import LANGUAGE_CODE
 
 	codes = []
 	for row in rows:
@@ -48,8 +48,6 @@ def clean_language_rows(rows):
 		if row.code in codes:
 			frappe.throw(_("Language {0} is listed twice").format(row.code))
 		codes.append(row.code)
-	if codes and FALLBACK_LANGUAGE not in codes:
-		frappe.throw(_("German (de) is the fallback language and cannot be removed"))
 	return codes
 
 

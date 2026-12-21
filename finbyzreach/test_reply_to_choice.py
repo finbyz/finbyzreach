@@ -20,21 +20,21 @@ class TestReplyToChoice(IntegrationTestCase):
 		self.assertEqual(len(choices), len(set(choices)))
 
 	def test_free_text_is_refused_but_a_choice_is_kept(self):
-		with patch.object(email_marketing, "reply_to_choices", return_value=["marketing@megasol.ch", "info@megasol.ch"]):
+		with patch.object(email_marketing, "reply_to_choices", return_value=["marketing@example.com", "info@example.com"]):
 			self.assertEqual(studio._reply_to_choice(""), "")
 			self.assertEqual(studio._reply_to_choice(email_marketing.REPLY_TO_OWNER), email_marketing.REPLY_TO_OWNER)
-			self.assertEqual(studio._reply_to_choice(" Info@Megasol.ch "), "Info@Megasol.ch")
+			self.assertEqual(studio._reply_to_choice(" Info@Example.com "), "Info@Example.com")
 			with self.assertRaises(frappe.ValidationError):
 				studio._reply_to_choice("someone@gmail.com")
 
 	def test_a_value_the_campaign_already_has_stays_valid(self):
 		with (
-			patch.object(email_marketing, "reply_to_choices", return_value=["info@megasol.ch"]),
-			patch.object(frappe.db, "get_value", return_value="old@megasol.ch"),
+			patch.object(email_marketing, "reply_to_choices", return_value=["info@example.com"]),
+			patch.object(frappe.db, "get_value", return_value="old@example.com"),
 		):
-			self.assertEqual(studio._reply_to_choice("old@megasol.ch", "CAMP-1"), "old@megasol.ch")
+			self.assertEqual(studio._reply_to_choice("old@example.com", "CAMP-1"), "old@example.com")
 			with self.assertRaises(frappe.ValidationError):
-				studio._reply_to_choice("other@megasol.ch", "CAMP-1")
+				studio._reply_to_choice("other@example.com", "CAMP-1")
 
 	def _user_without_email_account_access(self):
 		email = "zz-reply-to-designer@example.com"
@@ -74,9 +74,9 @@ class TestReplyToChoice(IntegrationTestCase):
 
 	def _bootstrap(self, may_read_accounts=True):
 		accounts = [
-			frappe._dict(name="Mailgun", email_id="marketing@megasol.ch", default_outgoing=1),
-			frappe._dict(name="Mailgun 2", email_id="marketing@megasol.ch", default_outgoing=0),
-			frappe._dict(name="Info", email_id="info@megasol.ch", default_outgoing=0),
+			frappe._dict(name="Mailgun", email_id="marketing@example.com", default_outgoing=1),
+			frappe._dict(name="Mailgun 2", email_id="marketing@example.com", default_outgoing=0),
+			frappe._dict(name="Info", email_id="info@example.com", default_outgoing=0),
 		]
 
 		def has_permission(doctype=None, ptype="read", *args, **kwargs):
@@ -92,23 +92,23 @@ class TestReplyToChoice(IntegrationTestCase):
 
 	def test_the_bootstrap_lists_the_choices_in_order(self):
 		options = self._bootstrap()
-		self.assertEqual([option["value"] for option in options], ["", "@contact_owner", "marketing@megasol.ch", "info@megasol.ch"])
+		self.assertEqual([option["value"] for option in options], ["", "@contact_owner", "marketing@example.com", "info@example.com"])
 
 	def test_a_user_who_cannot_read_email_accounts_sees_no_addresses(self):
 		options = self._bootstrap(may_read_accounts=False)
 		self.assertEqual([option["value"] for option in options], ["", "@contact_owner"])
 
 	def test_a_fixed_address_is_used_as_it_is(self):
-		self.assertEqual(email_marketing.resolve_reply_to("info@megasol.ch", SimpleNamespace(), "Lead"), "info@megasol.ch")
+		self.assertEqual(email_marketing.resolve_reply_to("info@example.com", SimpleNamespace(), "Lead"), "info@example.com")
 		self.assertIsNone(email_marketing.resolve_reply_to("", SimpleNamespace(), "Lead"))
 
 	def test_the_contact_owner_is_resolved_for_each_recipient(self):
 		lead = frappe._dict(doctype="Lead", lead_owner="owner@example.com")
 		customer = frappe._dict(doctype="Customer", account_manager="manager@example.com")
-		emails = {"owner@example.com": "sales.one@megasol.ch", "manager@example.com": "sales.two@megasol.ch"}
+		emails = {"owner@example.com": "sales.one@example.com", "manager@example.com": "sales.two@example.com"}
 		with patch.object(frappe.db, "get_value", side_effect=lambda doctype, name, field: emails.get(name)):
-			self.assertEqual(email_marketing.resolve_reply_to(email_marketing.REPLY_TO_OWNER, lead, "Lead"), "sales.one@megasol.ch")
-			self.assertEqual(email_marketing.resolve_reply_to(email_marketing.REPLY_TO_OWNER, customer, "Customer"), "sales.two@megasol.ch")
+			self.assertEqual(email_marketing.resolve_reply_to(email_marketing.REPLY_TO_OWNER, lead, "Lead"), "sales.one@example.com")
+			self.assertEqual(email_marketing.resolve_reply_to(email_marketing.REPLY_TO_OWNER, customer, "Customer"), "sales.two@example.com")
 
 	def test_without_an_owner_replies_go_to_the_sending_mailbox(self):
 		self.assertIsNone(email_marketing.resolve_reply_to(email_marketing.REPLY_TO_OWNER, frappe._dict(doctype="Lead", lead_owner=None), "Lead"))

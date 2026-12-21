@@ -117,7 +117,7 @@ class OptInImporter {
 		this.toggleCustomerContacts();
 		this.source = frappe.ui.form.make_control({parent: this.$root.find(".ci-source"), render_input: true, df: {
 			fieldtype: "Data", fieldname: "consent_source", label: __("Consent source"), reqd: 1,
-			description: __("Where these people gave consent, for example \"Swissbau 2026 sign-up form\". Saved in the consent log. A Source column overrides it per row."),
+			description: __("Where these people gave consent, for example \"Trade fair 2026 sign-up form\". Saved in the consent log. A Source column overrides it per row."),
 			change: changed,
 		}});
 		this.date = frappe.ui.form.make_control({parent: this.$root.find(".ci-date"), render_input: true, df: {

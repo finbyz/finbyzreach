@@ -8,11 +8,25 @@ from finbyzreach import subscription_preferences as prefs
 
 
 class RecordSubscriptionLanguageTest(TestCase):
-	def test_record_language_prefers_preferred_then_language_then_german(self):
-		self.assertEqual(prefs.record_language(frappe._dict(custom_preferred_language="fr", language="de")), "fr")
-		self.assertEqual(prefs.record_language(frappe._dict(language="it-CH")), "it")
-		self.assertEqual(prefs.record_language(frappe._dict(language="es")), "de")
-		self.assertEqual(prefs.record_language(frappe._dict()), "de")
+	def test_record_language_prefers_preferred_then_language_then_site_default(self):
+		four = [("de", "Deutsch"), ("fr", "Français"), ("it", "Italiano"), ("en", "English")]
+		with patch.object(prefs, "language_options", return_value=four), \
+			patch.object(prefs.frappe.db, "get_single_value", return_value="en"):
+			self.assertEqual(prefs.record_language(frappe._dict(custom_preferred_language="fr", language="de")), "fr")
+			self.assertEqual(prefs.record_language(frappe._dict(language="it-CH")), "it")
+			self.assertEqual(prefs.record_language(frappe._dict(language="es")), "en")
+			self.assertEqual(prefs.record_language(frappe._dict()), "en")
+
+	def test_default_language_is_the_system_language_when_configured(self):
+		four = [("de", "Deutsch"), ("fr", "Français"), ("it", "Italiano"), ("en", "English")]
+		with patch.object(prefs, "language_options", return_value=four):
+			with patch.object(prefs.frappe.db, "get_single_value", return_value="fr"):
+				self.assertEqual(prefs.default_language(), "fr")
+			with patch.object(prefs.frappe.db, "get_single_value", return_value="es"):
+				self.assertEqual(prefs.default_language(), "en")
+		with patch.object(prefs, "language_options", return_value=[("de", "Deutsch")]), \
+			patch.object(prefs.frappe.db, "get_single_value", return_value="es"):
+			self.assertEqual(prefs.default_language(), "de")
 
 	def _subscribe(self, language):
 		doc = frappe._dict(check_permission=lambda *_: None)

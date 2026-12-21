@@ -321,7 +321,7 @@ def draft_inactive_email(row, setting):
 
 
 def unsubscribe_footer(urls):
-	"""A visible opt-out link at the end of the mail (Swiss UWG, GDPR objection)."""
+	"""A visible opt-out link at the end of the mail (unfair-competition and GDPR objection rules)."""
 	return (
 		'<p style="margin-top:24px;font-size:12px;color:#6b7280">'
 		+ frappe.utils.escape_html(_("If you do not want to receive these emails, you can"))

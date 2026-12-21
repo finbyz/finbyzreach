@@ -59,16 +59,15 @@ def _time_string(value):
 	return str(value)
 
 
-MARKETING_TIMEZONE = "Europe/Zurich"
-
-
 def _studio_timezone():
-	"""Every Studio time is Europe/Zurich (EM-23); site_config `marketing_timezone` overrides it.
+	"""Every Studio time is in one zone (EM-23): site_config `marketing_timezone`, else the system timezone.
 
 	Using each user's own zone meant the same "09:00" meant different moments for
 	different users, and the page never said which zone it used.
 	"""
-	name = frappe.conf.get("marketing_timezone") or MARKETING_TIMEZONE
+	from finbyzreach.marketing_time import marketing_timezone_name
+
+	name = marketing_timezone_name()
 	try:
 		return ZoneInfo(name)
 	except ZoneInfoNotFoundError:

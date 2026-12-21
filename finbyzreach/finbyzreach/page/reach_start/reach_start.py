@@ -5,6 +5,7 @@ from frappe.utils import cint
 
 from finbyzreach.finbyzreach.page.email_campaign_report.email_campaign_report import _rates, _summary
 from finbyzreach.marketing_actions import actions_for_status, can_duplicate_campaign
+from finbyzreach.marketing_time import marketing_timezone_name
 
 UPCOMING_LIMIT = 8
 RECENT_LIMIT = 3
@@ -44,7 +45,7 @@ def _campaign_row(row, can_act=False):
 def get_start_data():
     result = {
         "first_name": frappe.get_cached_value("User", frappe.session.user, "first_name") or "",
-        "timezone": "Europe/Zurich",
+        "timezone": marketing_timezone_name(),
         "actions": {
             "email": _allowed("Campaign", "create") and any(_allowed(doctype) for doctype in ("Lead", "Contact")),
             "segment": _allowed("Reach Segment", "create"),

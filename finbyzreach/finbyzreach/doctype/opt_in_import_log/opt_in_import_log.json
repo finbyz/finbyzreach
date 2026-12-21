@@ -92,7 +92,7 @@
    "options": "Primary contact\nAll contacts"
   },
   {
-   "description": "Where these people gave consent, for example \"Swissbau 2026 sign-up form\". Saved in the consent log of every row.",
+   "description": "Where these people gave consent, for example \"Trade fair 2026 sign-up form\". Saved in the consent log of every row.",
    "fieldname": "consent_source",
    "fieldtype": "Data",
    "in_list_view": 1,

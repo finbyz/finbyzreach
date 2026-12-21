@@ -1,6 +1,6 @@
 # Finbyz Reach architecture
 
-Project: `megasol` · App: `finbyzreach` · Updated: 2026-11-13
+App: `finbyzreach` · Updated: 2026-11-13
 
 Finbyz Reach extends Frappe Desk with campaign preparation, subscription preferences, email templates and saved audience segments. App hooks register client assets, document change adapters and scheduled recovery. ERPNext owns the CRM/business records; FinbyzAI owns workflow enrollment and execution. Native Frappe roles and document permissions govern access.
 

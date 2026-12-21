@@ -20,7 +20,7 @@ def _component(**values):
 
 def _email(**section_values):
 	schema = _schema("1", "text")
-	schema["sections"][0].update({"saved_component": "Megasol header", "saved_component_category": "Header", **section_values})
+	schema["sections"][0].update({"saved_component": "Brand header", "saved_component_category": "Header", **section_values})
 	return validate_schema(schema)
 
 
@@ -42,7 +42,7 @@ class SharedSectionsTest(IntegrationTestCase):
 		self.assertEqual(len(_texts(schema)), 1)
 		self.assertIn("Shared header v2", _texts(schema)[0])
 		section = schema["sections"][0]
-		self.assertEqual(section["saved_component"], "Megasol header")
+		self.assertEqual(section["saved_component"], "Brand header")
 		self.assertFalse(section["component_customised"])
 
 	def test_a_customised_row_keeps_its_own_content(self):

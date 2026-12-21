@@ -5,11 +5,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 test('Emails New opens the Marketing Studio', () => {
-    const destination = '/desk/megasol-marketing-sidebar/email-campaign-studio?new=example';
+    const destination = '/desk/reach-sidebar/email-campaign-studio?new=example';
     let opened;
     const frappe = {
         listview_settings: {}, provide() {}, email_template_builder: {},
-        megasol_marketing: {studio_url: () => destination, go: url => { opened = url; }},
+        reach_marketing: {studio_url: () => destination, go: url => { opened = url; }},
     };
     vm.runInNewContext(
         fs.readFileSync(path.join(__dirname, '../finbyzreach/public/js/doctype_list_js/email_template_list.js'), 'utf8'),

@@ -18,10 +18,11 @@ from frappe.utils.verified_command import _sign_message, get_signed_params
 PREFERENCE_DOCTYPE = "Email Subscription Preference"
 SETTINGS = "Subscription Center Settings"
 LANGUAGE_DOCTYPE = "Subscription Center Language"
-# Built-in languages, used until marketing configures its own list in Subscription Center Settings.
-DEFAULT_LANGUAGES = (("de", "Deutsch"), ("fr", "Français"), ("it", "Italiano"), ("en", "English"))
+# Built-in language, used until marketing configures its own list in Subscription Center Settings.
+# The consent pages also carry built-in texts for de, fr and it, used once those languages are added there.
+DEFAULT_LANGUAGES = (("en", "English"),)
 LANGUAGES = tuple(code for code, _label in DEFAULT_LANGUAGES)
-FALLBACK_LANGUAGE = "de"
+FALLBACK_LANGUAGE = "en"
 LANGUAGE_CODE = re.compile(r"^[a-z]{2,3}(-[a-z]{2,4})?$")
 LANGUAGE_CACHE = "finbyzreach:subscription_languages"
 
@@ -64,8 +65,11 @@ def language_labels():
 
 
 def default_language():
-	"""German is the fallback; a site without German falls back to its first language."""
+	"""The site's System Settings language if configured here, else English, else the first configured one."""
 	codes = languages()
+	system = clean_language(frappe.db.get_single_value("System Settings", "language")) if codes else None
+	if system in codes:
+		return system
 	return FALLBACK_LANGUAGE if FALLBACK_LANGUAGE in codes else codes[0]
 
 
@@ -550,7 +554,7 @@ def get_person_preferences(doctype, name, email=None):
 
 
 def record_language(doc):
-	"""The person's language for consent emails: preferred, then record language, fallback German."""
+	"""The person's language for consent emails: preferred, then record language, else default_language()."""
 	return clean_language(doc.get("custom_preferred_language") or doc.get("language"), default_language())
 
 
@@ -572,7 +576,7 @@ def set_person_preference(doctype, name, topic, subscribed, email=None, language
 	return "Unsubscribed"
 
 
-def address_urls(email, email_type, language="de"):
+def address_urls(email, email_type, language=None):
 	params = {"consent_email": normalize_email(email), "email_type": email_type, "lang": clean_language(language, default_language())}
 	signed = get_signed_params(params)
 	return {

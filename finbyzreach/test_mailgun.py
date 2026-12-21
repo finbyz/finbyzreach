@@ -473,13 +473,13 @@ class TestMailgunFeedbackId(TestCase):
 
 	def setUp(self):
 		super().setUp()
-		patcher = patch.object(headers, "sender_id", return_value="megasol")
+		patcher = patch.object(headers, "sender_id", return_value="acme")
 		patcher.start()
 		self.addCleanup(patcher.stop)
 
 	def test_feedback_id_names_the_campaign_and_the_mail_type_never_one_mail(self):
 		campaign = frappe._dict(name="Spring Sale 2026", custom_subscription_topic="Product News")
-		self.assertEqual(headers.feedback_id(campaign), "Spring-Sale-2026:Product-News::megasol")
+		self.assertEqual(headers.feedback_id(campaign), "Spring-Sale-2026:Product-News::acme")
 
 	def test_feedback_id_cannot_be_split_or_injected(self):
 		campaign = frappe._dict(name="A:B\r\nBcc: x@example.com", custom_subscription_topic=None)
@@ -487,7 +487,7 @@ class TestMailgunFeedbackId(TestCase):
 		self.assertNotIn("\n", value)
 		self.assertNotIn("\r", value)
 		self.assertEqual(len(value.split(":")), 4)
-		self.assertTrue(value.endswith(":megasol"))
+		self.assertTrue(value.endswith(":acme"))
 
 	def test_header_is_added_for_a_mailgun_account(self):
 		queue = self.queue()
@@ -496,7 +496,7 @@ class TestMailgunFeedbackId(TestCase):
 			patch.object(config, "sends_through_mailgun", return_value=True):
 			headers.add_feedback_id_header(queue, campaign)
 		queue.db_set.assert_called_once_with(
-			"message", "Feedback-ID: C1:News::megasol\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>", update_modified=False
+			"message", "Feedback-ID: C1:News::acme\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>", update_modified=False
 		)
 
 	def test_header_is_left_out_for_other_accounts_or_when_mailgun_is_off(self):
@@ -531,7 +531,7 @@ class TestMailgunSenderId(TestCase):
 	def test_without_a_setting_the_site_name_is_used(self):
 		with patch.object(headers.frappe.db, "get_single_value", return_value=None):
 			for site, expected in (
-				("megasol.finbyz.com", "megasol"),
+				("acmeco.example.org", "acmeco"),
 				("erp.finbyz.tech", "erpreach"),
 				("a-very-long-client-name.example.com", "averylongclient"),
 			):
@@ -684,7 +684,7 @@ class TestMailgunSettingsActivity(TestCase):
 
 	def test_only_a_public_host_counts_as_reachable(self):
 		public_host = self.module().public_host
-		for host in ("megasol.finbyz.com", "8.8.8.8"):
+		for host in ("acme.example.org", "8.8.8.8"):
 			self.assertTrue(public_host(host), host)
 		for host in ("", "localhost", "site.localhost", "box.local", "127.0.0.1", "192.168.1.5", "10.0.0.2"):
 			self.assertFalse(public_host(host), host)
@@ -696,7 +696,7 @@ class TestMailgunSettingsActivity(TestCase):
 			patch.object(module.frappe, "msgprint") as msgprint:
 			module.MailgunSettings.warn_if_url_unreachable(doc)
 		msgprint.assert_called_once()
-		with patch.object(module, "get_url", return_value="https://megasol.finbyz.com"), \
+		with patch.object(module, "get_url", return_value="https://acme.example.org"), \
 			patch.object(module.frappe, "msgprint") as msgprint:
 			module.MailgunSettings.warn_if_url_unreachable(doc)
 		msgprint.assert_not_called()

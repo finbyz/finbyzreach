@@ -8,6 +8,8 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from finbyzreach.marketing_time import marketing_timezone_name
 from frappe.rate_limiter import rate_limit
 import frappe
 from finbyzreach.permission_messages import check_doc_permission, require_list_permission
@@ -267,7 +269,7 @@ def default_sending_window():
 		"start": clock(value("default_window_start"), "08:00:00"),
 		"end": clock(value("default_window_end"), "17:00:00"),
 		"weekdays": weekdays or [0, 1, 2, 3, 4],
-		"timezone": "Europe/Zurich",
+		"timezone": marketing_timezone_name(),
 	}
 
 

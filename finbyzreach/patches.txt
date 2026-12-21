@@ -43,3 +43,4 @@ finbyzreach.patches.v1_0.add_email_marketing_status_indexes
 finbyzreach.patches.v1_0.warn_mailgun_single_key_removed
 finbyzreach.patches.v1_0.delete_unused_mailgun_signing_keys
 finbyzreach.patches.v1_0.topics_subscribed_or_unsubscribed
+finbyzreach.patches.v1_0.remove_orphan_pages

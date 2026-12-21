@@ -50,7 +50,7 @@ class TestViewEmail(TestCase):
 	def _customer_preview(self, query, linked=True):
 		campaign = frappe._dict(
 			name="CAM-1", custom_broadcast_status="Draft", custom_email_template="Template-1",
-			custom_subject_override=None, custom_email_account=None, custom_sender_name="Megasol",
+			custom_subject_override=None, custom_email_account=None, custom_sender_name="Acme",
 			custom_audience_doctype="Customer", custom_contact_mode="Primary Contact",
 		)
 		customer = frappe._dict(name="CUST-1", email_id="customer@example.com")

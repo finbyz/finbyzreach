@@ -773,7 +773,7 @@ def template():
 	out = io.StringIO()
 	writer = csv.writer(out)
 	writer.writerow(["Email", "Record type", "Record", "Mailing type", "Topic", "Opted in on", "Source", "Language"])
-	writer.writerow(["anna.muster@example.com", "", "", first_topic, topic, "2025-03-14", "Swissbau 2025 sign-up form", "de"])
+	writer.writerow(["anna.muster@example.com", "", "", first_topic, topic, "2025-03-14", "Trade fair 2025 sign-up form", "de"])
 	writer.writerow(["luca.rossi@example.com", "", "", both, "", "02.09.2025", "Website contact form", "it"])
 	writer.writerow(["marie.dupont@example.com", "", "", second, "", "", "", "fr"])
 	writer.writerow(["", "Lead", lead, first_topic, "", "2025-06-30", "Signed order form", "en"])

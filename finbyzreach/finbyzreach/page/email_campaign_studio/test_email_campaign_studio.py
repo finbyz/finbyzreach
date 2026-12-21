@@ -532,7 +532,7 @@ class TestEmailCampaignStudio(UnitTestCase):
 			custom_subscription_topic="Product Updates",
 			custom_content_topic="News",
 			custom_email_account="Marketing",
-			custom_sender_name="Megasol",
+			custom_sender_name="Acme",
 			custom_reply_to="reply@example.com",
 			custom_lead_filters_json='[["Lead","email_id","is","set"]]',
 			custom_exclude_filters_json='[["Lead","unsubscribed","=",1]]',

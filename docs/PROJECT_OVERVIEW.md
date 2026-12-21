@@ -1,6 +1,6 @@
 # Finbyz Reach — Overview
 
-**Scope:** Subproject of `megasol`
+**Scope:** Standalone FinByz app on top of FinByzAI
 **Repo path:** `apps/finbyzreach`
 
 FinbyzReach provides CRM audience segmentation, email template authoring, subscription preferences, campaign preparation and marketing delivery through Frappe's Email Queue. See [the existing app inventory](SUBPROJECT_OVERVIEW.md) for the wider outreach modules.

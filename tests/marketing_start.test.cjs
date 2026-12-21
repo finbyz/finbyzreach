@@ -6,12 +6,12 @@ const vm = require('node:vm');
 
 function setup() {
     const html=new Map(),routes=[];
-    const frappe={pages:{'megasol-marketing-start':{}},utils:{escape_html:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')},datetime:{str_to_user:value=>value}, provide() {},
-        boot:{module_sidebars: {'Megasol Marketing Sidebar': {}}}, router:{shell_slug: () => 'megasol-marketing-sidebar', route() {}},
-        email_workspace:{}, megasol_marketing:{}};
+    const frappe={pages:{'reach-start':{}},utils:{escape_html:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')},datetime:{str_to_user:value=>value}, provide() {},
+        boot:{module_sidebars: {'Reach Sidebar': {}}}, router:{shell_slug: () => 'reach-sidebar', route() {}},
+        email_workspace:{}, reach_marketing:{}};
     const context={frappe,Intl,Date,URLSearchParams,window:{history:{pushState: (_state, _title, url) => routes.push(url)}},__:text=>text};
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../finbyzreach/public/js/email_workspace.js'), 'utf8'), context);
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../finbyzreach/finbyzreach/page/megasol_marketing_start/megasol_marketing_start.js'),'utf8')+'\nglobalThis.Start = MegasolMarketingStart;',context);
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../finbyzreach/finbyzreach/page/reach_start/reach_start.js'),'utf8')+'\nglobalThis.Start = ReachStart;',context);
     const page=Object.create(context.Start.prototype);
     page.page={main:{find:selector=>({html:value=>html.set(selector,value)})}};
     return {page,html,routes};
@@ -36,5 +36,5 @@ test('Start blocks creation actions without permission and opens a fresh Studio 
     assert.equal(routes.length,0);
     page.data.actions.email=true;
     page.create('email');
-    assert.match(routes[0], /^\/desk\/megasol-marketing-sidebar\/email-campaign-studio\?new=.+$/);
+    assert.match(routes[0], /^\/desk\/reach-sidebar\/email-campaign-studio\?new=.+$/);
 });

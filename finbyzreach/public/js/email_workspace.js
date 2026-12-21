@@ -1,49 +1,53 @@
 // Navigation between existing Desk routes; no replacement pages or data writes.
 frappe.provide("frappe.email_workspace");
-frappe.provide("frappe.megasol_marketing");
+frappe.provide("frappe.reach_marketing");
 
-// One place: a Desk URL that names the sidebar on screen, so Megasol Marketing pages (Studio, report,
-// lists) open inside the Megasol Marketing sidebar, also after a reload. The sidebar lists them.
-frappe.megasol_marketing.url = function (path) {
+// One place: a Desk URL that names the sidebar on screen, so Reach pages (Studio, report,
+// lists) open inside the Reach sidebar, also after a reload. The sidebar lists them.
+frappe.reach_marketing.url = function (path) {
     const sidebars = frappe.boot?.module_sidebars || {};
-    const shell = ["Megasol Marketing Sidebar", "Megasol Marketing", frappe.app?.sidebar?.current_module].find(name => name && sidebars[name]);
+    const shell = ["Reach Sidebar", "Reach", frappe.app?.sidebar?.current_module].find(name => name && sidebars[name]);
     return shell && frappe.router?.shell_slug
         ? `/desk/${frappe.router.shell_slug(shell)}/${path}` : `/desk/${path}`;
 };
 // Languages marketing configured in Subscription Center Settings, the same list the consent pages use
-// (the server puts it in the boot info). Falls back to the built-in four before it is configured.
-frappe.megasol_marketing.language_options = function (withBlank) {
+// (the server puts it in the boot info). Falls back to English before it is configured.
+frappe.reach_marketing.language_options = function (withBlank) {
     const configured = frappe.boot?.finbyzreach_languages;
     const rows = configured?.length ? configured
-        : [["de", "Deutsch"], ["fr", "Français"], ["it", "Italiano"], ["en", "English"]];
+        : [["en", "English"]];
     const options = rows.map(([code, label]) => ({value: code, label: label && label !== code ? `${label} (${code})` : code}));
     return withBlank ? [{value: "", label: ""}, ...options] : options;
 };
-frappe.megasol_marketing.go = function (url) {
+// The site's default e-mail language (System Settings language when configured, else English).
+frappe.reach_marketing.default_language = function () {
+    return frappe.boot?.finbyzreach_default_language || frappe.boot?.finbyzreach_languages?.[0]?.[0] || "en";
+};
+frappe.reach_marketing.go = function (url) {
     frappe.route_options = {};
     window.history.pushState(null, null, url);
     frappe.router.route();
 };
 // Desk lists the pages a user may open in boot.page_info; without it, keep the old behaviour.
-frappe.megasol_marketing.can_open_studio = function () {
+frappe.reach_marketing.can_open_studio = function () {
     const pages = frappe.boot?.page_info;
     return !pages || Object.hasOwn(pages, "email-campaign-studio");
 };
-frappe.megasol_marketing.studio_url = function (campaign, extra) {
+frappe.reach_marketing.studio_url = function (campaign, extra) {
     // A user who may read campaigns but not open the studio gets the read-only Campaign form,
     // not a link that ends on "You cannot open Email Campaign Studio".
-    if (campaign && !frappe.megasol_marketing.can_open_studio() && frappe.model.can_read("Campaign")) {
+    if (campaign && !frappe.reach_marketing.can_open_studio() && frappe.model.can_read("Campaign")) {
         return frappe.utils.get_form_link("Campaign", campaign);
     }
     const params = new URLSearchParams(extra || {});
     if (campaign) params.set("campaign", campaign);
     else params.set("new", Date.now().toString(36));
-    return frappe.megasol_marketing.url(`email-campaign-studio?${params.toString()}`);
+    return frappe.reach_marketing.url(`email-campaign-studio?${params.toString()}`);
 };
 
 // A small ⋯ menu attached to <body>, so scrolling list containers do not clip it.
 // items: [{label, action, danger}]
-frappe.megasol_marketing.row_menu = function (button, items) {
+frappe.reach_marketing.row_menu = function (button, items) {
     const $existing = $(".mm-row-menu");
     const same = $existing.data("owner") === button;
     $existing.remove();
@@ -69,12 +73,12 @@ frappe.megasol_marketing.row_menu = function (button, items) {
     $menu.find(".dropdown-item").first().trigger("focus");
 };
 
-frappe.megasol_marketing.menu_button = function (label) {
+frappe.reach_marketing.menu_button = function (label) {
     return `<button type="button" class="btn btn-xs btn-link mm-row-menu-btn" aria-haspopup="true" aria-label="${frappe.utils.escape_html(label)}">${frappe.utils.icon("dot-horizontal", "sm")}</button>`;
 };
 
-// EM-25: pause, resume or cancel a sending without leaving Megasol Marketing.
-frappe.megasol_marketing.campaign_action = function (campaign, action, done) {
+// EM-25: pause, resume or cancel a sending without leaving Reach.
+frappe.reach_marketing.campaign_action = function (campaign, action, done) {
     const questions = {
         pause: __("Pause future batches? Emails already queued may still be delivered."),
         resume: __("Resume all remaining planned recipients from the next valid sending slot?"),
@@ -87,15 +91,15 @@ frappe.megasol_marketing.campaign_action = function (campaign, action, done) {
         done?.(message);
     }));
 };
-frappe.megasol_marketing.campaign_action_labels = () => ({pause: __("Pause"), resume: __("Resume"), cancel: __("Cancel sending")});
+frappe.reach_marketing.campaign_action_labels = () => ({pause: __("Pause"), resume: __("Resume"), cancel: __("Cancel sending")});
 
 // EM-41: duplicate a sending with the Studio's duplicate, then open the copy in the Studio.
-frappe.megasol_marketing.duplicate_campaign = function (campaign, done) {
+frappe.reach_marketing.duplicate_campaign = function (campaign, done) {
     return frappe.call({method: "finbyzreach.marketing_actions.duplicate_campaign", type: "POST", args: {campaign_name: campaign}, freeze: true})
         .then(({message}) => {
             const name = typeof message === "string" ? message : message?.campaign || message?.name;
             frappe.show_alert({message: __("Sending duplicated"), indicator: "green"});
-            if (name) frappe.megasol_marketing.go(frappe.megasol_marketing.studio_url(name));
+            if (name) frappe.reach_marketing.go(frappe.reach_marketing.studio_url(name));
             else done?.();
         });
 };
@@ -103,7 +107,7 @@ frappe.megasol_marketing.duplicate_campaign = function (campaign, done) {
 frappe.email_workspace.mount = function (page, active) {
     const $layout = page.main.closest(".layout-main");
     if (!$layout.length || $layout.prev(".email-workspace-tabs").length) return;
-    const url = frappe.megasol_marketing.url;
+    const url = frappe.reach_marketing.url;
     const tabs = [
         {key: "emails", label: __("Emails"), url: url("email-template"), allowed: frappe.model.can_read("Email Template")},
         {key: "statistics", label: __("Statistics"), url: url("email-campaign-report"), allowed: frappe.model.can_read("Campaign") && frappe.model.can_read("Email Campaign")},
@@ -116,7 +120,7 @@ frappe.email_workspace.mount = function (page, active) {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         const tab = tabs.find(item => item.key === $(event.currentTarget).attr("data-email-tab"));
-        // The URL names the sidebar on screen, so the Statistics tab stays in Megasol Marketing.
-        if (tab && tab.key !== active) frappe.megasol_marketing.go(tab.url);
+        // The URL names the sidebar on screen, so the Statistics tab stays in Reach.
+        if (tab && tab.key !== active) frappe.reach_marketing.go(tab.url);
     });
 };

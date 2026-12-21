@@ -149,7 +149,7 @@ class ConsentCenter {
 		this.$root.find(".cc-body").html(`<section class="cc-card"><h4>${__("Three layers of protection")}</h4><div class="cc-layers">${[
 			[__("Layer 1 · Segment"), __("Filter in the segment (optional)"), __("A segment can filter on the subscription status of a mailing type. Recommended, but not required: Layer 2 checks campaign recipients anyway.")],
 			[__("Layer 2 · Send guard"), __("Check before sending (always on for campaigns)"), __("Campaign emails are checked when the audience is built and again when the mail server takes them: subscription to the mailing type, unsubscribes, hard bounce, spam complaint, duplicate address. Workflow emails get the same check. Every email needs an email type: a campaign cannot be scheduled and a workflow cannot be published without one, and a send without a type is blocked.")],
-			[__("Layer 3 · In the email"), __("Unsubscribe always possible"), __("Every marketing email carries its own unsubscribe and preference center links, which Megasol places in the email, plus the one-click List-Unsubscribe header. An email without an unsubscribe link is not sent. Transactional emails need no link.")]
+			[__("Layer 3 · In the email"), __("Unsubscribe always possible"), __("Every marketing email carries its own unsubscribe and preference center links, which the app places in the email, plus the one-click List-Unsubscribe header. An email without an unsubscribe link is not sent. Transactional emails need no link.")]
 		].map(([k, t, d]) => `<div class="cc-layer"><small class="text-muted">${k}</small><strong>${t}</strong><p class="text-muted">${d}</p></div>`).join("")}</div></section>
 		<section class="cc-card"><h4>${__("Who receives an email")}</h4><table class="table"><tbody>${[
 			[__("Subscribed to the mailing type"), __("Receives it")],
@@ -278,7 +278,7 @@ class ConsentCenter {
 		this.$root.find(".pc-editor").html(`<section class="cc-card">
 			<div class="pc-toolbar">
 				<div class="pc-seg" role="tablist" aria-label="${__("Page")}">${Object.entries(PC_PAGES).map(([k, p]) => `<button class="${k === this.pcPage ? "active" : ""}" data-pc-page="${k}" role="tab" aria-selected="${k === this.pcPage}">${__(p.label)}</button>`).join("")}</div>
-				<div class="pc-toolbar-right"><button class="btn btn-default btn-sm" data-pc-reset title="${__("Back to the Megasol defaults")}">${__("Reset to defaults")}</button><button class="btn btn-default btn-sm" data-pc-discard title="${__("Back to the last published version")}">${__("Discard changes")}</button><button class="btn btn-primary btn-sm" data-pc-publish>${__("Publish")}</button></div>
+				<div class="pc-toolbar-right"><button class="btn btn-default btn-sm" data-pc-reset title="${__("Back to the built-in defaults")}">${__("Reset to defaults")}</button><button class="btn btn-default btn-sm" data-pc-discard title="${__("Back to the last published version")}">${__("Discard changes")}</button><button class="btn btn-primary btn-sm" data-pc-publish>${__("Publish")}</button></div>
 			</div>
 			<div class="pc-subbar">
 				<div class="pc-seg pc-seg-sm" role="group" aria-label="${__("Editing language")}">${PC_LANGS.map(l => `<button class="${l === this.pcLang ? "active" : ""}" data-pc-lang="${e(l)}" title="${e(this.pcLabels?.[l] || l)}">${e(l.toUpperCase())}</button>`).join("")}</div>

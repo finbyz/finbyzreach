@@ -690,7 +690,7 @@ class ReachSegmentBuilder {
         if (!usage || this.disposed || sequence !== this.sequence) return;
         const escape = frappe.utils.escape_html;
         const rows = [];
-        // Keep the sidebar the segment was opened in (Megasol Marketing) when the designer opens.
+        // Keep the sidebar the segment was opened in (Reach) when the designer opens.
         const sidebar = encodeURIComponent(frappe.app?.sidebar?.current_module || "");
         for (const w of usage.workflows) rows.push([__("Workflow"), `/app/automation-workflow-designer/${encodeURIComponent(w.name)}${sidebar ? `/${sidebar}` : ""}`, w.title, __(w.status || ""), w.live]);
         for (const c of usage.campaigns) {

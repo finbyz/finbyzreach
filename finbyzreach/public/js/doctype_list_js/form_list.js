@@ -1,11 +1,11 @@
 frappe.listview_settings["Form"] = frappe.listview_settings["Form"] || {};
-frappe.provide("frappe.megasol_marketing");
+frappe.provide("frappe.reach_marketing");
 
 // FB-01, FB-10: one "New form" dialog for Start > Build a form and Forms > Add new. The team is
 // chosen on the server (the user's current Forms Pro team). Any characters work in the name; single
 // or multi-page; the target defaults to Lead (else Contact, else nothing) so leaving it alone no
 // longer creates a new DocType by accident -- clearing the field is a deliberate "list of its own".
-frappe.megasol_marketing.new_form = async function (shell) {
+frappe.reach_marketing.new_form = async function (shell) {
     shell = shell || frappe.app?.sidebar?.current_module || "";
     let folders = [];
     try {
@@ -93,7 +93,7 @@ frappe.megasol_marketing.new_form = async function (shell) {
     settings.formatters = Object.assign({}, settings.formatters, {
         title: (value, df, doc) => String(value || doc.name || ""),
     });
-    settings.primary_action = () => frappe.megasol_marketing.new_form();
+    settings.primary_action = () => frappe.reach_marketing.new_form();
 
     function selected(listview) {
         const names = listview.get_checked_items(true);
@@ -160,7 +160,7 @@ frappe.megasol_marketing.new_form = async function (shell) {
             const $left = $el.find(".list-row .level-left");
             if ($left.find(".mm-submissions-col").length) return;
             $left.append(`<div class="list-row-col hidden-xs mm-submissions-col text-right text-muted">…</div>
-                <div class="list-row-col mm-menu-col">${frappe.megasol_marketing.menu_button(__("Actions"))}</div>`);
+                <div class="list-row-col mm-menu-col">${frappe.reach_marketing.menu_button(__("Actions"))}</div>`);
         });
         if (!rows.length) return;
         const sequence = listview._form_rows_sequence = (listview._form_rows_sequence || 0) + 1;
@@ -185,7 +185,7 @@ frappe.megasol_marketing.new_form = async function (shell) {
             else items.push({label: __("Restore"), action: () => restore(listview, [name])});
         }
         if (frappe.model.can_delete("Form")) items.push({label: __("Delete"), danger: true, action: () => remove(listview, [name])});
-        frappe.megasol_marketing.row_menu(button, items);
+        frappe.reach_marketing.row_menu(button, items);
     }
 
     function bulk_bar(listview) {
