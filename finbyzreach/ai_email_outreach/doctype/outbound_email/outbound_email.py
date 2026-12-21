@@ -72,6 +72,7 @@ class OutboundEmail(Document):
             website = frappe.get_value('Lead', party_link.link_name, 'website') or ''
             country = frappe.get_value('Lead', party_link.link_name, 'country') or ''
         country = country or contact_country(contact)
+        language = party_language(party_link.link_doctype, party_link.link_name) if party_link else ''
 
         if not person_details:
             frappe.throw("Insufficient data in Contact to generate emails. Needs person_details.")
@@ -101,6 +102,7 @@ class OutboundEmail(Document):
             "company_name": contact.company_name,
             "website": website,
             "country": country,
+            "language": language,
             "customer_details": customer_details,
             "person_details": person_details,
             "number_of_emails": len(ai_schedules)
@@ -218,6 +220,18 @@ def contact_country(contact):
     if not frappe.get_meta('Contact').has_field('custom_country'):
         return ''
     return contact.get('custom_country') or ''
+
+
+def party_language(doctype, name):
+    """The Lead or Customer language to write in, or '' when it says nothing.
+
+    New records get the site's default language whoever the party is, so that value
+    is not passed on; the agent then decides from the research instead.
+    """
+    if not doctype or not name or not frappe.get_meta(doctype).has_field('language'):
+        return ''
+    language = frappe.db.get_value(doctype, name, 'language') or ''
+    return '' if language == frappe.db.get_default('lang') else language
 
 
 def get_schedule_objective(schedule, index):
