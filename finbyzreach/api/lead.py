@@ -1,6 +1,7 @@
-from finbyzreach.utils.research import research_company
+from finbyzreach.utils.research import enqueue_research
 import frappe
 
 @frappe.whitelist(methods=["POST"])
 def research_lead(name):
-    return research_company("Lead", name, enforce_permissions=True)
+    # queued: the Lead form reloads when the job says it is done
+    return enqueue_research("Lead", name)

@@ -1,4 +1,4 @@
-from finbyzreach.utils.research import research_company
+from finbyzreach.utils.research import enqueue_research
 import frappe
 
 @frappe.whitelist(methods=["POST"])
@@ -10,4 +10,5 @@ def research_customer(doc=None, name=None):
             return
     if not name:
         return
-    return research_company("Customer", name, enforce_permissions=True)
+    # queued: the Customer form reloads when the job says it is done
+    return enqueue_research("Customer", name)

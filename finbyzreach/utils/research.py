@@ -2,11 +2,13 @@ import frappe
 from finbyzreach.permission_messages import check_doc_permission
 from frappe import _
 
-from finbyzai.ai.agent.agent_service import AgentService
+from finbyzreach.flow_jobs.company_research import TASK as COMPANY_RESEARCH
 from finbyzreach.utils.website_text import website_text
 
 SUPPORTED_RESEARCH_PARTIES = {"Lead", "Customer"}
 RESEARCH_HEADING = "--- AI research (replaced on every run) ---"
+RESEARCH_DONE_EVENT = "company_research_done"
+RESEARCH_JOB_TIMEOUT = 600  # the website, the model run and one repair run
 
 
 def _get_agent_name(fieldname: str):
@@ -28,8 +30,46 @@ def with_research(details: str | None, overview: str | None) -> str:
     return f"{notes}\n\n{research}" if notes else research
 
 
+def enqueue_research(party_type: str, party_name: str) -> dict:
+    """For the Research button. Permissions are checked now; the research waits for the model,
+    so it runs in a background job, which tells the user when it is done."""
+    if party_type not in SUPPORTED_RESEARCH_PARTIES:
+        frappe.throw(_("Research is supported only for Lead and Customer."))
+    doc = frappe.get_doc(party_type, party_name)
+    check_doc_permission(doc, "read")
+    check_doc_permission(doc, "write")
+
+    job = frappe.enqueue(
+        "finbyzreach.utils.research.run_research_job",
+        queue="default",
+        timeout=RESEARCH_JOB_TIMEOUT,
+        job_id=f"company_research::{party_type}::{party_name}",
+        deduplicate=True,
+        party_type=party_type,
+        party_name=party_name,
+    )
+    # no job means one is already queued or running for this record
+    return {"queued": bool(job)}
+
+
+def run_research_job(party_type: str, party_name: str):
+    """The background job behind the Research button. It runs as the user who clicked."""
+    message = {"doctype": party_type, "name": party_name}
+    try:
+        research_company(party_type, party_name, enforce_permissions=True)
+    except Exception as exc:
+        frappe.db.rollback()
+        frappe.log_error(title=f"Company research failed: {party_type} {party_name}"[:140])
+        message["error"] = frappe.utils.strip_html(str(exc))[:300] or _("Research could not be completed.")
+        frappe.publish_realtime(RESEARCH_DONE_EVENT, message, user=frappe.session.user)
+        return
+    # after the commit, so the reloaded form shows the saved research
+    frappe.publish_realtime(RESEARCH_DONE_EVENT, message, user=frappe.session.user, after_commit=True)
+
+
 def research_company(party_type: str, party_name: str, enforce_permissions: bool = False, **kwargs) -> str:
-    """Research about a lead or customer using internal data or fallback to Perplexity."""
+    """Research a lead or customer with the Company Research Flow Agent and save it on the record.
+    Waits for the model: call it in a background job (the Research button uses enqueue_research)."""
     if party_type not in SUPPORTED_RESEARCH_PARTIES:
         frappe.throw(_("Research is supported only for Lead and Customer."))
 
@@ -60,12 +100,6 @@ def research_company(party_type: str, party_name: str, enforce_permissions: bool
             "territory" : doc.territory or kwargs.get("territory"),
         }
         
-    # get prompt template from settings
-    company_agent = _get_agent_name("company_research_agent")
-    if not company_agent:
-        frappe.throw("Please set Company Research Agent in Lead Followup Setting.")
-    company_research_service = AgentService(company_agent)
-
     # The Company Research prompt asks the model to pick from these lists.
     lead_type_field = frappe.get_meta("Lead").get_field("type")
     lead_types = [o.strip() for o in (lead_type_field.options or "").split("\n") if o.strip()] if lead_type_field else []
@@ -75,7 +109,7 @@ def research_company(party_type: str, party_name: str, enforce_permissions: bool
     # The model cannot browse, so it gets the text of the company home page.
     lead_info["website_text"] = website_text(lead_info["website"])
 
-    result = company_research_service.invoke(**lead_info)
+    result = COMPANY_RESEARCH.run(lead_info, reference_doctype=party_type, reference_name=party_name)
     frappe.logger("finbyzreach").info(f"Company research result: {frappe.as_json(result)}")
 
     doc.customer_details = with_research(doc.customer_details, result.company_overview)
@@ -101,7 +135,8 @@ def research_company(party_type: str, party_name: str, enforce_permissions: bool
     if hasattr(doc, "no_of_employees") and not doc.get("no_of_employees"):
         doc.no_of_employees = result.no_of_employees
 
-    if hasattr(doc, "type") and not doc.get("type"):
+    # A value outside the Select options would stop the save.
+    if hasattr(doc, "type") and not doc.get("type") and result.lead_type in lead_types:
         doc.type = result.lead_type
     
     doc.save(ignore_permissions=not enforce_permissions)
@@ -152,6 +187,9 @@ def research_person(contact_name: str, enforce_permissions: bool = False) -> str
     person_agent = _get_agent_name("person_research_agent")
     if not person_agent:
         frappe.throw("Please set Person Research Agent in Lead Followup Setting.")
+    # Person research still runs on the old AI Agent.
+    from finbyzai.ai.agent.agent_service import AgentService
+
     person_research_service = AgentService(person_agent)
 
     # Call research agent

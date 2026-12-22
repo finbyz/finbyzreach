@@ -1,23 +1,47 @@
 frappe.ui.form.on("Customer", {
+    setup() {
+        // Research runs in a background job. One listener serves the Lead and Customer forms.
+        frappe.realtime.off("company_research_done");
+        frappe.realtime.on("company_research_done", finbyzreach_research_done);
+    },
     refresh(frm) {
         // The research is saved into the Customer, so it needs Write on this Customer.
         if (!frm.has_perm("write")) return;
         frm.add_custom_button("Research", function () {
             frappe.call({
                 method: "finbyzreach.api.customer.research_customer",
-                freeze: true,
-                freeze_message: __("Gethering Information..."),
                 args: {
-                    name: cur_frm.doc.name
+                    name: frm.doc.name
                 },
                 callback: function (r) {
-                    if (r.message) {
-                        frm.refresh_fields()
-                        frappe.msgprint("Research completed");
-                        frm.reload_doc()
-                    }
+                    if (!r.message) return;
+                    frappe.show_alert({
+                        message: r.message.queued
+                            ? __("Research started. This form reloads when it is done, in about a minute.")
+                            : __("Research is already running for this record."),
+                        indicator: "blue"
+                    }, 10);
                 }
             });
         })
     },
 });
+
+function finbyzreach_research_done(data) {
+    const frm = cur_frm;
+    if (data.error) {
+        frappe.msgprint({
+            title: __("Research failed for {0}", [data.name]),
+            message: frappe.utils.escape_html(data.error),
+            indicator: "red"
+        });
+        return;
+    }
+    const open_here = frm && frm.doctype === data.doctype && frm.doc.name === data.name;
+    if (open_here && frm.is_dirty()) {
+        frappe.msgprint(__("Research completed. This form has unsaved changes: reload it before you save."));
+        return;
+    }
+    if (open_here) frm.reload_doc();
+    frappe.show_alert({ message: __("Research completed for {0}", [data.name]), indicator: "green" }, 7);
+}

@@ -79,13 +79,12 @@ class TestResearchCompany(IntegrationTestCase):
 		with (
 			patch.object(research.frappe, "get_doc", return_value=doc),
 			patch.object(doc, "save"),
-			patch.object(research, "_get_agent_name", return_value="Company Research"),
 			patch.object(research, "website_text", return_value="We make pumps"),
-			patch.object(research, "AgentService") as service,
+			patch.object(research, "COMPANY_RESEARCH") as task,
 		):
-			service.return_value.invoke.return_value = result
+			task.run.return_value = result
 			research.research_company("Lead", "LEAD-TEST")
-		return doc, service.return_value.invoke.call_args.kwargs
+		return doc, task.run.call_args.args[0]
 
 	def test_prompt_gets_the_website_text(self):
 		_doc, inputs = self.run_research()
