@@ -1,4 +1,4 @@
-"""Server helpers for the Megasol Marketing lists and start page.
+"""Server helpers for the Reach lists and start page.
 
 Thin, permission-checked wrappers over existing behaviour: campaign pause / resume / cancel live in
 ``email_marketing``, form duplicate / archive in ``forms_pro``. Nothing here sends e-mail.
@@ -45,7 +45,7 @@ def _studio_time(value):
 
 @frappe.whitelist(methods=["POST"])
 def campaign_action(campaign_name, action):
-	"""Pause, resume or cancel a sending from Megasol Marketing (EM-25)."""
+	"""Pause, resume or cancel a sending from Reach (EM-25)."""
 	if action not in CAMPAIGN_ACTIONS:
 		frappe.throw(_("Unknown action"))
 	campaign = frappe.get_doc("Campaign", campaign_name)

@@ -1,14 +1,15 @@
 [project]
 name = "finbyzreach"
 authors = [
-    { name = "Finbyz Tech Pvt Ltd", email = "info@finbyz.tech"}
+    { name = "FinByz Tech Pvt Ltd", email = "info@finbyz.tech"}
 ]
-description = "AI-Powered Follow-ups and Smart Email Outreach"
+description = "AI follow-ups, email campaigns, audience segments and subscription consent for ERPNext, built on FinByzAI"
+license = { file = "LICENSE" }
 requires-python = ">=3.14"
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    # "frappe~=15.0.0" # Installed and managed by bench.
+    # "frappe>=16,<17" # Installed and managed by bench.
 ]
 
 [build-system]

@@ -62,7 +62,7 @@ class TestConsentPolicy(TestCase):
 			self.assertFalse(consent.email_policy("Unknown").available)
 			self.assertIsNotNone(consent.consent_exclusion("person@example.com", "Unknown", suppressions={}))
 		for row in (frappe._dict(name="Updates", category="Mailing Type", disabled=1, consent_required=1),
-			frappe._dict(name="BIPV", category="Topic", disabled=0, consent_required=0),
+			frappe._dict(name="Webinars", category="Topic", disabled=0, consent_required=0),
 			frappe._dict(name="Other system", category="System", disabled=0, consent_required=0)):
 			with self.subTest(option=row.name), patch.object(consent, "policy_ready", return_value=True), patch.object(consent.frappe.db, "get_value", return_value=row):
 				self.assertFalse(consent.email_policy(row.name).available)
@@ -135,7 +135,7 @@ class TestConsentPolicy(TestCase):
 	def test_topic_preferences_do_not_need_confirmation(self):
 		option = policy(); option.category = "Topic"
 		with patch.object(preferences, "_topic", return_value=option), patch.object(preferences, "is_subscribed", return_value=False), patch.object(preferences, "_save") as save, patch.object(frappe, "sendmail") as send:
-			self.assertEqual(preferences.request_subscription("person@example.com", "BIPV"), "Subscribed")
+			self.assertEqual(preferences.request_subscription("person@example.com", "Webinars"), "Subscribed")
 			self.assertEqual(save.call_args.args[2], "Subscribed"); send.assert_not_called()
 
 	def test_confirmation_keeps_the_original_consent_text_revision(self):

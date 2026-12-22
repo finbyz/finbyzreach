@@ -6,7 +6,7 @@ Generated from the local bench on 2026-07-17.
 
 | Field | Value |
 | --- | --- |
-| Project | `megasol` |
+| Project | `finbyzreach` |
 | App key | `finbyzreach` |
 | Display name | Finbyz Reach |
 | Registry description | Outreach and communication app |
@@ -68,4 +68,4 @@ AI-Powered Follow-ups and Smart Email Outreach
 
 - Keep this file aligned with `project-memory.yaml` whenever the app key, description, or repo path changes.
 - Add focused feature docs under `apps/finbyzreach/docs` when implementing workflows that span multiple modules or DocTypes.
-- Re-run documentation indexing with `index_docs({"project": "megasol", "app": "finbyzreach", "force": true})` after significant documentation changes.
+- Re-run documentation indexing with `index_docs({"project": "finbyzreach", "app": "finbyzreach", "force": true})` after significant documentation changes.

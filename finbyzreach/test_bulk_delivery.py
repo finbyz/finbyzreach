@@ -77,7 +77,7 @@ class BulkDeliveryTest(TestCase):
         self.assertEqual(send.call_args.kwargs['send_priority'], 0)
         communication.append.assert_called_once_with('timeline_links', {'link_doctype':'Campaign','link_name':self.campaign.name})
     def test_marketing_send_keeps_one_unsubscribe_link_and_refuses_missing_link(self):
-        """EM-11: the email carries Megasol's own links; the system adds none (no double link)."""
+        """EM-11: the email carries the campaign's own links; the system adds none (no double link)."""
         from contextlib import ExitStack
         lead = frappe._dict(name='LEAD-1', first_name='Ada')
         communication = MagicMock()
@@ -86,7 +86,7 @@ class BulkDeliveryTest(TestCase):
             custom_recipient_email='ada@example.invalid')
         rendered = '<p>Hallo Ada</p><p><a href="https://example.invalid/unsubscribe">Abmelden</a></p>'
         self.campaign.update(custom_snapshot_subject='Hallo', custom_snapshot_html='<p>Hallo</p>',
-            custom_template_mode='Standard', custom_subscription_topic='Stammtisch Newsletter')
+            custom_template_mode='Standard', custom_subscription_topic='Monthly Newsletter')
         for html in (rendered, '<p>Hallo Ada</p>'):
             with ExitStack() as context:
                 context.enter_context(patch.object(frappe, 'get_doc', side_effect=[lead, communication]))

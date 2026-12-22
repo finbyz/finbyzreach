@@ -42,7 +42,7 @@ function open({ doctypeList, folders = [] }) {
         fs.readFileSync(path.join(__dirname, '../finbyzreach/public/js/doctype_list_js/form_list.js'), 'utf8'),
         context,
     );
-    const started = frappe.megasol_marketing.new_form('Marketing');
+    const started = frappe.reach_marketing.new_form('Marketing');
     return { started, dialogs, calls, messages, routes, resolveList: list => resolveList(list), rejectList: () => rejectList(new Error('no')), listPromise };
 }
 

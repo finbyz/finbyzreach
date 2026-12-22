@@ -3,16 +3,16 @@ app_name = "finbyzreach"
 # Keep sms: and similar links as they are when Frappe builds an email (see utils/relative_urls.py).
 from finbyzreach.utils import relative_urls  # noqa: F401,E402
 
-app_title = "Finbyzreach"
-app_publisher = "Finbyz Tech Pvt Ltd"
-app_description = "AI-Powered Follow-ups and Smart Email Outreach"
+app_title = "FinByz Reach"
+app_publisher = "FinByz Tech Pvt Ltd"
+app_description = "AI follow-ups, email campaigns, audience segments and subscription consent for ERPNext, built on FinByzAI"
 app_email = "info@finbyz.tech"
-app_license = "MIT"
-required_apps = ["finbyzai"]
+app_license = "GPL-3.0"
+required_apps = ["erpnext", "finbyzai"]
 add_to_apps_screen = [
     {
         "name": app_name,
-        "logo": "/assets/finbyzreach/images/logo.jpg",
+        "logo": "/assets/finbyzreach/images/finbyzreach.svg",
         "title": app_title,
         "route": "/desk",
         "has_permission": "finbyzreach.app_permission.check_app_permission",

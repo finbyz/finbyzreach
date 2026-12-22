@@ -51,7 +51,9 @@ class DefaultWindowSettingTest(TestCase):
 	def test_unsaved_settings_fall_back_to_office_hours_off(self):
 		window = self._window({})
 		self.assertEqual((window["enabled"], window["start"], window["end"], window["weekdays"]), (0, "08:00:00", "17:00:00", [0, 1, 2, 3, 4]))
-		self.assertEqual(window["timezone"], "Europe/Zurich")
+		from finbyzreach.marketing_time import marketing_timezone_name
+
+		self.assertEqual(window["timezone"], marketing_timezone_name())
 
 	def test_saved_settings_are_used_including_an_overnight_window(self):
 		values = {"default_window_enabled": 1, "default_window_start": "22:00:00", "default_window_end": "06:00:00",

@@ -254,7 +254,7 @@ class EmailCampaignStudio {
 			{ fieldtype: "Column Break" },
 			{ fieldname: "content_topic", label: __("Content topic"), fieldtype: "Link", options: "Subscription Topic", description: __("Optional. Marks this email's topic in the preference center. Topics never block sending."), get_query: () => ({ filters: { disabled: 0, category: "Topic" } }), change: topicChange },
 			{ fieldtype: "Section Break", label: __("Language and template") },
-			{ fieldname: "email_language", label: __("Email language"), fieldtype: "Select", options: frappe.megasol_marketing.language_options(), default: "de", reqd: 1, description: __("Language of this email version. Also picks the suggested template."), change: templateChange },
+			{ fieldname: "email_language", label: __("Email language"), fieldtype: "Select", options: frappe.reach_marketing.language_options(), default: (frappe.reach_marketing?.default_language?.() || "en"), reqd: 1, description: __("Language of this email version. Also picks the suggested template."), change: templateChange },
 			{ fieldtype: "Column Break" },
 			{ fieldname: "template_source", label: __("Start from"), fieldtype: "Select", default: "Suggested template",
 				options: ["Suggested template", "Other template…", "Start from scratch", "Existing email"].join("\n"),
@@ -262,7 +262,7 @@ class EmailCampaignStudio {
 				change: () => { if (!this.applyingBootstrap && !this.applyingTemplateChoice) { void this.refreshTemplateSuggestion().catch(() => {}); change(); } } },
 			{ fieldname: "master_template", label: __("Template"), fieldtype: "Link", options: "Email Template Master",
 				depends_on: "eval:['Suggested template','Other template…'].includes(doc.template_source)",
-				get_query: () => ({ filters: { enabled: 1, custom_language: this.contentForm.get_value("email_language") || "de", custom_email_type: this.contentForm.get_value("subscription_topic") } }),
+				get_query: () => ({ filters: { enabled: 1, custom_language: this.contentForm.get_value("email_language") || (frappe.reach_marketing?.default_language?.() || "en"), custom_email_type: this.contentForm.get_value("subscription_topic") } }),
 				change },
 			{
 				fieldname: "email_template",
@@ -338,7 +338,7 @@ class EmailCampaignStudio {
 			{ fieldname: "send_now", label: __("Send now"), fieldtype: "Check", default: 0, description: __("Start right away. Uncheck to pick a date and time."),
 				change: () => { if (!this.applyingBootstrap) this.applySendNow(); change(); } },
 			{ fieldname: "start_date", label: __("Start Date"), fieldtype: "Date", reqd: 1, description: __("The first date on which this campaign may begin sending."), change },
-			{ fieldname: "start_time", label: __("Start Time"), fieldtype: "Time", reqd: 1, description: __("The time when the first eligible batch becomes due. Time zone: {0}.", [this.timezone || "Europe/Zurich"]), change },
+			{ fieldname: "start_time", label: __("Start Time"), fieldtype: "Time", reqd: 1, description: __("The time when the first eligible batch becomes due. Time zone: {0}.", [this.timezone || frappe.boot.time_zone?.system || "UTC"]), change },
 			{ fieldtype: "Column Break" },
 			{ fieldname: "batch_size", label: __("Emails per Batch"), fieldtype: "Int", default: 100, reqd: 1, description: __("Recipients assigned to each scheduled batch. No Studio maximum is enforced."), change },
 			{ fieldtype: "Column Break" },
@@ -368,7 +368,7 @@ class EmailCampaignStudio {
 			{ fieldname: "window_presets", fieldtype: "HTML", options: "<div class='ecs-window-presets'><span class='text-muted small'>" + __("Presets") + "</span>"
 				+ [["08:00:00", "17:00:00", __("Office 08–17")], ["18:00:00", "22:00:00", __("Evening 18–22")], ["22:00:00", "06:00:00", __("Night 22–06")]]
 					.map(([start, end, label]) => "<button type='button' class='btn btn-default btn-xs' data-window-preset='" + start + "|" + end + "'>" + label + "</button>").join(" ")
-				+ " <span class='text-muted small'>" + __("Times are Europe/Zurich.") + "</span></div>" },
+				+ " <span class='text-muted small'>" + __("Times are {0}.", [this.timezone || frappe.boot.time_zone?.system || "UTC"]) + "</span></div>" },
 		]);
 		this.trackingForm = this.makeForm("#ecs-tracking-form", [
 			{ fieldname: "tracking_note", fieldtype: "HTML", options: "<div class='ecs-tracking-note'><strong>" + __("Built-in attribution") + "</strong><span>" + __("Every eligible website link receives your UTM values automatically. Signed redirect links measure individual clicks safely.") + "</span></div>" },
@@ -541,7 +541,7 @@ class EmailCampaignStudio {
 		this.deliveryButtons = Object.fromEntries(Object.entries({pause: __("Pause"), resume: __("Resume"), cancel: __("Cancel sending")}).map(([action, label]) =>
 			[action, this.page.add_inner_button(label, () => this.runDeliveryAction(action)).hide()]));
 		this.page.add_inner_button(__("Create New Campaign"), () => this.openNewCampaign());
-		this.page.add_inner_button(__("Emails"), () => frappe.megasol_marketing.go(this.marketingUrl("email-template")));
+		this.page.add_inner_button(__("Emails"), () => frappe.reach_marketing.go(this.marketingUrl("email-template")));
 		this.updateCampaignNavigation();
 		this.$root.on("click", "#ecs-preview-btn", () => this.previewAudience());
 		this.$root.on("click", "#ecs-add-or-group", () => this.addIncludeFilterGroup());
@@ -890,7 +890,7 @@ class EmailCampaignStudio {
 			if (this.wizardUsage !== "workflow") return this.reviewAndSchedule();
 			if (!(await this.flushWizardDesign())) return;
 			frappe.show_alert({message: __("Email saved. Select it in your automation workflow."), indicator: "green"});
-			return frappe.megasol_marketing ? frappe.megasol_marketing.go(this.marketingUrl("email-template")) : frappe.set_route("List", "Email Template");
+			return frappe.reach_marketing ? frappe.reach_marketing.go(this.marketingUrl("email-template")) : frappe.set_route("List", "Email Template");
 		}
 		if (this.wizardStep === "what") {
 			// EM-16: the email is no longer chosen here; it is created on the way to Design.
@@ -940,7 +940,7 @@ class EmailCampaignStudio {
 		if (!name) return;
 		const {message} = await frappe.call({method: "finbyzreach.email_template_builder.languages.email_setup", type: "GET", args: {template_name: name}});
 		if (routeKey !== this.routeKey || name !== this.contentForm.get_value("email_template")) return;
-		await this.contentForm.set_value("email_language", message.language || "de");
+		await this.contentForm.set_value("email_language", message.language || (frappe.reach_marketing?.default_language?.() || "en"));
 		await this.contentForm.set_value("email_folder", message.folder || "");
 		if (message.email_type) await this.contentForm.set_value("subscription_topic", message.email_type);
 	}
@@ -1022,7 +1022,7 @@ class EmailCampaignStudio {
 		const routeKey = this.routeKey;
 		const {message} = await frappe.call({
 			method: this.method + "create_studio_email", type: "POST", args: {
-				language: form.get_value("email_language") || "de",
+				language: form.get_value("email_language") || (frappe.reach_marketing?.default_language?.() || "en"),
 				email_type: form.get_value("subscription_topic"),
 				campaign_title: form.get_value("campaign_title"),
 				folder: form.get_value("email_folder"),
@@ -1282,17 +1282,17 @@ class EmailCampaignStudio {
 	runDeliveryAction(action) {
 		const campaign = this.sourceCampaign;
 		if (!campaign || !this.deliveryActions?.includes(action)) return;
-		frappe.megasol_marketing.campaign_action(campaign, action, () => {
+		frappe.reach_marketing.campaign_action(campaign, action, () => {
 			if (campaign === this.sourceCampaign) this.loadBootstrap(this.getRouteState());
 		});
 	}
 
 	duplicateCampaign() {
-		if (this.sourceCampaign && this.canDuplicate) return frappe.megasol_marketing.duplicate_campaign(this.sourceCampaign);
+		if (this.sourceCampaign && this.canDuplicate) return frappe.reach_marketing.duplicate_campaign(this.sourceCampaign);
 	}
 
 	marketingUrl(path) {
-		return frappe.megasol_marketing?.url(path) || "/desk/" + path;
+		return frappe.reach_marketing?.url(path) || "/desk/" + path;
 	}
 
 	updateCampaignNavigation() {
@@ -1608,7 +1608,7 @@ class EmailCampaignStudio {
 			this.senderForm.get_field("email_account").set_data(data.email_accounts || []);
 			this.setReplyToOptions(data.reply_to_options);
 			this.defaultTestRecipient = data.default_test_recipient || "";
-			this.timezone = data.timezone || "Europe/Zurich";
+			this.timezone = data.timezone || frappe.boot.time_zone?.system || "UTC";
 			this.defaultWindow = data.default_window || null;
 			this.scheduleForm?.set_df_property("start_time", "description", __("The time when the first eligible batch becomes due. Time zone: {0}.", [this.timezone]));
 			const apply = this.waitForPreviousBootstrap(previousApply).then(() => {
@@ -1733,7 +1733,7 @@ class EmailCampaignStudio {
 			}));
 			await this.runBootstrapStep(__("Loading campaign content"), () => this.setBootstrapFormValues(this.contentForm, {
 				campaign_title: "",
-				email_language: "de", email_folder: "", template_source: "Suggested template", master_template: "",
+				email_language: (frappe.reach_marketing?.default_language?.() || "en"), email_folder: "", template_source: "Suggested template", master_template: "",
 				ab_enabled: 0, ab_template_b: "", ab_template_c: "", ab_template_d: "", ab_subject_b: "", ab_subject_c: "", ab_subject_d: "", ab_share: 20, ab_hours: 24, ab_metric: "Clicks",
 				subscription_topic: "",
 				content_topic: "",
@@ -1812,7 +1812,7 @@ class EmailCampaignStudio {
 			}));
 			await this.runBootstrapStep(__("Loading campaign content"), () => this.setBootstrapFormValues(this.contentForm, {
 				campaign_title: campaign.campaign_title || "",
-				email_language: campaign.email_language || "de", email_folder: campaign.email_folder || "",
+				email_language: campaign.email_language || (frappe.reach_marketing?.default_language?.() || "en"), email_folder: campaign.email_folder || "",
 				subscription_topic: campaign.subscription_topic || "",
 				content_topic: campaign.content_topic || "",
 				email_template: campaign.email_template || "", template_source: campaign.template_source || "Suggested template", master_template: campaign.master_template || "",
@@ -2037,7 +2037,7 @@ class EmailCampaignStudio {
 		this.updateSummary();
 	}
 
-	// "Send now": start at the current Europe/Zurich time, one minute ahead so the job can pick it up.
+	// "Send now": start at the current marketing-timezone time, one minute ahead so the job can pick it up.
 	defaultWindowValues(window) {
 		const days = (window && window.weekdays) || [0, 1, 2, 3, 4];
 		const names = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -2050,7 +2050,7 @@ class EmailCampaignStudio {
 	}
 
 	sendNowStamp() {
-		return new Date(Date.now() + 60000).toLocaleString("sv-SE", { timeZone: this.timezone || "Europe/Zurich", hour12: false });
+		return new Date(Date.now() + 60000).toLocaleString("sv-SE", { timeZone: this.timezone || frappe.boot.time_zone?.system || "UTC", hour12: false });
 	}
 
 	applySendNow() {

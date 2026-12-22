@@ -308,7 +308,7 @@ class EmailCampaignReport {
 					<div class="ecr-overall-result" hidden>
 						<section class="ecr-cohort-metrics"></section>
 						<section class="ecr-card ecr-chart-card ecr-sendtime-card">
-							<div class="ecr-section-head"><div><h3>${__("When people engage")}</h3><p>${__("Swiss time. Use it to pick the day and hour for the next send.")}</p></div><select class="form-control ecr-sendtime-days" aria-label="${this.esc(__("Period"))}"><option value="30">${__("Last 30 days")}</option><option value="90" selected>${__("Last 90 days")}</option><option value="180">${__("Last 180 days")}</option></select></div>
+							<div class="ecr-section-head"><div><h3>${__("When people engage")}</h3><p>${__("Times in {0}. Use them to pick the day and hour for the next send.", [frappe.boot.time_zone?.system || ""])}</p></div><select class="form-control ecr-sendtime-days" aria-label="${this.esc(__("Period"))}"><option value="30">${__("Last 30 days")}</option><option value="90" selected>${__("Last 90 days")}</option><option value="180">${__("Last 180 days")}</option></select></div>
 							<p class="ecr-insight"></p>
 							<div class="ecr-sendtime-grid"><div><h4>${__("Opens by hour of the day")}</h4><div id="ecr-opens-hour"></div></div><div><h4>${__("Open rate by day the mail was sent")}</h4><div id="ecr-send-weekday"></div></div></div>
 						</section>

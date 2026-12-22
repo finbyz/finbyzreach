@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import frappe
 
-from finbyzreach.finbyzreach.page.megasol_marketing_start import megasol_marketing_start as start
+from finbyzreach.finbyzreach.page.reach_start import reach_start as start
 
 
 class TestMarketingStart(unittest.TestCase):

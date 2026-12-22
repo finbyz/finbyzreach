@@ -229,9 +229,9 @@ class SkippedAndLinkClicksTest(TestCase):
     @patch.object(report.frappe.db, "table_exists", return_value=True)
     @patch.object(report.frappe.db, "sql")
     def test_link_clicks_are_counted_per_url_for_the_selected_campaigns(self, sql, table_exists):
-        sql.return_value = [frappe._dict(url="https://megasol.ch/bipv", clicks=7, last_click="2026-11-17 10:00:00")]
+        sql.return_value = [frappe._dict(url="https://example.com/offer", clicks=7, last_click="2026-11-17 10:00:00")]
         links = report._link_clicks(["Campaign-1"])
-        self.assertEqual(links, [{"url": "https://megasol.ch/bipv", "clicks": 7, "last_click": "2026-11-17 10:00:00"}])
+        self.assertEqual(links, [{"url": "https://example.com/offer", "clicks": 7, "last_click": "2026-11-17 10:00:00"}])
         self.assertIn("Clicked", sql.call_args.args[0])
         self.assertEqual(sql.call_args.args[1][:1], ["Campaign-1"])
         self.assertEqual(report._link_clicks([]), [])
@@ -444,13 +444,14 @@ class DeliveredTrackedPerCampaignTest(TestCase):
 
 
 class SendTimeAndBenchmarkTest(TestCase):
-    def test_swiss_time_buckets_the_hour_and_weekday_of_opens_and_sends(self):
-        # 2026-12-14 is a Monday. Site time is Asia/Kolkata here, 4.5 hours ahead of Zurich in winter.
+    def test_marketing_time_buckets_the_hour_and_weekday_of_opens_and_sends(self):
+        # 2026-12-14 is a Monday. Site time is Asia/Kolkata, marketing time Europe/Zurich (4.5 hours behind in winter).
         rows = [
             {"released": "2026-12-14 14:30:00", "opened": 1, "opened_on": "2026-12-14 15:30:00"},
             {"released": "2026-12-14 14:30:00", "opened": 0, "opened_on": None},
         ]
-        with patch.object(report.frappe.utils, "get_system_timezone", return_value="Asia/Kolkata"):
+        with patch.object(report.frappe.utils, "get_system_timezone", return_value="Asia/Kolkata"), \
+                patch.object(report, "marketing_timezone_name", return_value="Europe/Zurich"):
             data = report._bucket_send_time(rows)
         # 15:30 in Kolkata is 11:00 in Zurich.
         self.assertEqual(data["opens_by_hour"][11], 1)
@@ -462,7 +463,8 @@ class SendTimeAndBenchmarkTest(TestCase):
     def test_a_best_hour_and_weekday_are_named_only_with_enough_data(self):
         rows = [{"released": "2026-12-14 14:30:00", "opened": 1, "opened_on": "2026-12-14 15:30:00"}] * 20
         rows += [{"released": "2026-12-15 14:30:00", "opened": 0, "opened_on": None}] * 20
-        with patch.object(report.frappe.utils, "get_system_timezone", return_value="Asia/Kolkata"):
+        with patch.object(report.frappe.utils, "get_system_timezone", return_value="Asia/Kolkata"), \
+                patch.object(report, "marketing_timezone_name", return_value="Europe/Zurich"):
             data = report._bucket_send_time(rows)
         self.assertEqual(data["best_hour"], 11)
         self.assertEqual(data["best_weekday"], 0)
@@ -473,7 +475,8 @@ class SendTimeAndBenchmarkTest(TestCase):
             {"released": "2026-12-14 14:30:00", "opened": 0, "n": 1},
             {"opened_on": "2026-12-14 15:30:00", "opened": 1, "n": 3},
         ]
-        with patch.object(report.frappe.utils, "get_system_timezone", return_value="Asia/Kolkata"):
+        with patch.object(report.frappe.utils, "get_system_timezone", return_value="Asia/Kolkata"), \
+                patch.object(report, "marketing_timezone_name", return_value="Europe/Zurich"):
             data = report._bucket_send_time(rows)
         self.assertEqual(data["send_weekdays"][0], {"weekday": 0, "sent": 4, "opened": 3, "open_rate": 75.0})
         self.assertEqual(data["opens_by_hour"][11], 3)

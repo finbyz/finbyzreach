@@ -30,9 +30,7 @@ window.finbyzreachPreferences = {
 
                 const $summary = $("<div class='fr-subscriptions-summary'>").appendTo($panel);
                 const mailingTypes = topics.filter(topic => topic.category === "Mailing Type");
-                const preferred = ["Marketing E-Mails", "Stammtisch Newsletter", "Pressemitteilungen"];
-                const summaryTopics = preferred.map(name => mailingTypes.find(topic => topic.name === name)).filter(Boolean);
-                if (!summaryTopics.length) summaryTopics.push(...mailingTypes.slice(0, 3));
+                const summaryTopics = mailingTypes.slice(0, 3);
                 summaryTopics.forEach(topic => {
                     const $item = $("<div class='fr-subscriptions-summary-item'>").appendTo($summary);
                     $("<span class='fr-subscriptions-summary-label'>").text(topic.label).appendTo($item);
@@ -89,8 +87,8 @@ window.finbyzreachPreferences = {
                                 if (subscribed || !topic.double_opt_in) return send();
                                 frappe.prompt([{
                                     fieldname: "language", fieldtype: "Select", label: __("Language of the confirmation email"), reqd: 1,
-                                    options: frappe.megasol_marketing.language_options(),
-                                    default: message.language || "de",
+                                    options: frappe.reach_marketing.language_options(),
+                                    default: message.language || (frappe.reach_marketing?.default_language?.() || "en"),
                                     description: __("{0} receives an email with a confirmation link. {1} stays Pending until it is clicked.", [frappe.utils.escape_html(message.email), frappe.utils.escape_html(topic.label)]),
                                 }], (values) => send(values.language), __("Send confirmation email"), __("Send"));
                             });

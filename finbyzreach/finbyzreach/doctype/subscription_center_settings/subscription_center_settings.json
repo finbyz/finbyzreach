@@ -55,7 +55,7 @@
    "fieldtype": "Section Break",
    "label": "Preference center design",
    "collapsible": 1,
-   "description": "Edited in Megasol Marketing → Subscriptions & consent → Preference center."
+   "description": "Edited in Reach → Subscriptions & consent → Preference center."
   },
   {
    "fieldname": "draft_config_json",
@@ -83,7 +83,7 @@
    "fieldname": "sending_window_section",
    "fieldtype": "Section Break",
    "label": "Default sending window",
-   "description": "Used for new emails and as the starting point for workflows. Times are Europe/Zurich. An end time before the start time means overnight, e.g. 22:00 to 06:00."
+   "description": "Used for new emails and as the starting point for workflows. Times are in the marketing timezone (site_config marketing_timezone, else the system timezone). An end time before the start time means overnight, e.g. 22:00 to 06:00."
   },
   {
    "fieldname": "default_window_enabled",

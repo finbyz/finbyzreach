@@ -23,13 +23,13 @@
 
     // Designer links carry the launch sidebar after the document name. Resolve it before
     // Desk rewrites the URL or picks a sidebar from the page's owning app.
-    // Megasol Marketing pages. They belong to a technical module (Finbyzreach, Forms Pro, Workflow
+    // Reach pages. They belong to a technical module (Finbyzreach, Forms Pro, Workflow
     // Builder), so a link without a sidebar segment, an old bookmark or a button elsewhere in Desk
-    // would open them in that module's sidebar and drop the Megasol dock. The Marketing sidebar
+    // would open them in that module's sidebar and drop the Reach dock. The Marketing sidebar
     // lists each page, so it can show them. The rows must stay in frappe.boot.module_sidebars
     // (a "hidden" row is dropped there and from entity_module), so they are left out of the drawn
     // sidebar below instead.
-    const MARKETING_SHELL = "Megasol Marketing Sidebar";
+    const MARKETING_SHELL = "Reach Sidebar";
     const MARKETING_PAGES = new Set([
         "forms-pro-designer",
         "automation-workflow-designer",

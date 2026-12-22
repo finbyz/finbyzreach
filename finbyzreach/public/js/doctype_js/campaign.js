@@ -9,7 +9,7 @@ frappe.ui.form.on("Campaign", {
 
 	refresh(frm) {
 		// Only for users whose Desk may open the studio; others would land on "You cannot open".
-		if (frappe.megasol_marketing?.can_open_studio?.() ?? true) {
+		if (frappe.reach_marketing?.can_open_studio?.() ?? true) {
 			frm.add_custom_button(
 				__("Open Email Campaign Studio"),
 				() => open_email_campaign_studio(frm),

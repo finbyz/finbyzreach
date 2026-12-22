@@ -10,7 +10,7 @@ function environment() {
     let failSave = false, messages = 0;
     const frappe = {
         builder_list_navigation: {}, listview_settings: {},
-        email_template_builder: {}, megasol_marketing: {}, provide() {},
+        email_template_builder: {}, reach_marketing: {}, provide() {},
         user: {has_role: () => true},
         app: {sidebar: {current_module: 'Marketing'}},
         router: {slug: value => value.toLowerCase().replaceAll(' ', '-')},

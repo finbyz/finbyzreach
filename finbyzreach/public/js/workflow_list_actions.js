@@ -1,8 +1,8 @@
-// WF-09: workflow actions inside the Megasol Marketing Workflows list (Actions menu on the selected
+// WF-09: workflow actions inside the Reach Workflows list (Actions menu on the selected
 // rows), so users do not have to open the technical Workflow Builder list for them.
-frappe.provide("frappe.megasol_marketing");
+frappe.provide("frappe.reach_marketing");
 
-frappe.megasol_marketing.workflow_list_actions = function (listview) {
+frappe.reach_marketing.workflow_list_actions = function (listview) {
     if (!listview || listview._workflow_actions_added || typeof listview.page?.add_action_item !== "function") return;
     listview._workflow_actions_added = true;
     const API = "finbyzai.workflow_builder.api.";

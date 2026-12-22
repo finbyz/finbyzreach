@@ -48,7 +48,7 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 					fieldtype: "Small Text",
 					label: __("What kind of email do you want to build?"),
 					reqd: 1,
-					placeholder: __("e.g. Modern welcome email for MegaSol Solar Solutions introducing our services, with solar benefits in 3 columns and a CTA button to schedule a consultation."),
+					placeholder: __("e.g. Modern welcome email introducing our services, with three key benefits in 3 columns and a CTA button to schedule a consultation."),
 				},
 				{
 					fieldname: "sample_chips_html",
@@ -158,7 +158,7 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 		});
 	}
 	function show_sendings(listview) {
-		const marketing = frappe.megasol_marketing;
+		const marketing = frappe.reach_marketing;
 		if (!marketing?.menu_button || !listview.$result) return;
 		const column = (type, value) => $("<div>").addClass("list-row-col " + type).append(value);
 		listview.$result.find(".list-row-head .list-header-subject").each((_index, header) => {
@@ -213,8 +213,8 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
 	}
 
 	frappe.listview_settings["Email Template"].primary_action = function () {
-		const open = () => frappe.megasol_marketing.go(frappe.megasol_marketing.studio_url());
-		if (frappe.megasol_marketing?.studio_url) return open();
+		const open = () => frappe.reach_marketing.go(frappe.reach_marketing.studio_url());
+		if (frappe.reach_marketing?.studio_url) return open();
 		return frappe.require("/assets/finbyzreach/js/email_workspace.js", open);
 	};
 
@@ -312,7 +312,7 @@ frappe.listview_settings["Email Template"] = frappe.listview_settings["Email Tem
             const selected = listview.get_checked_items();
             if (selected.length !== 1) return frappe.msgprint(__("Select one email first."));
             frappe.prompt([
-                {fieldname:"language", fieldtype:"Select", options:frappe.megasol_marketing.language_options(), label:__("New language"), reqd:1},
+                {fieldname:"language", fieldtype:"Select", options:frappe.reach_marketing.language_options(), label:__("New language"), reqd:1},
                 {fieldname:"new_name", fieldtype:"Data", label:__("Email name"), reqd:1},
                 {fieldname:"master_name", fieldtype:"Link", options:"Email Template Master", label:__("Start from master (optional)"), description:__("Leave empty to copy the existing version's content.")}
             ], async values => {

@@ -255,8 +255,12 @@ def get_context(context):
 	context.is_visual_mode = (mode == "Visual")
 	context.title = rendered.subject
 	context.preheader = preheader or ""
-	context.sender_name = sender_name or "Megasol"
+	if not sender_name:
+		from finbyzreach.preference_center import brand_name
+
+		sender_name = brand_name()
+	context.sender_name = sender_name or ""
 	context.sender_email = sender_email or ""
 	context.recipient_email = recipient_email or ""
-	context.avatar_label = ((sender_name or "Megasol")[:2]).upper()
+	context.avatar_label = ((sender_name or "")[:2]).upper()
 	return context

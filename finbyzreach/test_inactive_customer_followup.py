@@ -270,7 +270,7 @@ class TestInactiveCustomerFollowup(TestCase):
 	def test_send_followup_adds_unsubscribe_link_and_list_headers(self):
 		row = {"customer": "CUST-1"}
 		draft = {"subject": "Checking in", "body": "<p>Hello</p>"}
-		urls = {"unsubscribe_url": "https://megasol.test/api/method/unsub?x=1&_signature=abc"}
+		urls = {"unsubscribe_url": "https://acme.test/api/method/unsub?x=1&_signature=abc"}
 		queue = MagicMock()
 		with patch("finbyzreach.subscription_preferences.address_urls", return_value=urls) as address_urls, \
 			patch("finbyzreach.subscription_preferences.default_language", return_value="de"), \
@@ -287,7 +287,7 @@ class TestInactiveCustomerFollowup(TestCase):
 		self.assertEqual(kwargs["unsubscribe_method"], icf.UNSUBSCRIBE_METHOD)
 		self.assertEqual(kwargs["unsubscribe_params"], {"email_type": "Updates"})
 		self.assertIn("<p>Hello</p>", kwargs["content"])
-		self.assertIn("https://megasol.test/api/method/unsub?x=1&amp;_signature=abc", kwargs["content"])
+		self.assertIn("https://acme.test/api/method/unsub?x=1&amp;_signature=abc", kwargs["content"])
 		add_headers.assert_called_once_with(queue, urls["unsubscribe_url"])
 
 	def test_process_inactive_customer_needs_an_email_type_and_consent(self):

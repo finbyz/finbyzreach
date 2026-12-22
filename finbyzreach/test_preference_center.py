@@ -23,14 +23,15 @@ class PreferenceCenterConfigTest(TestCase):
 			config = pc.clean_config({"texts": {"fr": {"h": "Bonjour", "nope": "x"}, "<x>": {"h": "bad"}}})
 			self.assertEqual(config["texts"]["fr"], {"h": "Bonjour"})
 			self.assertNotIn("<x>", config["texts"])
-			self.assertEqual(pc.page_context(config, "fr")["text"]["h"], config["texts"]["de"]["h"])
+			# An unknown language falls back to the site default (System Settings language, else English).
+			self.assertEqual(pc.page_context(config, "fr")["text"]["h"], config["texts"][pc.default_language()]["h"])
 		with patch.object(pc, "languages", return_value=("de", "en", "fr")):
 			self.assertEqual(pc.clean_config(config)["texts"]["fr"]["h"], "Bonjour")
 
 	def test_unsafe_theme_values_are_dropped(self):
 		config = pc.clean_config({"theme": {"primary": "red;background:url(x)", "font": "Comic Sans", "width": 9999,
 			"radius": 500, "logo": "https://evil.example/logo.png"}})
-		self.assertEqual(config["theme"]["primary"], pc.PRESETS["solar"]["primary"])
+		self.assertEqual(config["theme"]["primary"], pc.PRESETS["navy"]["primary"])
 		self.assertEqual(config["theme"]["font"], "Inter")
 		self.assertEqual(config["theme"]["width"], 560)
 		self.assertEqual(config["theme"]["radius"], 24)
@@ -64,7 +65,7 @@ class PreferenceCenterConfigTest(TestCase):
 		self.assertIn("font-size:20px", ctx["pc_css"]["h"])
 		self.assertIn("color:#5d6875", ctx["pc_css"]["h"])
 		self.assertEqual(ctx["text"]["h"], pc.DEFAULT_TEXTS["fr"]["h"])
-		self.assertEqual(pc.page_context(config, "xx")["text"]["h"], pc.DEFAULT_TEXTS["de"]["h"])
+		self.assertEqual(pc.page_context(config, "xx")["text"]["h"], pc.DEFAULT_TEXTS[pc.default_language()]["h"])
 
 
 class UntranslatedLanguagesTest(TestCase):
@@ -93,7 +94,7 @@ class DoubleOptInCopyTest(TestCase):
 				self.assertIn(phrase.lower(), (subject + body).lower())
 				self.assertIn("&lt;b&gt;News&lt;/b&gt;", body)
 				self.assertIn("a=1&amp;b=2", body)
-			self.assertEqual(prefs.doi_message("News", "u", "xx")[0], prefs.DOI_COPY["de"]["subject"])
+			self.assertEqual(prefs.doi_message("News", "u", "xx")[0], prefs.DOI_COPY[prefs.default_language()]["subject"])
 
 
 class SubscribeAndConfirmPagesTest(TestCase):
@@ -143,5 +144,5 @@ class ReadableButtonColourTest(TestCase):
 		self.assertNotEqual(pc.button_border("#ffffff"), "0")
 		self.assertEqual(pc.button_border("#d98d0c"), "0")
 
-	def test_megasol_amber_button_keeps_readable_text(self):
+	def test_amber_button_keeps_readable_text(self):
 		self.assertIn(pc.readable_text_colour("#d98d0c"), ("#ffffff", pc.INK))

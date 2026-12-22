@@ -1,8 +1,8 @@
-frappe.provide("frappe.megasol_marketing");
+frappe.provide("frappe.reach_marketing");
 
 // WF-02: one "New workflow" dialog for Start > Create a workflow and Workflows > + New. The Desk form
 // is not used, so every new workflow gets its draft and opens in the editor inside the same sidebar.
-frappe.megasol_marketing.new_workflow = function (shell) {
+frappe.reach_marketing.new_workflow = function (shell) {
     shell = shell || frappe.app?.sidebar?.current_module || "";
     frappe.prompt([
         {fieldname: "title", fieldtype: "Data", label: __("Name"), default: __("Untitled workflow")},

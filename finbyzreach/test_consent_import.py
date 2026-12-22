@@ -29,11 +29,11 @@ class TestConsentImportParsing(TestCase):
 		self.assertEqual(ci._language(rows[0]["language"], None), "de")
 
 	def test_mailing_types_and_topics_are_two_columns_that_both_count(self):
-		text = "Email;Mailing types;Topics\na@example.com;Marketing E-Mails;BIPV, News\nb@example.com;Stammtisch Newsletter;\nc@example.com;;Store\n"
+		text = "Email;Mailing types;Topics\na@example.com;Marketing E-Mails;Webinars, News\nb@example.com;Monthly Newsletter;\nc@example.com;;Store\n"
 		meta, rows = ci.parse_table(ci.read_table(text.encode(), "x.csv"))
 		self.assertEqual(meta["columns"], ["email", "topic"])
 		self.assertEqual([ci._split_topics(row["topic"]) for row in rows], [
-			["Marketing E-Mails", "BIPV", "News"], ["Stammtisch Newsletter"], ["Store"]])
+			["Marketing E-Mails", "Webinars", "News"], ["Monthly Newsletter"], ["Store"]])
 
 	def test_a_file_with_only_a_mailing_types_column_still_works(self):
 		meta, rows = ci.parse_table(ci.read_table("Email,Mailing type\na@example.com,Marketing E-Mails\n".encode(), "x.csv"))
@@ -143,7 +143,7 @@ class TestConsentImportPlan(ConsentImportDB):
 
 class TestConsentImportRun(ConsentImportDB):
 	def make_run(self, text, **values):
-		values = {"doctype": ci.DOCTYPE, "import_file": "/private/files/test.csv", "consent_source": "Swissbau 2025", **values}
+		values = {"doctype": ci.DOCTYPE, "import_file": "/private/files/test.csv", "consent_source": "Trade fair 2025", **values}
 		doc = frappe.get_doc(values).insert()
 		return doc, patch.object(ci, "_file_content", return_value=(text.encode(), "test.csv"))
 
@@ -157,7 +157,7 @@ class TestConsentImportRun(ConsentImportDB):
 		pref = frappe.get_doc(PREFERENCE_DOCTYPE, preference_name("nine@example.com", TOPIC))
 		self.assertEqual(pref.status, "Subscribed")
 		self.assertEqual(pref.confirmed_on, datetime(2025, 3, 14))
-		self.assertEqual(pref.consent_source, f"Import {doc.name} (2025-03-14): Swissbau 2025")
+		self.assertEqual(pref.consent_source, f"Import {doc.name} (2025-03-14): Trade fair 2025")
 		self.assertTrue(pref.consent_text)
 		event = frappe.get_all("Email Subscription Event", filters={"email": "nine@example.com", "subscription_topic": TOPIC}, fields=["status", "source"])
 		self.assertEqual(event[0].status, "Subscribed")

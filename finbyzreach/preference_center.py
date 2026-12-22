@@ -51,33 +51,33 @@ MESSAGE_TEXTS = ("language", "current", "waiting", "pending", "saving", "error",
 	"unsub_h", "unsub_confirm", "unsub_button", "unsub_done", "unsub_done_topic")
 
 DEFAULT_TEXTS = {
-	"de": {"h": "E-Mail-Abonnements aktualisieren", "s": "Wählen Sie die Mitteilungen aus, die Sie von Megasol erhalten möchten.",
+	"de": {"h": "E-Mail-Abonnements aktualisieren", "s": "Wählen Sie die Mitteilungen aus, die Sie von {company} erhalten möchten.",
 		"mailing": "E-Mail-Arten", "top": "Themen", "save": "Einstellungen speichern", "all": "Von allen Marketing-E-Mails abmelden",
-		"foot": "Megasol Energie AG", "language": "Sprache", "current": "Aktuelles Thema", "waiting": "Bestätigung ausstehend",
+		"foot": "{company}", "language": "Sprache", "current": "Aktuelles Thema", "waiting": "Bestätigung ausstehend",
 		"pending": "Neue Abonnements müssen per E-Mail bestätigt werden.", "saving": "Speichern...",
 		"error": "Die Einstellungen konnten nicht gespeichert werden.", "subscribed": "Ihre Abonnements wurden aktualisiert.",
 		"unsub_h": "Abmelden", "unsub_confirm": "Bitte bestätigen Sie, dass Sie sich abmelden möchten.", "unsub_button": "Abmelden",
 		"unsub_done": "Sie wurden abgemeldet. Ihre E-Mail-Einstellungen wurden aktualisiert.", "unsub_done_topic": "Sie wurden von «{topic}» abgemeldet.",
 		"invalid": "Dieser Link ist ungültig. Bitte verwenden Sie den Link in Ihrer E-Mail."},
-	"fr": {"h": "Mettre à jour vos abonnements", "s": "Choisissez les e-mails que vous souhaitez recevoir de Megasol.",
+	"fr": {"h": "Mettre à jour vos abonnements", "s": "Choisissez les e-mails que vous souhaitez recevoir de {company}.",
 		"mailing": "Types d'e-mails", "top": "Thèmes", "save": "Enregistrer", "all": "Se désabonner de tous les e-mails marketing",
-		"foot": "Megasol Energie SA", "language": "Langue", "current": "Thème actuel", "waiting": "Confirmation en attente",
+		"foot": "{company}", "language": "Langue", "current": "Thème actuel", "waiting": "Confirmation en attente",
 		"pending": "Confirmez les nouveaux abonnements par e-mail.", "saving": "Enregistrement...",
 		"error": "Vos préférences n'ont pas pu être enregistrées.", "subscribed": "Vos abonnements ont été mis à jour.",
 		"unsub_h": "Se désabonner", "unsub_confirm": "Veuillez confirmer que vous souhaitez vous désabonner.", "unsub_button": "Se désabonner",
 		"unsub_done": "Vous êtes désabonné(e). Vos préférences e-mail ont été mises à jour.", "unsub_done_topic": "Vous êtes désabonné(e) de « {topic} ».",
 		"invalid": "Ce lien n'est pas valide. Veuillez utiliser le lien de votre e-mail."},
-	"it": {"h": "Aggiorna i tuoi abbonamenti email", "s": "Scegli quali email desideri ricevere da Megasol.",
+	"it": {"h": "Aggiorna i tuoi abbonamenti email", "s": "Scegli quali email desideri ricevere da {company}.",
 		"mailing": "Tipi di email", "top": "Temi", "save": "Salva", "all": "Annulla l'iscrizione a tutte le email di marketing",
-		"foot": "Megasol Energie SA", "language": "Lingua", "current": "Tema attuale", "waiting": "Conferma in attesa",
+		"foot": "{company}", "language": "Lingua", "current": "Tema attuale", "waiting": "Conferma in attesa",
 		"pending": "Conferma i nuovi abbonamenti tramite email.", "saving": "Salvataggio...",
 		"error": "Impossibile salvare le preferenze.", "subscribed": "I tuoi abbonamenti sono stati aggiornati.",
 		"unsub_h": "Annulla l'iscrizione", "unsub_confirm": "Conferma di voler annullare l'iscrizione.", "unsub_button": "Annulla l'iscrizione",
 		"unsub_done": "La tua iscrizione è stata annullata. Le tue preferenze email sono state aggiornate.", "unsub_done_topic": "La tua iscrizione a «{topic}» è stata annullata.",
 		"invalid": "Questo link non è valido. Usa il link contenuto nella tua email."},
-	"en": {"h": "Update your email subscriptions", "s": "Choose the emails you would like to receive from Megasol.",
+	"en": {"h": "Update your email subscriptions", "s": "Choose the emails you would like to receive from {company}.",
 		"mailing": "Email types", "top": "Topics", "save": "Save preferences", "all": "Unsubscribe from all marketing emails",
-		"foot": "Megasol Energie AG", "language": "Language", "current": "Current topic", "waiting": "Confirmation pending",
+		"foot": "{company}", "language": "Language", "current": "Current topic", "waiting": "Confirmation pending",
 		"pending": "Please confirm new subscriptions using the email we send you.", "saving": "Saving...",
 		"error": "Your preferences could not be saved.", "subscribed": "Your subscriptions have been updated.",
 		"unsub_h": "Unsubscribe", "unsub_confirm": "Confirm that you want to unsubscribe.", "unsub_button": "Unsubscribe",
@@ -96,46 +96,46 @@ DEFAULT_STYLES = {
 CUSTOM_STYLE = {"tag": "P", "size": 14, "color": "text", "bold": False, "align": "left"}
 PRESETS = {
 	"navy": {"primary": "#0f2f4f", "button": "#0f2f4f", "background": "#f4f6f8", "card": "#ffffff", "text": "#1f2933"},
-	"solar": {"primary": "#0f2f4f", "button": "#d98d0c", "background": "#fdf6ea", "card": "#ffffff", "text": "#1f2933"},
+	"amber": {"primary": "#0f2f4f", "button": "#d98d0c", "background": "#fdf6ea", "card": "#ffffff", "text": "#1f2933"},
 	"neutral": {"primary": "#171717", "button": "#171717", "background": "#f3f3f3", "card": "#ffffff", "text": "#171717"},
 }
 
 
 SUBSCRIBE_TEXTS = {
-	"de": {"h": "Newsletter und E-Mails abonnieren", "s": "Wählen Sie, welche E-Mails Sie von Megasol erhalten möchten.",
+	"de": {"h": "Newsletter und E-Mails abonnieren", "s": "Wählen Sie, welche E-Mails Sie von {company} erhalten möchten.",
 		"mailing": "E-Mail-Arten", "top": "Themen", "register": "Abonnieren",
-		"legal": "Mit dem Abonnieren akzeptieren Sie unsere Datenschutzerklärung. Sie können sich jederzeit abmelden.", "foot": "Megasol Energie AG",
+		"legal": "Mit dem Abonnieren akzeptieren Sie unsere Datenschutzerklärung. Sie können sich jederzeit abmelden.", "foot": "{company}",
 		"first_name": "Vorname", "last_name": "Nachname", "email": "E-Mail", "language": "Sprache",
 		"choose": "Bitte wählen Sie mindestens eine Option.", "pending": "Ihre Anfrage wurde entgegengenommen. Falls eine Bestätigung erforderlich ist, erhalten Sie eine E-Mail.",
 		"subscribed": "Vielen Dank, Ihr Abonnement ist aktiv.", "error": "Ihre Anmeldung konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."},
-	"fr": {"h": "S'abonner aux e-mails", "s": "Choisissez les e-mails que vous souhaitez recevoir de Megasol.",
+	"fr": {"h": "S'abonner aux e-mails", "s": "Choisissez les e-mails que vous souhaitez recevoir de {company}.",
 		"mailing": "Types d'e-mails", "top": "Thèmes", "register": "S'abonner",
-		"legal": "En vous abonnant, vous acceptez notre politique de confidentialité. Vous pouvez vous désabonner à tout moment.", "foot": "Megasol Energie SA",
+		"legal": "En vous abonnant, vous acceptez notre politique de confidentialité. Vous pouvez vous désabonner à tout moment.", "foot": "{company}",
 		"first_name": "Prénom", "last_name": "Nom", "email": "E-mail", "language": "Langue",
 		"choose": "Veuillez choisir au moins une option.", "pending": "Votre demande a été reçue. Si une confirmation est nécessaire, vous recevrez un e-mail.",
 		"subscribed": "Merci, votre abonnement est actif.", "error": "Votre inscription n'a pas pu être enregistrée. Veuillez réessayer."},
-	"it": {"h": "Iscriviti alle email", "s": "Scegli quali email desideri ricevere da Megasol.",
+	"it": {"h": "Iscriviti alle email", "s": "Scegli quali email desideri ricevere da {company}.",
 		"mailing": "Tipi di email", "top": "Temi", "register": "Iscriviti",
-		"legal": "Iscrivendoti accetti la nostra informativa sulla privacy. Puoi annullare l'iscrizione in qualsiasi momento.", "foot": "Megasol Energie SA",
+		"legal": "Iscrivendoti accetti la nostra informativa sulla privacy. Puoi annullare l'iscrizione in qualsiasi momento.", "foot": "{company}",
 		"first_name": "Nome", "last_name": "Cognome", "email": "E-mail", "language": "Lingua",
 		"choose": "Scegli almeno un'opzione.", "pending": "La richiesta è stata ricevuta. Se serve una conferma, riceverai un'e-mail.",
 		"subscribed": "Grazie, la tua iscrizione è attiva.", "error": "Non è stato possibile salvare l'iscrizione. Riprova."},
-	"en": {"h": "Subscribe to our emails", "s": "Choose the emails you would like to receive from Megasol.",
+	"en": {"h": "Subscribe to our emails", "s": "Choose the emails you would like to receive from {company}.",
 		"mailing": "Email types", "top": "Topics", "register": "Subscribe",
-		"legal": "By subscribing you accept our privacy policy. You can unsubscribe at any time.", "foot": "Megasol Energie AG",
+		"legal": "By subscribing you accept our privacy policy. You can unsubscribe at any time.", "foot": "{company}",
 		"first_name": "First name", "last_name": "Last name", "email": "Email", "language": "Language",
 		"choose": "Please choose at least one option.", "pending": "We received your request. If confirmation is needed, you’ll receive an email.",
 		"subscribed": "Thank you, your subscription is active.", "error": "Your sign-up could not be saved. Please try again."},
 }
 CONFIRM_TEXTS = {
 	"de": {"h": "Abonnement bestätigen", "s": "Bitte bestätigen Sie, dass Sie diese E-Mails erhalten möchten.", "button": "Abonnement bestätigen",
-		"foot": "Megasol Energie AG", "done": "Vielen Dank. Ihr Abonnement ist bestätigt.", "invalid": "Dieser Bestätigungslink ist ungültig oder abgelaufen."},
+		"foot": "{company}", "done": "Vielen Dank. Ihr Abonnement ist bestätigt.", "invalid": "Dieser Bestätigungslink ist ungültig oder abgelaufen."},
 	"fr": {"h": "Confirmer l'abonnement", "s": "Veuillez confirmer que vous souhaitez recevoir ces e-mails.", "button": "Confirmer l'abonnement",
-		"foot": "Megasol Energie SA", "done": "Merci. Votre abonnement est confirmé.", "invalid": "Ce lien de confirmation n'est pas valide ou a expiré."},
+		"foot": "{company}", "done": "Merci. Votre abonnement est confirmé.", "invalid": "Ce lien de confirmation n'est pas valide ou a expiré."},
 	"it": {"h": "Conferma l'iscrizione", "s": "Conferma di voler ricevere queste email.", "button": "Conferma iscrizione",
-		"foot": "Megasol Energie SA", "done": "Grazie. La tua iscrizione è confermata.", "invalid": "Questo link di conferma non è valido o è scaduto."},
+		"foot": "{company}", "done": "Grazie. La tua iscrizione è confermata.", "invalid": "Questo link di conferma non è valido o è scaduto."},
 	"en": {"h": "Confirm your subscription", "s": "Please confirm that you want to receive these emails.", "button": "Confirm subscription",
-		"foot": "Megasol Energie AG", "done": "Thank you. Your subscription is confirmed.", "invalid": "This confirmation link is invalid or has expired."},
+		"foot": "{company}", "done": "Thank you. Your subscription is confirmed.", "invalid": "This confirmation link is invalid or has expired."},
 }
 BUTTON_STYLE = {"tag": "P", "size": 14, "color": "auto", "bold": True, "align": "left", "bg": ""}
 SMALL_STYLE = {"tag": "P", "size": 12, "color": "muted", "bold": False, "align": "left"}
@@ -209,7 +209,7 @@ def _default_page(page):
 
 def default_config():
 	return {
-		"theme": {**PRESETS["solar"], "font": "Inter", "width": 560, "radius": 6, "logo": ""},
+		"theme": {**PRESETS["navy"], "font": "Inter", "width": 560, "radius": 6, "logo": ""},
 		"show_descriptions": 1,
 		"show_topics": 1,
 		"order": list(SECTIONS),
@@ -449,6 +449,32 @@ def button_border(background):
 	return f"1px solid {INK}" if luminance is not None and luminance > 0.85 else "0"
 
 
+def brand_name():
+	"""The name the public pages show: Website Settings app name, else the default company, else the site.
+
+	Only a display name, so a failed lookup gives "" rather than breaking the page.
+	"""
+	try:
+		name = frappe.db.get_single_value("Website Settings", "app_name")
+		if isinstance(name, str) and name.strip() and name.strip().lower() != "frappe":
+			return name.strip()
+		company = frappe.defaults.get_global_default("company") or frappe.db.get_single_value("Global Defaults", "default_company")
+		if isinstance(company, str) and company.strip():
+			return company.strip()
+		site = getattr(frappe.local, "site", "")
+		return site if isinstance(site, str) else ""
+	except Exception:
+		return ""
+
+
+def with_brand(texts):
+	"""Default texts say {company}; fill it with brand_name() without touching the saved design."""
+	if not any("{company}" in str(value) for value in (texts or {}).values()):
+		return texts
+	brand = brand_name()
+	return {key: value.replace("{company}", brand) if isinstance(value, str) else value for key, value in texts.items()}
+
+
 def page_context(config, language, page="manage"):
 	"""Values the template needs, with every style already resolved to CSS."""
 	language = clean_language(language, default_language())
@@ -465,9 +491,9 @@ def page_context(config, language, page="manage"):
 			style["size"], 700 if style["bold"] else 400, resolve_colour(style["color"], theme, background), style["align"])
 		if background:
 			button_css[key] = f"background:{background}"
-	texts = config["texts"].get(language) or _language_texts(PAGES[page]["texts"], language)
+	texts = with_brand(config["texts"].get(language) or _language_texts(PAGES[page]["texts"], language))
 	return {
-		"pc": config, "pc_theme": theme, "pc_css": css, "pc_button_css": button_css, "text": texts,
+		"pc": config, "pc_theme": theme, "pc_css": css, "pc_button_css": button_css, "text": texts, "pc_brand": brand_name(),
 		"tags": {key: style["tag"].lower() if style["tag"] != "P" else "p" for key, style in config["styles"].items()},
 		"sections": [key for key in config["order"] if key not in config["hidden"]],
 		"language_labels": language_labels(),
@@ -478,7 +504,7 @@ def copy_for(language):
 	"""Messages for the public pages (subscribe, confirm) from the published design."""
 	language = clean_language(language, default_language())
 	texts = published_config()["texts"]
-	return texts.get(language) or _language_texts(DEFAULT_TEXTS, language)
+	return with_brand(texts.get(language) or _language_texts(DEFAULT_TEXTS, language))
 
 
 def doi_email(language, label, url, config=None, preview=False):
@@ -500,7 +526,7 @@ def doi_email(language, label, url, config=None, preview=False):
 
 	parts = []
 	if theme.get("logo"):
-		parts.append(f'<p style="margin:0 0 18px"><img src="{escape(get_url(theme["logo"]), quote=True)}" alt="Megasol" '
+		parts.append(f'<p style="margin:0 0 18px"><img src="{escape(get_url(theme["logo"]), quote=True)}" alt="{escape(brand_name(), quote=True)}" '
 			'style="max-height:40px;max-width:200px"></p>')
 	for section in ctx["sections"]:
 		if section == "button":

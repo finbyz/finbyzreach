@@ -46,7 +46,7 @@ test('designer history routes restore an available launch sidebar', () => {
             return this.current_module;
         }
     }
-    const marketing = 'Megasol Marketing Sidebar';
+    const marketing = 'Reach Sidebar';
     const frappe = {router: {}, ui: {Sidebar}, boot: {module_sidebars: {[marketing]: {}}}};
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../finbyzreach/public/js/form_route_guard.js'), 'utf8'), {window: {frappe}});
     const sidebar = new Sidebar();

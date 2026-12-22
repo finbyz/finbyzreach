@@ -37,9 +37,9 @@ test('Select fields reject contains operator and keep valid choices', () => {
 })
 
 test('MultiSelect fields prefer contains semantics', () => {
-  const multi = field('MultiSelect', 'Solar\nBattery')
+  const multi = field('MultiSelect', 'Acme\nBattery')
   assert.deepEqual(conditionOperatorOptions(multi).map(([key]) => key), ['contains', 'not_contains', 'empty', 'not_empty'])
-  assert.equal(defaultConditionValue(multi), 'Solar')
+  assert.equal(defaultConditionValue(multi), 'Acme')
   assert.deepEqual(normalizeConditionForField({ ...base, operator: 'equals' }, multi), { fieldname: 'status', operator: 'contains', value: 'Draft' })
 })
 

@@ -18,36 +18,36 @@ function studioWithSenderForm() {
 const SERVER_OPTIONS = [
     { value: '', label: 'Sending mailbox (no separate Reply-To)' },
     { value: '@contact_owner', label: 'The owner of each contact' },
-    { value: 'info@megasol.ch', label: 'info@megasol.ch' },
+    { value: 'info@example.com', label: 'info@example.com' },
 ];
 const values = field => Array.from(field.df.options.map(option => option.value));
 
 test('the Reply-To select shows exactly what the server allows', () => {
     const { studio, field } = studioWithSenderForm();
     studio.setReplyToOptions(SERVER_OPTIONS);
-    assert.deepEqual(values(field), ['', '@contact_owner', 'info@megasol.ch']);
+    assert.deepEqual(values(field), ['', '@contact_owner', 'info@example.com']);
     assert.equal(field.refreshed, 1);
 });
 
 test('an address a campaign already has stays visible even when it is no longer offered', () => {
     const { studio, field } = studioWithSenderForm();
-    studio.setReplyToOptions(SERVER_OPTIONS, 'old@megasol.ch');
-    assert.deepEqual(values(field), ['', '@contact_owner', 'info@megasol.ch', 'old@megasol.ch']);
+    studio.setReplyToOptions(SERVER_OPTIONS, 'old@example.com');
+    assert.deepEqual(values(field), ['', '@contact_owner', 'info@example.com', 'old@example.com']);
 });
 
 test('a saved address that is offered is not listed twice', () => {
     const { studio, field } = studioWithSenderForm();
-    studio.setReplyToOptions(SERVER_OPTIONS, 'info@megasol.ch');
-    assert.deepEqual(values(field), ['', '@contact_owner', 'info@megasol.ch']);
+    studio.setReplyToOptions(SERVER_OPTIONS, 'info@example.com');
+    assert.deepEqual(values(field), ['', '@contact_owner', 'info@example.com']);
 });
 
 test('opening another campaign drops the previous campaign\'s legacy address', () => {
     const { studio, field } = studioWithSenderForm();
-    studio.setReplyToOptions(SERVER_OPTIONS, 'old@megasol.ch');
-    studio.setReplyToOptions(null, 'other@megasol.ch');
-    assert.deepEqual(values(field), ['', '@contact_owner', 'info@megasol.ch', 'other@megasol.ch']);
+    studio.setReplyToOptions(SERVER_OPTIONS, 'old@example.com');
+    studio.setReplyToOptions(null, 'other@example.com');
+    assert.deepEqual(values(field), ['', '@contact_owner', 'info@example.com', 'other@example.com']);
     studio.setReplyToOptions(null);
-    assert.deepEqual(values(field), ['', '@contact_owner', 'info@megasol.ch']);
+    assert.deepEqual(values(field), ['', '@contact_owner', 'info@example.com']);
 });
 
 test('before the server answers, only the sending mailbox is offered', () => {
@@ -76,7 +76,7 @@ test('opening a new campaign does not read a saved campaign', async () => {
     runner.segmentPreset = () => ({});
     runner.setBootstrapFormValues = async () => {};
     runner.replyToOptions = SERVER_OPTIONS;
-    field.df.options = [{ value: 'old@megasol.ch', label: 'old@megasol.ch' }];
+    field.df.options = [{ value: 'old@example.com', label: 'old@example.com' }];
     await runner.applyNewCampaignDefaults({});
-    assert.deepEqual(values(field), ['', '@contact_owner', 'info@megasol.ch']);
+    assert.deepEqual(values(field), ['', '@contact_owner', 'info@example.com']);
 });

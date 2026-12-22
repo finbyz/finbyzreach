@@ -23,7 +23,7 @@ def execute():
 	for doctype in ("Workspace Sidebar", "Sidebar"):
 		if not frappe.db.exists("DocType", doctype):
 			continue
-		for name in frappe.get_all(doctype, filters={"name": ["in", ["Megasol Marketing Sidebar", "Megasol Marketing"]]}, pluck="name"):
+		for name in frappe.get_all(doctype, filters={"name": ["in", ["Reach Sidebar", "Reach"]]}, pluck="name"):
 			sidebar = frappe.get_doc(doctype, name)
 			changed = False
 			for item in sidebar.get("items") or []:

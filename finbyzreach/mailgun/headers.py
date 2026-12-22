@@ -22,7 +22,7 @@ def sender_id():
 
 
 def default_sender_id():
-	"""First part of the site name (megasol.example.com gives megasol), padded when it is too short."""
+	"""First part of the site name (acme.example.com gives acme), padded when it is too short."""
 	name = re.sub(r"[^A-Za-z0-9]", "", str(frappe.local.site or "").split(".")[0])
 	return (name + "reach")[:SENDER_ID_MAX] if len(name) < SENDER_ID_MIN else name[:SENDER_ID_MAX]
 

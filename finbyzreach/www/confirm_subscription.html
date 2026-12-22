@@ -12,7 +12,7 @@
 <div class="pc-page">
   <main class="pc-card">
     <div class="pc-head">
-      <div class="pc-logo">{% if pc_theme.logo %}<img src="{{ pc_theme.logo | e }}" alt="Megasol">{% else %}<span class="pc-wordmark">MEGASOL</span>{% endif %}</div>
+      <div class="pc-logo">{% if pc_theme.logo %}<img src="{{ pc_theme.logo | e }}" alt="{{ pc_brand | e }}">{% else %}<span class="pc-wordmark">{{ (pc_brand or "") | upper | e }}</span>{% endif %}</div>
     </div>
     {% if valid_link %}
       {% for section in sections %}

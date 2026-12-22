@@ -105,7 +105,7 @@ export function AiTemplateCreator({ mode = 'page', onClose, templateDoctype = 'E
             rows={4}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder="e.g. Modern welcome email for MegaSol Solar Solutions with a friendly greeting, 3 key solar benefits in columns, customer testimonial, and a consultation CTA button."
+            placeholder="e.g. Modern welcome email with a friendly greeting, 3 key benefits in columns, customer testimonial, and a consultation CTA button."
             disabled={loading}
             autoFocus
           />

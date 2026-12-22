@@ -30,10 +30,10 @@ class RecordTimelineTest(TestCase):
 
 	def test_a_click_names_the_link(self):
 		doc = event("Clicked")
-		doc.url = "https://megasol.ch/offer"
+		doc.url = "https://example.com/offer"
 		added = self._run(doc)
 		self.assertIn("Clicked a link in the email", added[0]["content"])
-		self.assertIn("https://megasol.ch/offer", added[0]["content"])
+		self.assertIn("https://example.com/offer", added[0]["content"])
 
 	def test_bounces_and_unsubscribes_are_on_the_timeline_too(self):
 		for event_type, words in (("Bounced", "hard bounce"), ("Soft-Bounced", "soft bounce"), ("Unsubscribed", "Unsubscribed through the email")):

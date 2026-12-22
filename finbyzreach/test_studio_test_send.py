@@ -9,8 +9,8 @@ from finbyzreach.finbyzreach.page.email_campaign_studio import email_campaign_st
 
 class StudioTestSendTest(TestCase):
 	def test_recipient_list_merges_json_text_and_dedupes(self):
-		emails = studio._test_recipient_list('["Lena@Megasol.ch", "team@megasol.ch"]', "lena@megasol.ch, other@example.com\nthird@example.com")
-		self.assertEqual(emails, ["lena@megasol.ch", "team@megasol.ch", "other@example.com", "third@example.com"])
+		emails = studio._test_recipient_list('["Lena@Example.com", "team@example.com"]', "lena@example.com, other@example.com\nthird@example.com")
+		self.assertEqual(emails, ["lena@example.com", "team@example.com", "other@example.com", "third@example.com"])
 
 	def test_recipient_list_limits_and_validates(self):
 		with self.assertRaises(frappe.ValidationError):
@@ -26,7 +26,7 @@ class StudioTestSendTest(TestCase):
 		def fake_sendmail(**kwargs):
 			sent.update(kwargs)
 			return frappe._dict(name="EQ-1")
-		account = frappe._dict(email_id="marketing@megasol.ch", enable_outgoing=1, check_permission=lambda *_: None)
+		account = frappe._dict(email_id="marketing@example.com", enable_outgoing=1, check_permission=lambda *_: None)
 		lead = frappe._dict(doctype="Lead", name="LEAD-1")
 		with patch.object(studio, "_check_permission"), \
 				patch.object(studio.email_marketing, "test_recipient_exclusion", side_effect=lambda email, *_: reasons.get(email)), \
@@ -59,7 +59,7 @@ class StudioTestSendTest(TestCase):
 		def fake_urls(email, topic, language=None):
 			return {"unsubscribe_url": f"https://example.com/u/{email}/{topic}/{language}",
 				"email_preference_center_url": f"https://example.com/p/{email}"}
-		account = frappe._dict(email_id="marketing@megasol.ch", enable_outgoing=1, check_permission=lambda *_: None)
+		account = frappe._dict(email_id="marketing@example.com", enable_outgoing=1, check_permission=lambda *_: None)
 		lead = frappe._dict(doctype="Lead", name="LEAD-1")
 		with patch.object(studio, "_check_permission"), \
 				patch.object(studio.email_marketing, "test_recipient_exclusion", return_value=None), \
@@ -75,20 +75,21 @@ class StudioTestSendTest(TestCase):
 				patch.object(frappe, "sendmail", side_effect=fake_sendmail):
 			result = studio.send_test(
 				payload={"email_account": "Marketing", "email_template": "T", "campaign_title": "Test",
-					"audience_doctype": "Lead", "subscription_topic": "Stammtisch Newsletter"},
+					"audience_doctype": "Lead", "subscription_topic": "Monthly Newsletter"},
 				recipients='["a@example.com", "b@example.com"]', sample_lead="LEAD-1",
 			)
 		self.assertEqual([send["recipients"] for send in sends], [["a@example.com"], ["b@example.com"]])
-		self.assertIn("https://example.com/u/a@example.com/Stammtisch Newsletter/de", sends[0]["content"])
-		self.assertIn("https://example.com/u/b@example.com/Stammtisch Newsletter/de", sends[1]["content"])
+		self.assertIn("https://example.com/u/a@example.com/Monthly Newsletter/de", sends[0]["content"])
+		self.assertIn("https://example.com/u/b@example.com/Monthly Newsletter/de", sends[1]["content"])
 		self.assertEqual(contexts[1]["email_preference_center_url"], "https://example.com/p/b@example.com")
 		self.assertEqual(result["email_queues"], ["EQ-1", "EQ-2"])
 		self.assertEqual(result["email_queue"], "EQ-1")
 
 
 class StudioTimezoneTest(TestCase):
-	def test_studio_times_are_europe_zurich_unless_site_config_overrides(self):
-		with patch.object(frappe, "conf", frappe._dict()):
-			self.assertEqual(studio._studio_timezone().key, "Europe/Zurich")
+	def test_studio_times_use_the_system_timezone_unless_site_config_overrides(self):
+		with patch.object(frappe, "conf", frappe._dict()), \
+			patch("finbyzreach.marketing_time.get_system_timezone", return_value="Asia/Kolkata"):
+			self.assertEqual(studio._studio_timezone().key, "Asia/Kolkata")
 		with patch.object(frappe, "conf", frappe._dict(marketing_timezone="Europe/Berlin")):
 			self.assertEqual(studio._studio_timezone().key, "Europe/Berlin")

@@ -112,13 +112,13 @@ test('reopened connected filters show the linked field label on a cold page', as
         conditions: [{operator: 'AND', conditions: [{
             kind: 'related',
             doctype: 'Customer',
-            filters: [[['Customer', 'customer_name', 'like', '%Solar%']]],
+            filters: [[['Customer', 'customer_name', 'like', '%Acme%']]],
         }]}],
     };
     const state = form({expression});
     await state.hydrate();
 
-    assert.ok(state.renderedMarkup.some(markup => markup.includes('Linked company (Customer): Customer Name contains Solar')));
+    assert.ok(state.renderedMarkup.some(markup => markup.includes('Linked company (Customer): Customer Name contains Acme')));
     assert.equal(state.dirtyCalls(), 0);
     assert.deepEqual(JSON.parse(state.frm.doc.filter_expression_json), expression);
 });

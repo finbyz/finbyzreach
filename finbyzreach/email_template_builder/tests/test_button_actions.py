@@ -19,8 +19,8 @@ def _href(action, href):
 
 class ButtonActionsTest(IntegrationTestCase):
 	def test_each_action_builds_its_link(self):
-		self.assertEqual(_href("url", "megasol.ch"), "https://megasol.ch")
-		self.assertEqual(_href("email", "info@megasol.ch"), "mailto:info@megasol.ch")
+		self.assertEqual(_href("url", "example.com"), "https://example.com")
+		self.assertEqual(_href("email", "info@example.com"), "mailto:info@example.com")
 		self.assertEqual(_href("telephone", "+41 44 123 45 67"), "tel:+41441234567")
 		self.assertEqual(_href("telephone", "(044) 123-45-67"), "tel:0441234567")
 		self.assertEqual(_href("sms", "+41791234567"), "sms:+41791234567")
@@ -48,8 +48,8 @@ class ButtonActionsTest(IntegrationTestCase):
 			_href("file", "/private/files/a.pdf")
 
 	def test_full_width_makes_the_button_fill_the_row(self):
-		wide = compile_schema(validate_schema(_button("url", "https://megasol.ch", True)))["html"]
-		narrow = compile_schema(validate_schema(_button("url", "https://megasol.ch", False)))["html"]
+		wide = compile_schema(validate_schema(_button("url", "https://example.com", True)))["html"]
+		narrow = compile_schema(validate_schema(_button("url", "https://example.com", False)))["html"]
 		self.assertIn('align="left" width="100%"', wide)
 		self.assertNotIn('align="left" width="100%"', narrow)
 
@@ -58,12 +58,12 @@ class FileButtonDownloadTest(IntegrationTestCase):
 	"""EM-06: a public file button downloads the file."""
 
 	def test_file_button_has_download_attribute(self):
-		html = compile_schema(_button("file", "/files/Megasol Datasheet.pdf"))["html"]
+		html = compile_schema(_button("file", "/files/Product Datasheet.pdf"))["html"]
 		self.assertIn('class="etb-btn"', html)
-		self.assertIn('download="Megasol Datasheet.pdf"', html)
+		self.assertIn('download="Product Datasheet.pdf"', html)
 
 	def test_other_buttons_have_no_download_attribute(self):
-		html = compile_schema(_button("url", "https://megasol.ch"))["html"]
+		html = compile_schema(_button("url", "https://example.com"))["html"]
 		self.assertNotIn(" download", html)
 
 	def test_file_picker_lists_public_files_only(self):

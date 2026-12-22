@@ -390,12 +390,12 @@ test('typographyCss writes rules only for the styles that have a font and ignore
 
 test('a row from a shared header or footer follows the shared version until it is changed', () => {
   const header = section('h')
-  header.saved_component = 'Megasol header'
+  header.saved_component = 'Brand header'
   header.saved_component_category = 'Header'
   header.component_customised = false
   const plain = section('p')
   plain.saved_component = 'Some block'
-  assert.deepEqual(sharedSectionState(header), { name: 'Megasol header', category: 'Header', customised: false })
+  assert.deepEqual(sharedSectionState(header), { name: 'Brand header', category: 'Header', customised: false })
   assert.equal(sharedSectionState(plain), null)
 
   const before = emptyDocument().schema
@@ -412,7 +412,7 @@ test('a row from a shared header or footer follows the shared version until it i
 
 test('resetting a customised shared row does not mark it customised again', () => {
   const header = section('h')
-  header.saved_component = 'Megasol header'
+  header.saved_component = 'Brand header'
   header.saved_component_category = 'Footer'
   header.component_customised = true
   const before = emptyDocument().schema
@@ -425,11 +425,11 @@ test('resetting a customised shared row does not mark it customised again', () =
 })
 
 test('button action values are checked for every action type', () => {
-  assert.equal(buttonActionIssue('url', 'https://megasol.ch/offer'), '')
-  assert.equal(buttonActionIssue('url', 'megasol.ch'), '')
+  assert.equal(buttonActionIssue('url', 'https://example.com/offer'), '')
+  assert.equal(buttonActionIssue('url', 'example.com'), '')
   assert.match(buttonActionIssue('url', 'javascript:alert(1)'), /web address/)
-  assert.equal(buttonActionIssue('email', 'info@megasol.ch'), '')
-  assert.equal(buttonActionIssue('email', 'mailto:info@megasol.ch?subject=Hi'), '')
+  assert.equal(buttonActionIssue('email', 'info@example.com'), '')
+  assert.equal(buttonActionIssue('email', 'mailto:info@example.com?subject=Hi'), '')
   assert.match(buttonActionIssue('email', 'not an email'), /email address/)
   assert.equal(buttonActionIssue('telephone', '+41 44 123 45 67'), '')
   assert.match(buttonActionIssue('telephone', 'abc'), /phone number/)
@@ -455,10 +455,10 @@ test('EM-17 explains linked rows, local edits and sent email snapshots', async (
 test('EM-06: only public file addresses are accepted, file names are readable', async () => {
   const { isPublicFileUrl, fileNameFromUrl } = await import('./builder.ts')
   assert.equal(isPublicFileUrl('/files/datasheet.pdf'), true)
-  assert.equal(isPublicFileUrl('https://megasol.ch/files/a.pdf'), true)
+  assert.equal(isPublicFileUrl('https://example.com/files/a.pdf'), true)
   assert.equal(isPublicFileUrl('/private/files/a.pdf'), false)
   assert.equal(isPublicFileUrl(''), false)
-  assert.equal(fileNameFromUrl('/files/Megasol%20Datasheet.pdf?v=1'), 'Megasol Datasheet.pdf')
+  assert.equal(fileNameFromUrl('/files/Product%20Datasheet.pdf?v=1'), 'Product Datasheet.pdf')
 })
 
 test('library references survive insertion and detach when an existing saved block changes', () => {
