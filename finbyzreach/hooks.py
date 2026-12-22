@@ -415,3 +415,9 @@ fixtures = [
         ]
     }
 ]
+
+# One-shot AI jobs that run as Flow Agents
+flow_agents = [
+	"finbyzreach.flow_jobs.company_research.agents",
+	"finbyzreach.flow_jobs.lead_follow_up.agents",
+]

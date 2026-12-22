@@ -86,3 +86,7 @@ TASK = FlowTask(
 	schema=SCHEMA,
 	timeout=180,
 )
+
+
+def agents() -> list:
+	return [TASK.agent()]
