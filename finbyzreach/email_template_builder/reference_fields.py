@@ -38,6 +38,31 @@ def permitted_reference_fields(doctype: str) -> set[str]:
 	return fields
 
 
+def app_variables(doctype: str) -> list[dict]:
+	"""Values an app passes in itself when it sends an email about this DocType.
+
+	Declared in the app's hooks.py, so the builder can offer, check and preview them:
+
+		email_builder_variables = {
+			"Contact": [{"fieldname": "portal_link", "label": "Sign-in link", "sample": "/portal"}]
+		}
+
+	``sample`` is only shown in previews and test emails. A real field of the same name wins.
+	"""
+	declared = (frappe.get_hooks("email_builder_variables") or {}).get(doctype) or []
+	fields = permitted_reference_fields(doctype)
+	return [row for row in declared if row.get("fieldname") and row["fieldname"] not in fields]
+
+
+def app_variable_samples(doctype: str) -> dict:
+	"""Preview values of the app variables. A sample path becomes a full URL, so its link works in a test email."""
+	samples = {}
+	for row in app_variables(doctype):
+		sample = str(row.get("sample") or "")
+		samples[row["fieldname"]] = frappe.utils.get_url(sample) if sample.startswith("/") else sample
+	return samples
+
+
 def reference_field_rows(doctype: str, *, prefix: str = "") -> list[dict]:
 	"""Return safe, readable field metadata for a personalization picker."""
 	meta = frappe.get_meta(doctype)
@@ -54,6 +79,15 @@ def reference_field_rows(doctype: str, *, prefix: str = "") -> list[dict]:
 		# EM-04: Record owner, latest sales order and latest quotation come first, so marketing
 		# users find them without scrolling through every technical field.
 		rows.extend(latest_documents.virtual_link_rows(doctype))
+		rows.extend(
+			{
+				"fieldname": row["fieldname"],
+				"label": frappe._(row.get("label") or row["fieldname"]),
+				"fieldtype": "Data",
+				"options": "",
+			}
+			for row in app_variables(doctype)
+		)
 	rows.extend(
 		{
 			"fieldname": f"{prefix}.{df.fieldname}" if prefix else df.fieldname,
@@ -94,7 +128,9 @@ def is_permitted_reference_path(reference_doctype: str, field_path: str) -> bool
 	"""Allow a root field or one explicitly declared Link traversal."""
 	parts = str(field_path or "").split(".")
 	if len(parts) == 1:
-		return parts[0] in permitted_reference_fields(reference_doctype)
+		return parts[0] in permitted_reference_fields(reference_doctype) or any(
+			row["fieldname"] == parts[0] for row in app_variables(reference_doctype)
+		)
 	if len(parts) != 2:
 		return False
 	link_fieldname, target_fieldname = parts

@@ -18,6 +18,7 @@ from finbyzreach.consent import TRANSACTIONAL, suppressed_addresses
 from .compiler import compile_schema
 from .constants import EMAIL_TEMPLATE_DOCTYPE, EMAIL_TEMPLATE_MASTER_DOCTYPE, MAX_COMPONENT_BYTES, MAX_METADATA_BYTES
 from .reference_fields import (
+	app_variable_samples,
 	is_permitted_reference_path,
 	link_target_doctype,
 	permitted_reference_fields,
@@ -117,7 +118,7 @@ def _reference_context(doctype, name=None):
 		values.update({"name": doc.name, "doctype": doc.doctype})
 	else:
 		values = frappe._dict(doctype=doctype)
-	return frappe._dict({**values, "doc": values})
+	return frappe._dict({**app_variable_samples(doctype), **values, "doc": values})
 
 
 def _collect_token_fields(value):
