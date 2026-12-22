@@ -1,6 +1,6 @@
-from finbyzai.ai.agent.agent_service import AgentService
 import frappe
-from finbyzreach.utils.research import research_company, research_person
+from finbyzreach.flow_jobs.lead_follow_up import TASK
+from finbyzreach.utils.research import research_company
 from frappe.core.doctype.communication.email import make
 from datetime import datetime
 
@@ -56,8 +56,7 @@ def process_followup_row(row):
     }
 
     if not party.get("person_research") and party.get("contact_name"):
-        research_result = research_person(party.get("contact_name"))
-        party["person_research"] = _research_summary(research_result)
+        party["person_research"] = _person_research(party.get("contact_name"))
 
     if not party.get("customer_details"):
         research_result = research_company(
@@ -80,6 +79,19 @@ def process_followup_row(row):
     send_email_draft(party, email_draft, setting.email_account)
 
 
+def _person_research(contact_name):
+    """Person research is optional: the email is still drafted when it is removed or fails."""
+    try:
+        from finbyzreach.utils.research import research_person
+    except ImportError:
+        return ""
+    try:
+        return _research_summary(research_person(contact_name))
+    except Exception:
+        frappe.log_error("Smart Followup: person research failed", frappe.get_traceback())
+        return ""
+
+
 def _research_summary(result):
     if not result:
         return ""
@@ -94,21 +106,23 @@ def _research_summary(result):
     
 def get_opportunity_followups(days_since_last_activity=5):
     """Fetch parties with active Opportunity and no recent communication within the given days"""
-    lead_opportunity  = frappe.db.sql("""
+    # the Contact column goes away with Person Research
+    person_research = "ct.person_research" if frappe.db.has_column("Contact", "person_research") else "NULL"
+    lead_opportunity  = frappe.db.sql(f"""
         SELECT DISTINCT
             l.name AS party_name,
             "Lead" as party_type,
             l.lead_name AS customer_name,
             COALESCE(ct.email_id, l.email_id) AS email,
             l.company_name AS company,
-            l.company_research AS customer_details,
+            l.customer_details AS customer_details,
             o.name AS opportunity_id,
             o.status AS opportunity_status,
             o.country,
             o.city,
             o.state,
             comm.last_activity,
-            ct.person_research AS person_research,
+            {person_research} AS person_research,
             ct.name AS contact_name
         FROM `tabLead` l
         INNER JOIN `tabOpportunity` o 
@@ -127,7 +141,7 @@ def get_opportunity_followups(days_since_last_activity=5):
         LIMIT 50
         """, (days_since_last_activity,), as_dict=True)
         
-    customers_opportunity = frappe.db.sql("""
+    customers_opportunity = frappe.db.sql(f"""
         SELECT DISTINCT
             c.name AS party_name,
             "Customer" as party_type,
@@ -140,7 +154,7 @@ def get_opportunity_followups(days_since_last_activity=5):
             o.city,
             o.state,
             comm.last_activity,
-            ct.person_research AS person_research,
+            {person_research} AS person_research,
             c.customer_details AS customer_details,
             ct.name AS contact_name
         FROM `tabCustomer` c
@@ -187,25 +201,23 @@ def get_party_activities(party_type, party_name):
     return activities
 
 def draft_email(lead, activity_summary):
+    """Runs a Flow Agent and waits for it: call this from a background job only."""
     setting = frappe.get_single("Lead Followup Setting")
-    research_text = f"\nAdditional Research:\n{lead.get('person_research')}" if lead.get("person_research") else ""
-    email_service = AgentService(setting.email_agent)
-    input_vars = {
-        "lead_name":lead.get("lead_name", ""),
-        "company_name":lead.get("company_name", ""),
-        "title":lead.get("title", ""),
-        "website":lead.get("website", ""),
-        "country":lead.get("country", ""),
-        "status":lead.get("status", ""),
-        "email":lead.get("email_id", ""),
-        # process_followup_row stores the company research under customer_details
-        "company_research":lead.get("company_research") or lead.get("customer_details"),
-        "person_research":lead.get("person_research"),
-        "activity_summary":activity_summary or "No recent activities.",
-        "research_text":research_text,
-        "today":frappe.utils.formatdate(frappe.utils.today(), "d MMMM yyyy"),
-    }
-    result = email_service.invoke(**input_vars)
+    result = TASK.run(
+        {
+            "lead_name": lead.get("lead_name") or "",
+            "company_name": lead.get("company_name") or "",
+            "country": lead.get("country") or "",
+            "status": lead.get("status") or "",
+            # process_followup_row stores the company research under customer_details
+            "company_research": lead.get("company_research") or lead.get("customer_details") or "",
+            "person_research": lead.get("person_research") or "",
+            "activity_summary": activity_summary or "No recent activities.",
+            "today": frappe.utils.formatdate(frappe.utils.today(), "d MMMM yyyy"),
+        },
+        reference_doctype=lead.get("party_type"),
+        reference_name=lead.get("name"),
+    )
     signature = frappe.get_value("Email Account", setting.email_account , "signature")
     if result:
         return {
