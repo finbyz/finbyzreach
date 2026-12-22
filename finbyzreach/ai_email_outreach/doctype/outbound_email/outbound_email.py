@@ -223,15 +223,10 @@ def contact_country(contact):
 
 
 def party_language(doctype, name):
-    """The Lead or Customer language to write in, or '' when it says nothing.
-
-    New records get the site's default language whoever the party is, so that value
-    is not passed on; the agent then decides from the research instead.
-    """
+    """The language set on the Lead or Customer; the outreach agent writes in it."""
     if not doctype or not name or not frappe.get_meta(doctype).has_field('language'):
         return ''
-    language = frappe.db.get_value(doctype, name, 'language') or ''
-    return '' if language == frappe.db.get_default('lang') else language
+    return frappe.db.get_value(doctype, name, 'language') or ''
 
 
 def get_schedule_objective(schedule, index):

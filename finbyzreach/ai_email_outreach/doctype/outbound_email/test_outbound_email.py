@@ -43,24 +43,20 @@ class TestoutboundEmail(UnitTestCase):
 
 
 class TestPartyLanguage(UnitTestCase):
-	def run_with(self, stored, default="en", has_field=True):
+	def run_with(self, stored, has_field=True):
 		from unittest.mock import MagicMock, patch
 
 		from finbyzreach.ai_email_outreach.doctype.outbound_email.outbound_email import party_language
 
 		db = MagicMock()
 		db.get_value.return_value = stored
-		db.get_default.return_value = default
 		meta = frappe._dict(has_field=lambda fieldname: has_field)
 		with patch.object(frappe, "db", db), patch.object(frappe, "get_meta", return_value=meta):
 			return party_language("Lead", "L1")
 
-	def test_a_chosen_language_is_passed_on(self):
+	def test_the_stored_language_is_passed_on(self):
 		self.assertEqual(self.run_with("de"), "de")
-
-	def test_the_site_default_says_nothing_and_is_not_passed(self):
-		self.assertEqual(self.run_with("en"), "")
-		self.assertEqual(self.run_with("de", default="de"), "")
+		self.assertEqual(self.run_with("en"), "en")
 
 	def test_no_language_or_no_field_gives_nothing(self):
 		self.assertEqual(self.run_with(None), "")
