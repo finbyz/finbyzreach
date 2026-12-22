@@ -3,8 +3,10 @@ from finbyzreach.permission_messages import check_doc_permission
 from frappe import _
 
 from finbyzai.ai.agent.agent_service import AgentService
+from finbyzreach.utils.website_text import website_text
 
 SUPPORTED_RESEARCH_PARTIES = {"Lead", "Customer"}
+RESEARCH_HEADING = "--- AI research (replaced on every run) ---"
 
 
 def _get_agent_name(fieldname: str):
@@ -15,6 +17,15 @@ def _get_agent_name(fieldname: str):
             if value:
                 return value
     return None
+
+
+def with_research(details: str | None, overview: str | None) -> str:
+    """The text people typed stays on top. Only the research under the heading is replaced."""
+    if not overview:
+        return details or ""
+    notes = (details or "").split(RESEARCH_HEADING)[0].strip()
+    research = f"{RESEARCH_HEADING}\n{overview.strip()}"
+    return f"{notes}\n\n{research}" if notes else research
 
 
 def research_company(party_type: str, party_name: str, enforce_permissions: bool = False, **kwargs) -> str:
@@ -61,11 +72,16 @@ def research_company(party_type: str, party_name: str, enforce_permissions: bool
     lead_info["available_lead_types"] = ", ".join(lead_types) or "Client, Channel Partner, Consultant"
     lead_info["available_industry_types"] = ", ".join(frappe.get_all("Industry Type", pluck="name", limit=200))
 
+    # The model cannot browse, so it gets the text of the company home page.
+    lead_info["website_text"] = website_text(lead_info["website"])
+
     result = company_research_service.invoke(**lead_info)
     frappe.logger("finbyzreach").info(f"Company research result: {frappe.as_json(result)}")
 
-    doc.customer_details = result.company_overview
-    doc.industry = result.industry_type
+    doc.customer_details = with_research(doc.customer_details, result.company_overview)
+    # No answer, or a name that is not in our list, keeps the industry already on the record.
+    if result.industry_type and frappe.db.exists("Industry Type", result.industry_type):
+        doc.industry = result.industry_type
 
     if not doc.get("country"):
         doc.country = result.country
