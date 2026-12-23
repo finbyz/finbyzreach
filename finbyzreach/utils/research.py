@@ -117,7 +117,8 @@ def research_company(party_type: str, party_name: str, enforce_permissions: bool
     if result.industry_type and frappe.db.exists("Industry Type", result.industry_type):
         doc.industry = result.industry_type
 
-    if not doc.get("country"):
+    # Country is a link: a name that is not in our list ("USA") would stop the save and lose the research.
+    if not doc.get("country") and result.country and frappe.db.exists("Country", result.country):
         doc.country = result.country
 
     if not doc.get("state"):

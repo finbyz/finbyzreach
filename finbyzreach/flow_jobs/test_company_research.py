@@ -76,7 +76,7 @@ class TestCompanyResearchFlowJob(IntegrationTestCase):
 		self.assertEqual(set(template_variables(TASK.template)), passed)
 
 	def test_result_is_saved_as_before(self):
-		doc, result, run, save = self.research([reply()], {"customer_details": "Met at the expo.", "city": "Mumbai"})
+		doc, result, run, save = self.research([reply()], {"customer_details": "Met at the expo.", "city": "Mumbai", "country": None, "no_of_employees": None})
 		self.assertEqual(run.call_count, 1)
 		save.assert_called_once()
 		self.assertEqual(result.company_overview, "What they do: pumps.")
@@ -87,6 +87,12 @@ class TestCompanyResearchFlowJob(IntegrationTestCase):
 		self.assertEqual(doc.country, "India")
 		self.assertEqual(doc.no_of_employees, "51-200")
 		self.assertEqual(doc.type, "Client")
+
+	def test_country_that_is_not_in_the_list_is_left_out_and_the_research_is_saved(self):
+		doc, _result, _run, save = self.research([reply(country="USA")], {"country": None})
+		self.assertFalse(doc.country)
+		self.assertIn("What they do: pumps.", doc.customer_details)
+		save.assert_called_once()
 
 	def test_lead_type_outside_the_options_is_not_saved(self):
 		doc, _result, _run, save = self.research([reply(lead_type="Reseller")])
