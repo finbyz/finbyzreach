@@ -125,15 +125,35 @@
 		return /^\s*(<!doctype html|<html)/i.test(value || "");
 	}
 
+	/* The composer marks the start of a quoted reply with this line. */
+	const QUOTE_START = /<(?:div|p)(?:\s[^>]*)?>---<\/(?:div|p)>/i;
+
+	/* The quoted reply inside a page, without the rest of the page. */
+	function quoted_reply(page) {
+		const start = page.search(QUOTE_START);
+		if (start < 0) return "";
+		const end = page.search(/<\/body>\s*(<\/html>)?\s*$/i);
+		return page.slice(start, end < start ? undefined : end);
+	}
+
 	/* Text the composer puts behind the page (a quoted reply) belongs inside it. A second page is
-	   the previous template, which the new one replaces. */
+	   the previous template: the new one replaces it, and only its quoted reply is kept. */
 	function one_page(value) {
 		const end = value.search(/<\/html>/i);
-		if (end < 0) return value;
+		/* The composer cuts a stored reply at the quote, which takes the end of the page with it. */
+		if (end < 0) return `${value}</body></html>`;
 		const page = value.slice(0, end + 7);
-		const tail = value.slice(end + 7);
-		if (!tail.trim() || /<html[\s>]/i.test(tail)) return page;
+		let tail = value.slice(end + 7);
+		if (is_full_page(tail)) tail = quoted_reply(tail);
+		if (!tail.trim()) return page;
 		return page.replace(/<\/body>/i, () => `${tail}</body>`);
+	}
+
+	/* A plain template put in front of a page replaces the page, but not its quoted reply. */
+	function without_old_page(composer, value) {
+		if (!composer.builder_page_source) return value;
+		const page = composer.get_email_content();
+		return page && value.endsWith(page) ? value.slice(0, -page.length) + quoted_reply(page) : value;
 	}
 
 	function page_html(frame) {
@@ -152,11 +172,16 @@
 			composer.$builder_page = $frame.insertAfter($code);
 		}
 		const frame = $frame.get(0);
+		const save_draft = frappe.utils.debounce(() => {
+			if (composer.builder_page_source && composer.dialog.display) composer.save_as_draft();
+		}, 300);
 		composer.builder_page_source = html;
 		composer.builder_page_start = null;
 		frame.onload = () => {
 			frame.contentDocument.designMode = "on";
 			composer.builder_page_start = page_html(frame);
+			/* The composer cannot see typing in the frame, so its draft is saved from here. */
+			frame.contentDocument.addEventListener("input", save_draft);
 		};
 		frame.srcdoc = html;
 		$frame.css("display", "block");
@@ -186,12 +211,19 @@
 		if (proto.__finbyzreach_page_applied || !proto.set_email_content) return;
 		proto.__finbyzreach_page_applied = true;
 
-		const { set_email_content, get_email_content, get_signature } = proto;
+		const {
+			set_email_content,
+			get_email_content,
+			get_signature,
+			set_values_from_last_edited_communication,
+			setup_last_edited_communication,
+		} = proto;
 
 		proto.set_email_content = async function (value) {
 			if (!is_full_page(value)) {
+				const content = without_old_page(this, value);
 				hide_page(this);
-				return set_email_content.call(this, value);
+				return set_email_content.call(this, content);
 			}
 			const html = one_page(value);
 			if (!this.dialog.get_value("use_html")) await this.dialog.set_value("use_html", 1);
@@ -206,10 +238,34 @@
 			return now && now !== this.builder_page_start ? now : this.builder_page_source;
 		};
 
-		/* The page has its own sign-off. */
+		/* The page has its own sign-off, also when it comes back from a stored draft. */
 		proto.get_signature = async function (...args) {
 			const signature = await get_signature.apply(this, args);
-			return is_full_page(this.message) ? "" : signature;
+			let content = this.message;
+			if (!content && this.frm) {
+				content = await localforage.getItem(this.frm.doctype + this.frm.docname);
+			}
+			return is_full_page(content) ? "" : signature;
+		};
+
+		/* A closed dialog hands its field values to the next one. The page is not in a field. */
+		proto.setup_last_edited_communication = function () {
+			setup_last_edited_communication.call(this);
+			const on_hide = this.dialog.on_hide;
+			this.dialog.on_hide = () => {
+				on_hide();
+				if (this.builder_page_source) {
+					this.get_last_edited_communication().html_content = this.get_email_content();
+				}
+			};
+		};
+
+		proto.set_values_from_last_edited_communication = async function () {
+			const had_content = this.content_set;
+			await set_values_from_last_edited_communication.call(this);
+			if (had_content || !this.content_set || !this.dialog.get_value("use_html")) return;
+			const html = this.get_last_edited_communication().html_content;
+			if (is_full_page(html)) await this.set_email_content(html);
 		};
 	}
 
