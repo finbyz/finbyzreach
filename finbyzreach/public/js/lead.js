@@ -13,11 +13,18 @@ frappe.ui.form.on("Lead", {
         frm.add_custom_button("Research", function () {
             frappe.call({
                 method: "finbyzreach.api.lead.research_lead",
+                freeze: true,
+                freeze_message: __("Gathering information..."),
                 args: {
                     name: frm.doc.name
                 },
                 callback: function (r) {
                     if (!r.message) return;
+                    // A site override may research at once and answer with the result.
+                    if (!("queued" in r.message)) {
+                        finbyzreach_research_done({ doctype: frm.doctype, name: frm.doc.name });
+                        return;
+                    }
                     frappe.show_alert({
                         message: r.message.queued
                             ? __("Research started. This form reloads when it is done, in about a minute.")
