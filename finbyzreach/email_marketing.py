@@ -34,6 +34,7 @@ from finbyzreach.email_template_builder.services import (
 	get_campaign_snapshot,
 	render_campaign_snapshot,
 )
+from finbyzreach.lead_conversion import converted_leads
 from finbyzreach.subscription_preferences import is_subscribed, recipient_urls
 from finbyzreach.email_sender import OWNER_FIELDS, REPLY_TO_OWNER, _sender, reply_to_choices, resolve_reply_to  # noqa: F401
 
@@ -831,6 +832,7 @@ def resolve_campaign_audience(campaign):
 		)
 	rows_by_name = {row.name: row for row in rows}
 	linked_unsubscribed = _linked_unsubscribed_leads(include_leads) if audience_doctype == "Lead" else set()
+	already_customers = converted_leads(include_leads) if audience_doctype == "Lead" else set()
 	normalized_by_lead = {
 		name: _normalized_email(rows_by_name.get(name).email_id if rows_by_name.get(name) else "")
 		for name in include_leads
@@ -887,6 +889,8 @@ def resolve_campaign_audience(campaign):
 			reason = "Lead unsubscribed"
 		elif policy.name != "Transactional" and (lead.status == "Do Not Contact"):
 			reason = "Do Not Contact"
+		elif policy.name != "Transactional" and (lead_name in already_customers):
+			reason = "Lead is already a customer"
 		elif policy.name != "Transactional" and (lead_name in linked_unsubscribed):
 			reason = "Linked Contact unsubscribed"
 		elif not normalized:
@@ -1538,6 +1542,8 @@ def _current_recipient_exclusion(recipient, campaign):
 		return _("Lead unsubscribed")
 	if policy.name != "Transactional" and (lead.status == "Do Not Contact"):
 		return _("Do Not Contact")
+	if policy.name != "Transactional" and audience_doctype == "Lead" and converted_leads([recipient.recipient]):
+		return _("Lead is already a customer")
 	if policy.name != "Transactional" and (audience_doctype == "Lead" and recipient.recipient in _linked_unsubscribed_leads([recipient.recipient])):
 		return _("Linked Contact unsubscribed")
 	normalized_email = _normalized_email(recipient.custom_recipient_email)

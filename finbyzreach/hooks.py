@@ -218,7 +218,11 @@ doc_events = {
         "validate": ["finbyzreach.segment_automation.validate_main_customer"],
     },
     "Customer": {
-        "on_update": ["finbyzreach.segment_automation.capture_change", "finbyzreach.segment_automation.capture_customer_change"],
+        "on_update": [
+            "finbyzreach.segment_automation.capture_change",
+            "finbyzreach.segment_automation.capture_customer_change",
+            "finbyzreach.lead_conversion.on_customer_change",
+        ],
         "after_delete": ["finbyzreach.segment_automation.capture_change", "finbyzreach.segment_automation.capture_customer_change"],
     },
     "Automation Workflow": {
@@ -230,6 +234,7 @@ doc_events = {
         "on_cancel": ["finbyzreach.segment_automation.capture_change", "finbyzreach.segment_automation.capture_related_change"],
     },
     "Sales Order": {
+        "on_submit": "finbyzreach.lead_conversion.on_sales_order_submit",
         "on_update": ["finbyzreach.segment_automation.capture_change", "finbyzreach.segment_automation.capture_related_change"],
         "after_delete": ["finbyzreach.segment_automation.capture_change", "finbyzreach.segment_automation.capture_related_change"],
         "on_cancel": ["finbyzreach.segment_automation.capture_change", "finbyzreach.segment_automation.capture_related_change"],

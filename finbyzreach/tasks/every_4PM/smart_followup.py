@@ -1,5 +1,6 @@
 import frappe
 from finbyzreach.flow_jobs.lead_follow_up import TASK
+from finbyzreach.lead_conversion import CUSTOMER_NOT_ORDERED_SQL, LEAD_NOT_CONVERTED_SQL, follow_up_stopped
 from finbyzreach.utils.research import research_company
 from frappe.core.doctype.communication.email import make
 from datetime import datetime
@@ -40,6 +41,9 @@ def run_followup_job():
 
 
 def process_followup_row(row):
+    if follow_up_stopped(row.get("party_type"), row.get("party_name"), row.get("opportunity_id")):
+        return
+
     party = {
         "party_type": row.get("party_type"),
         "name": row.get("party_name"),
@@ -138,6 +142,7 @@ def get_opportunity_followups(days_since_last_activity=5):
         WHERE o.status NOT IN ('Closed', 'Lost', 'Converted')
             AND (comm.last_activity IS NULL OR comm.last_activity < DATE_SUB(CURDATE(), INTERVAL %s DAY))
             AND l.status NOT IN ('Converted', 'Do Not Contact')
+            AND {LEAD_NOT_CONVERTED_SQL}
         LIMIT 50
         """, (days_since_last_activity,), as_dict=True)
         
@@ -170,6 +175,7 @@ def get_opportunity_followups(days_since_last_activity=5):
         ) comm ON comm.reference_name = c.name
         WHERE o.status NOT IN ('Closed', 'Lost', 'Converted')
             AND (comm.last_activity IS NULL OR comm.last_activity < DATE_SUB(CURDATE(), INTERVAL %s DAY))
+            AND {CUSTOMER_NOT_ORDERED_SQL}
         LIMIT 50
     """, (days_since_last_activity,), as_dict=True)
     result = [*customers_opportunity,*lead_opportunity]
