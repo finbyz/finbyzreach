@@ -12,7 +12,6 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate, now_datetime, today
 
 from finbyzreach.tasks.every_4PM import inactive_customer_followup as icf
-from finbyzreach.tasks.every_4PM import smart_followup
 
 REAL_BLOCKED_ADDRESSES = icf.blocked_addresses
 
@@ -362,38 +361,6 @@ class TestInactiveCustomerFollowup(TestCase):
 		self.assertTrue(enqueue_mock.call_args_list[0].kwargs["deduplicate"])
 		self.assertEqual(enqueue_mock.call_args_list[0].kwargs["job_id"], "inactive-customer-followup:CUST-1")
 		self.assertEqual(enqueue_mock.call_args_list[1].kwargs["job_id"], "inactive-customer-followup:CUST-2")
-
-	def test_run_followup_job_runs_inactive_mode_when_is_enable_is_zero(self):
-		setting = frappe._dict(
-			is_enable=0,
-			enable_inactive_customer_followup=1,
-			days_since_last_activity=5,
-		)
-		with patch.object(frappe, "get_single", return_value=setting), \
-			patch.object(icf, "run_inactive_customer_followup", return_value={"queued": 3}) as run_inactive, \
-			patch.object(smart_followup, "get_opportunity_followups") as opp_followups:
-			result = smart_followup.run_followup_job()
-
-		run_inactive.assert_called_once_with(setting)
-		opp_followups.assert_not_called()
-		self.assertEqual(result, {"queued": 0, "inactive_customers_queued": 3})
-
-	def test_run_followup_job_isolates_inactive_failure_from_opportunity_followup(self):
-		setting = frappe._dict(
-			is_enable=1,
-			enable_inactive_customer_followup=1,
-			days_since_last_activity=5,
-		)
-		with patch.object(frappe, "get_single", return_value=setting), \
-			patch.object(icf, "run_inactive_customer_followup", side_effect=RuntimeError("boom")), \
-			patch.object(smart_followup, "get_opportunity_followups", return_value=[]) as opp_followups, \
-			patch.object(frappe, "log_error") as log_error, \
-			patch.object(frappe, "get_traceback", return_value="TRACE"):
-			result = smart_followup.run_followup_job()
-
-		log_error.assert_called_once()
-		opp_followups.assert_called_once_with(5)
-		self.assertEqual(result, {"queued": 0})
 
 	def test_preview_inactive_customers_sends_nothing_and_checks_roles(self):
 		with patch.object(icf, "require_role", side_effect=frappe.PermissionError) as require_role, \

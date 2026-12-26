@@ -14,12 +14,13 @@ It intelligently detects stalled Opportunities, autonomously researches the targ
 ## ✨ Key Features
 
 - **🧠 Autonomous Prospect Research**: Automatically enriches `Lead`, `Customer`, and `Contact` records with missing data (Industry, Employee Count, Location, LinkedIn Profiles, and detailed company overviews) using dedicated Research AI Agents.
-- **⏱️ Smart Stale-Opportunity Detection**: A daily scheduled job evaluates all open Opportunities. If no communication has occurred within a configured threshold (e.g., 5 days), it flags the record for follow-up.
 - **✉️ Context-Aware Email Drafting**: Analyzes the prospect's background research alongside recent CRM activities (CRM Notes, past Emails) to generate incredibly contextual, human-like follow-up emails via the Email Agent.
 - **⚡ Automated Outbound Queuing**: Emails are securely drafted as Frappe `Communication` records and queued for dispatch, supporting custom email accounts and signatures.
 - **🔗 Deep FinByz AI Integration**: Leverages `finbyzai`'s `AgentService` to dynamically route research queries to the best LLMs available.
 
 ## ⚙️ How It Works (The Workflow)
+
+> The daily 4 PM follow-up below was removed on 26 Dec 2026 and is waiting for a new design. Nothing sends follow-ups to Leads automatically.
 
 1. **Trigger Evaluation**: At 4:00 PM daily, the `smart_followup` job scans for `Lead` or `Customer` records with open `Opportunity` documents lacking recent communication.
 2. **Context Gathering & Enrichment**:
@@ -64,7 +65,6 @@ Navigate to **Lead Followup Setting** (or Followup Settings) in Frappe Desk:
 ## ⏱️ Scheduled Jobs
 
 Finbyzreach relies on Frappe's scheduler to operate autonomously:
-- `00 16 * * *` (Daily at 4:00 PM): Runs the `smart_followup.run_followup_job` to identify stale opportunities, conduct research, and draft emails.
 - `*/10 * * * *` (Every 10 Minutes): Runs the `enqueue_outbound_emails` job to dispatch drafted communications.
 
 *Ensure your bench scheduler is active (`bench enable-scheduler`).*

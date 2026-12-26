@@ -298,7 +298,8 @@ scheduler_events = {
         "*/10 * * * *": [
             "finbyzreach.tasks.every_10_min.enqueue_outbound_emails.enqueue_outbound_emails",
         ],
-        "00 16 * * *": ["finbyzreach.tasks.every_4PM.smart_followup.run_followup_job"],
+        # The daily 4 PM lead follow-up mails were removed on 26 Dec 2026 on Mukesh's word: they had started by
+        # mistake. Do not restore them, or any other automated lead follow-up, without him. He will redesign it.
     }
 }
 
@@ -424,5 +425,4 @@ fixtures = [
 # One-shot AI jobs that run as Flow Agents
 flow_agents = [
 	"finbyzreach.flow_jobs.company_research.agents",
-	"finbyzreach.flow_jobs.lead_follow_up.agents",
 ]

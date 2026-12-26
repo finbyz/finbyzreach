@@ -1,6 +1,7 @@
 """Follow up with customers who have not ordered for a set number of days.
 
-Runs from the daily Smart Followup job. Settings live in Lead Followup Setting.
+Not scheduled: the daily job that called it was removed on 26 Dec 2026 on Mukesh's word (see hooks.py).
+Settings live in Lead Followup Setting.
 """
 
 import frappe
