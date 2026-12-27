@@ -758,6 +758,8 @@ def export_metric(scope="campaign", value=None, metric="opened"):
         frappe.throw(_("Invalid metric"))
     names = _campaign_names(scope, value)
     require_permission("Email Campaign", "export")
+    if not names:
+        frappe.throw(_("There is nobody behind this number yet"))
     base, condition_args, timestamp, _unused = _metric_query(names, metric)
     rows = frappe.db.sql(
         f"""select ec.custom_recipient_email email, ec.email_campaign_for audience, ec.recipient record,
@@ -790,6 +792,8 @@ def save_metric_as_segment(scope="campaign", value=None, metric="opened", segmen
     if not segment_name:
         frappe.throw(_("Give the segment a name"))
     names = _campaign_names(scope, value)
+    if not names:
+        frappe.throw(_("There is nobody behind this number yet"))
     base, condition_args, _timestamp, _unused = _metric_query(names, metric)
     rows = frappe.db.sql(
         f"select distinct ec.email_campaign_for audience, ec.recipient record {base} limit %s",
