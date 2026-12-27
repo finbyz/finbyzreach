@@ -135,7 +135,11 @@ def is_permitted_reference_path(reference_doctype: str, field_path: str) -> bool
 		return False
 	link_fieldname, target_fieldname = parts
 	if latest_documents.is_virtual_root(reference_doctype, link_fieldname):
-		return latest_documents.is_virtual_path(reference_doctype, link_fieldname, target_fieldname)
+		if not latest_documents.is_virtual_path(reference_doctype, link_fieldname, target_fieldname):
+			return False
+		# Same rule as a real Link field: the author needs read access to the linked DocType.
+		target = latest_documents.VIRTUAL_LINKS[link_fieldname]["doctype"]
+		return link_fieldname == "record_owner" or bool(frappe.has_permission(target, "read"))
 	target = link_target_doctype(reference_doctype, link_fieldname)
 	return bool(target and target_fieldname in permitted_reference_fields(target))
 
