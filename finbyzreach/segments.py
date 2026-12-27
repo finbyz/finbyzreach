@@ -92,8 +92,7 @@ def create_segment(segment_name, segment_type, filter_groups, exclude_filters="[
 
 @frappe.whitelist(methods=["GET"])
 def get_segment_filters(segment_name):
-	segment = frappe.get_doc("Reach Segment", segment_name)
-	check_doc_permission(segment, "read")
+	segment = _segment(segment_name)
 	filters = _filters_for_segment(segment)
 	exclude_filters = []
 	if segment.segment_type != "Static":
