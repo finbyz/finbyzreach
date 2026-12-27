@@ -2230,6 +2230,12 @@ def track_marketing_click(campaign_recipient=None, url=None):
 	if not frappe.in_test and not verify_request():
 		frappe.local.response["http_status_code"] = 403
 		return _("Invalid tracking signature")
+	if not frappe.in_test:
+		# Only the signed query string counts. Frappe would take the values of a request body instead.
+		campaign_recipient, url = (frappe.request.args.get(key) for key in ("campaign_recipient", "url"))
+		if not url or urlparse(url).scheme not in ("http", "https"):
+			frappe.local.response["http_status_code"] = 400
+			return _("Invalid URL")
 	if campaign_recipient and frappe.db.exists("Email Campaign", campaign_recipient):
 		recipient = frappe.get_doc("Email Campaign", campaign_recipient, for_update=True)
 		now = now_datetime()
