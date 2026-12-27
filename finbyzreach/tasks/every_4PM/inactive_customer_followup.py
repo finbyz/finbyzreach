@@ -11,7 +11,7 @@ from frappe.utils import add_days, cint, formatdate, now_datetime, today
 from frappe.utils.nestedset import get_descendants_of
 
 from finbyzreach.consent import TRANSACTIONAL, consent_exclusion, suppressed_addresses
-from finbyzreach.permission_messages import require_role
+from finbyzreach.permission_messages import require_permission, require_role
 
 UNSUBSCRIBE_METHOD = "/api/method/finbyzreach.subscription_preferences.unsubscribe_address"
 OPT_OUT_REFERENCES = ("Customer", "Contact", "Lead")
@@ -488,6 +488,7 @@ def process_inactive_customer(row):
 def preview_inactive_customers():
 	"""Who the next run would email, using the saved settings. Sends nothing."""
 	require_role("System Manager", "Social Media Manager", what=_("preview inactive customer follow-ups"))
+	require_permission("Customer", "read")
 	setting = frappe.get_single("Lead Followup Setting")
 	rows = get_inactive_customer_followups(settings_filters(setting))
 	return [

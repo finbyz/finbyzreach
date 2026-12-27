@@ -388,7 +388,7 @@ class TestInactiveCustomerFollowup(TestCase):
 				num_orders=3,
 			)
 		]
-		with patch.object(icf, "require_role") as require_role, \
+		with patch.object(icf, "require_role") as require_role, patch.object(icf, "require_permission") as require_permission, \
 			patch.object(frappe, "get_single", return_value=setting), \
 			patch.object(icf, "get_inactive_customer_followups", return_value=rows), \
 			patch.object(icf, "make") as make_mock, \
@@ -396,6 +396,7 @@ class TestInactiveCustomerFollowup(TestCase):
 			preview = icf.preview_inactive_customers()
 
 		self.assertEqual(require_role.call_args.args, ("System Manager", "Social Media Manager"))
+		require_permission.assert_called_once_with("Customer", "read")
 		make_mock.assert_not_called()
 		enqueue_mock.assert_not_called()
 		self.assertEqual(
