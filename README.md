@@ -20,15 +20,11 @@ It intelligently detects stalled Opportunities, autonomously researches the targ
 
 ## ⚙️ How It Works (The Workflow)
 
-> The daily 4 PM follow-up below was removed on 26 Dec 2026 and is waiting for a new design. Nothing sends follow-ups to Leads automatically.
+> The daily 4 PM lead follow-up was removed on 26 Dec 2026. Nothing sends follow-ups to Leads automatically.
 
-1. **Trigger Evaluation**: At 4:00 PM daily, the `smart_followup` job scans for `Lead` or `Customer` records with open `Opportunity` documents lacking recent communication.
-2. **Context Gathering & Enrichment**:
-   - The **Person Research Agent** investigates the contact's background and LinkedIn profile.
-   - The **Company Research Agent** investigates the company, updating the CRM record with missing firmographic data (Industry, Size, Website).
-3. **Activity Compilation**: The system gathers the last 5 `CRM Note`s and `Communication`s to understand the exact context of the deal.
-4. **Email Generation**: The **Email Agent** takes the prospect research and activity history, invoking the LLM to draft a highly personalized, context-aware email.
-5. **Draft & Send**: The resulting email is attached to the target record and queued for the 10-minute outbound mail dispatcher.
+1. **Research**: the Research button on a Lead, Customer or Contact fills in company or person details.
+2. **Campaigns and segments**: emails to a segment go out through Email Campaign Studio, with consent checked at send time.
+3. **Outreach**: a Contact added to an AI Email Campaign gets drafted emails, sent by the 10-minute job unless the address opted out.
 
 ## 🚀 Installation
 
@@ -57,10 +53,7 @@ Ensure you have created the required agents in the **AI Agent** doctype (provide
 
 ### 2. Followup Settings
 Navigate to **Lead Followup Setting** (or Followup Settings) in Frappe Desk:
-1. Toggle **Is Enable** to turn on the background automation.
-2. Set the **Days Since Last Activity** (e.g., `5` days). If an opportunity has no activity for this duration, it triggers the follow-up process.
-3. Select the default **Email Account** to use for dispatching emails.
-4. Map your configured AI Agents for Company Research, Person Research, and Email Drafting.
+Map your configured AI Agents, such as the Person Research Agent.
 
 ## ⏱️ Scheduled Jobs
 
