@@ -127,11 +127,6 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		self.assertEqual(result, "Pending")
 		self.assertEqual(request.call_args.args[2], "Public registration")
 
-	def test_compliance_footer_stays_inside_visual_email(self):
-		html = email_marketing._insert_email_footer("<html><body>Hello</body></html>", "<a>Preferences</a>")
-		self.assertIn("Hello<a>Preferences</a></body>", html)
-		self.assertEqual(html.count("Preferences"), 1)
-
 	def test_preference_center_link_keeps_its_signature(self):
 		url = "https://example.com/manage_subscriptions?campaign_recipient=one&_signature=signed"
 		campaign = SimpleNamespace(

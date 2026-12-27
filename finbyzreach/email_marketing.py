@@ -141,13 +141,6 @@ def _ensure_raw_html_delivery_markers(html):
 	return html + footer
 
 
-def _insert_email_footer(html, footer):
-	"""Keep compliance links inside a complete visual HTML document."""
-	if re.search(r"</body\s*>", html, flags=re.IGNORECASE):
-		return re.sub(r"</body\s*>", lambda match: footer + match.group(0), html, count=1, flags=re.IGNORECASE)
-	return html + footer
-
-
 class CampaignEmailBroadcastMixin:
 	def validate(self):
 		if _is_email_broadcast(self):
@@ -1288,12 +1281,6 @@ def get_validated_variant_snapshot(campaign, letter):
 	)
 	validate_unsubscribe_template(campaign, snapshot.html, letter)
 	return snapshot
-
-
-def _schedule_campaign_internal(campaign_name):
-    # Compatibility entry point for callers using the previous scheduler.
-    from finbyzreach.campaign_preparation import process
-    return process(campaign_name)
 
 
 @frappe.whitelist(methods=["POST"])
