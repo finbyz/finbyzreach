@@ -413,7 +413,7 @@ def _compile_block(block, settings, normalized=False):
 		social_items = content.get("items", [])
 		for index, item in enumerate(social_items):
 			meta = _social_platform(item.get("platform", "Website"))
-			accessible = html.escape(str(item.get("label") or meta["label"]), quote=True)
+			accessible = compile_attribute(item.get("label") or meta["label"])
 			color = style_color or meta["color"]
 			href = compile_url(_absolute_file_url(item.get("href") or "#"))
 			label = compile_attribute(item.get("label") or meta["label"])
