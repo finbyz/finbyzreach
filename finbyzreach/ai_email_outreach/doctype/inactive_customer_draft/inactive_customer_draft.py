@@ -9,11 +9,17 @@ from frappe.utils import cint, now_datetime
 REVIEWER_ROLES = ("System Manager", "Sales Manager")
 OPEN_STATUSES = ("Awaiting Approval", "Failed")
 CLOSED_STATUSES = ("Sent", "Rejected", "Blocked")
+# Set when the draft is made. read_only only hides them in the form, so validate() refuses a change too.
+LOCKED_FIELDS = ("status", "customer", "email", "email_type", "sender")
 
 
 class InactiveCustomerDraft(Document):
 	def validate(self):
 		before = self.get_doc_before_save()
+		if before:
+			for fieldname in LOCKED_FIELDS:
+				if (before.get(fieldname) or "") != (self.get(fieldname) or ""):
+					frappe.throw(_("{0} cannot be changed on this email.").format(_(self.meta.get_label(fieldname))))
 		if before and before.status not in OPEN_STATUSES:
 			if before.subject != self.subject or before.body != self.body:
 				frappe.throw(_("This email is {0}. Its text can no longer be changed.").format(_(before.status)))
