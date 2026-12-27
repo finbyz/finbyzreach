@@ -57,6 +57,17 @@ def enqueue_email(sender,email):
     return comm
 
 
+def outreach_blocked(outbound_email, email_id):
+    """Why this outreach email must not be sent, or None. Checked at send time, so a later opt-out counts."""
+    from finbyzreach.tasks.every_4PM.inactive_customer_followup import blocked_addresses
+
+    if outbound_email.get("custom_ai_outreach_status") == "Stopped":
+        return "This outreach was stopped."
+    if str(email_id).strip().lower() in blocked_addresses([email_id]):
+        return "The address has opted out or is suppressed."
+    return None
+
+
 def enqueue_outbound_emails():
     """
     Enqueue outbound emails that are scheduled to be sent in the next 10 minutes.
@@ -101,6 +112,14 @@ def enqueue_outbound_emails():
                     frappe.log_error(
                         f"No email found for contact {outbound_email.contact}",
                         "Enqueue Outbound Email"
+                    )
+                    continue
+                blocked = outreach_blocked(outbound_email, email_id)
+                if blocked:
+                    frappe.db.set_value(
+                        "Communication Email",
+                        email.name,
+                        {"status": "Cancelled", "error_message": blocked},
                     )
                     continue
                 email.update({"thread_id": outbound_email.communication})
