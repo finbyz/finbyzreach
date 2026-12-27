@@ -53,6 +53,8 @@ def analyze_communication(doc_name):
         return
     
     try:
+        # Checked first, so nobody can spend AI calls on a record they may not change.
+        check_doc_permission(frappe.get_doc(doc.reference_doctype, doc.reference_name), "write")
         # Determine communication category using AI
         # Pass reference_doctype to context
         category = get_communication_category(content, doc.subject, doc.reference_doctype)
@@ -62,7 +64,6 @@ def analyze_communication(doc_name):
             return
         
         # Update the reference document based on its type
-        check_doc_permission(frappe.get_doc(doc.reference_doctype, doc.reference_name), "write")
         updated = update_reference_document(doc.reference_doctype, doc.reference_name, category)
         
         if updated:
