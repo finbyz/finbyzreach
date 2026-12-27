@@ -1,10 +1,6 @@
-from typing import Dict
 import frappe
 from frappe.model.document import Document
-from frappe.utils import now_datetime, add_days, get_datetime
-import json
-import re
-from frappe.contacts.doctype.contact.contact import get_contacts_linking_to
+from frappe.utils import now_datetime, add_days
 
 class OutboundEmail(Document):
     def after_insert(self):
@@ -20,11 +16,6 @@ class OutboundEmail(Document):
         )
     
     
-    def get_message_id(self) -> str:
-        if self.communication:
-            message_id = frappe.get_value("Communication", self.communication, "message_id")
-            return message_id
-        
     def draft_emails(self):
         """Generate the campaign's email sequence for this contact.
 
