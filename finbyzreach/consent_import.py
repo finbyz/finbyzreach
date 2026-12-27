@@ -667,11 +667,13 @@ def _attach_result(doc, items):
 	out = io.StringIO()
 	writer = csv.writer(out)
 	writer.writerow(["Row", "Record", "Email", "Topic", "Opted in on", "Outcome", "Reason", "Note"])
+	# Names and sources come from the uploaded file: a leading = + - @ would run as a formula in Excel.
+	safe = lambda value: "'" + value if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
 	labels = {SUBSCRIBE: "Subscribed", SKIP: "Skipped", FAIL: "Failed"}
 	for item in items:
 		date = item.get("opted_in_on")
-		writer.writerow([item["row"], item.get("record", ""), item["email"], item["topic"], date.strftime("%Y-%m-%d") if date else "",
-			labels[item["action"]], item["reason"], item.get("note", "")])
+		writer.writerow([item["row"], safe(item.get("record", "")), safe(item["email"]), safe(item["topic"]), date.strftime("%Y-%m-%d") if date else "",
+			labels[item["action"]], safe(item["reason"]), safe(item.get("note", ""))])
 	file = frappe.get_doc({"doctype": "File", "file_name": f"{doc.name}-result.csv", "is_private": 1, "attached_to_doctype": DOCTYPE,
 		"attached_to_name": doc.name, "attached_to_field": "result_file", "content": out.getvalue().encode("utf-8-sig")})
 	file.insert(ignore_permissions=True)
