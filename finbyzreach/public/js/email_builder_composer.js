@@ -149,6 +149,16 @@
 		return page.replace(/<\/body>/i, () => `${tail}</body>`);
 	}
 
+	/* Marks the signature the composer adds, so it can be told from text in the email. */
+	const SIGNATURE_MARK = "<!--composer-signature-->";
+
+	/* A page has its own sign-off. Any other email keeps the signature. */
+	function settle_signature(value) {
+		const [before, signature, ...after] = (value || "").split(SIGNATURE_MARK);
+		if (signature === undefined) return value;
+		return before + (is_full_page(value) ? "" : signature) + after.join("");
+	}
+
 	/* A plain template put in front of a page replaces the page, but not its quoted reply. */
 	function without_old_page(composer, value) {
 		if (!composer.builder_page_source) return value;
@@ -220,6 +230,7 @@
 		} = proto;
 
 		proto.set_email_content = async function (value) {
+			value = settle_signature(value);
 			if (!is_full_page(value)) {
 				const content = without_old_page(this, value);
 				hide_page(this);
@@ -238,14 +249,9 @@
 			return now && now !== this.builder_page_start ? now : this.builder_page_source;
 		};
 
-		/* The page has its own sign-off, also when it comes back from a stored draft. */
 		proto.get_signature = async function (...args) {
 			const signature = await get_signature.apply(this, args);
-			let content = this.message;
-			if (!content && this.frm) {
-				content = await localforage.getItem(this.frm.doctype + this.frm.docname);
-			}
-			return is_full_page(content) ? "" : signature;
+			return signature && SIGNATURE_MARK + signature + SIGNATURE_MARK;
 		};
 
 		/* A closed dialog hands its field values to the next one. The page is not in a field. */

@@ -74,7 +74,6 @@ function setup() {
         $, console, document: {}, window: {setTimeout() {}}, __: text => text,
         separator_regex: /<(?:div|p)(?:\s[^>]*)?>---<\/(?:div|p)>/i,
         strip_html: text => text.replace(/<[^>]*>/g, ''),
-        localforage: {getItem: async key => store[key]},
         frappe: {
             last_edited_communication: {},
             boot: {user: {email_signature: '<p>My signature</p>'}},
@@ -85,9 +84,9 @@ function setup() {
     const names = ['set_content', 'get_signature', 'get_content_field', 'get_email_content', 'set_email_content', 'save_as_draft',
         'get_last_edited_communication', 'setup_last_edited_communication', 'set_values_from_last_edited_communication'];
     const methods = process.env.CORE_COMPOSER ? real_methods(names) : STAND_IN;
-    context.frappe.views.CommunicationComposer = vm.runInContext(`(class {${methods}
+    context.frappe.views.CommunicationComposer = vm.runInContext(`(localforage => class {${methods}
         hide_use_html_field() {} on_use_html_toggle() {}
-    })`, context);
+    })`, context)({getItem: async key => store[key]}); // Only core can reach localforage, as on the real page.
     vm.runInContext(SOURCE, context);
 
     async function open(options = {}) {
@@ -195,4 +194,15 @@ test('a reopened reply is a complete page with one quoted reply', async () => {
 test('an email that is not a page keeps its signature', async () => {
     const {open} = setup();
     assert.equal((await open()).get_email_content(), SIGNATURE);
+});
+
+test('a page opened with the dialog has no second signature', async () => {
+    const {open} = setup();
+    assert.equal((await open({message: page('Hello')})).get_email_content(), page('Hello'));
+});
+
+test('a stored draft that is not a page is back with its signature', async () => {
+    const {open, store} = setup();
+    store['LeadLEAD-1'] = '<p>Draft</p>';
+    assert.equal((await open()).get_email_content(), `<p>Draft</p>${SIGNATURE}`);
 });
