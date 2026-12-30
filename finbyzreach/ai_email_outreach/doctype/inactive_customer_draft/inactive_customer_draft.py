@@ -31,7 +31,7 @@ class InactiveCustomerDraft(Document):
 		reason = None
 		if self.email_type == TRANSACTIONAL:
 			# Defense in depth: win-back emails must never be Transactional, which bypasses
-			# consent_exclusion. LeadFollowupSetting.validate() rejects this on new settings.
+			# consent_exclusion. AISettings.validate() rejects this on new settings.
 			reason = _("Transactional email type is not allowed for win-back emails.")
 		elif not email or email in blocked_addresses([email]):
 			reason = _("The address has opted out or is suppressed.")

@@ -429,4 +429,5 @@ fixtures = [
 flow_agents = [
 	"finbyzreach.flow_jobs.company_research.agents",
 	"finbyzreach.flow_jobs.lead_follow_up.agents",
+	"finbyzreach.flow_jobs.person_research.agents",
 ]

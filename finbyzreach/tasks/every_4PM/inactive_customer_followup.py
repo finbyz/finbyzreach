@@ -1,6 +1,6 @@
 """Follow up with customers who have not ordered for a set number of days.
 
-Runs from the daily Smart Followup job. Settings live in Lead Followup Setting.
+Runs from the daily Smart Followup job. Settings live in AI Settings.
 """
 
 import frappe
@@ -36,7 +36,7 @@ def settings_filters(setting):
 
 
 def run_inactive_customer_followup(setting=None):
-	setting = setting or frappe.get_single("Lead Followup Setting")
+	setting = setting or frappe.get_single("AI Settings")
 	if not cint(setting.enable_inactive_customer_followup):
 		return {"queued": 0}
 
@@ -430,7 +430,7 @@ def create_review_draft(email, row, draft, sender, email_type):
 
 
 def process_inactive_customer(row):
-	setting = frappe.get_single("Lead Followup Setting")
+	setting = frappe.get_single("AI Settings")
 	if not cint(setting.enable_inactive_customer_followup):
 		return
 	email = str(row.get("email") or "").strip().lower()
@@ -441,13 +441,13 @@ def process_inactive_customer(row):
 	if not email_type:
 		frappe.log_error(
 			"Inactive Customer Followup: no email type",
-			"Choose an email type in Lead Followup Setting. A win-back email is marketing and needs one, "
+			"Choose an email type in AI Settings. A win-back email is marketing and needs one, "
 			"so it can carry an unsubscribe link and be checked for consent.",
 		)
 		return
 	if email_type == TRANSACTIONAL:
 		# Defense in depth: this is a win-back/marketing flow and must never be sent as
-		# Transactional (which bypasses consent_exclusion). LeadFollowupSetting.validate()
+		# Transactional (which bypasses consent_exclusion). AISettings.validate()
 		# should already reject this, but guard here in case an old record still has it set.
 		frappe.log_error(
 			"Inactive Customer Followup: Transactional email type rejected",
@@ -487,7 +487,7 @@ def process_inactive_customer(row):
 def preview_inactive_customers():
 	"""Who the next run would email, using the saved settings. Sends nothing."""
 	require_role("System Manager", "Social Media Manager", what=_("preview inactive customer follow-ups"))
-	setting = frappe.get_single("Lead Followup Setting")
+	setting = frappe.get_single("AI Settings")
 	rows = get_inactive_customer_followups(settings_filters(setting))
 	return [
 		{

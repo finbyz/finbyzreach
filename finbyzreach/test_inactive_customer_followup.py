@@ -365,7 +365,7 @@ class TestInactiveCustomerFollowup(TestCase):
 
 	def test_run_followup_job_runs_inactive_mode_when_is_enable_is_zero(self):
 		setting = frappe._dict(
-			is_enable=0,
+			enable_opportunity_followup=0,
 			enable_inactive_customer_followup=1,
 			days_since_last_activity=5,
 		)
@@ -380,7 +380,8 @@ class TestInactiveCustomerFollowup(TestCase):
 
 	def test_run_followup_job_isolates_inactive_failure_from_opportunity_followup(self):
 		setting = frappe._dict(
-			is_enable=1,
+			enable_opportunity_followup=1,
+			company_profile="We sell pumps.",
 			enable_inactive_customer_followup=1,
 			days_since_last_activity=5,
 		)
@@ -539,7 +540,7 @@ class TestInactiveCustomerFollowupSQL(IntegrationTestCase):
 		super().setUp()
 		# The draft doctype is new: make sure its table exists even before the next migrate.
 		frappe.reload_doc("ai_email_outreach", "doctype", "inactive_customer_draft")
-		frappe.reload_doc("ai_email_outreach", "doctype", "lead_followup_setting")
+		frappe.reload_doc("ai_email_outreach", "doctype", "ai_settings")
 		self.tag = frappe.generate_hash(length=8)
 		self.parent_group = self._ensure_customer_group(f"_Test Parent Group {self.tag}", is_group=1)
 		self.child_group = self._ensure_customer_group(
@@ -836,7 +837,7 @@ class TestInactiveCustomerFollowupSQL(IntegrationTestCase):
 		cust = self._make_customer("PREV", contact_email="prev@example.com")
 		self._insert_sales_order(cust, 95)
 
-		setting = frappe.get_single("Lead Followup Setting")
+		setting = frappe.get_single("AI Settings")
 		setting.enable_inactive_customer_followup = 1
 		setting.days_since_last_order = 60
 		setting.max_days_since_last_order = 365

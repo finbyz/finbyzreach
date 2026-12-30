@@ -117,7 +117,7 @@
    "fieldtype": "Link",
    "options": "AI Agent",
    "label": "Relevance Agent",
-   "description": "Leave empty to use the agent set in Followup Settings."
+   "description": "Leave empty to use the agent set in AI Settings."
   }
  ],
  "grid_page_length": 50,

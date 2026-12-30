@@ -25,9 +25,9 @@ from .schema import parse_json, validate_schema
 from .tokens import TOKEN_RE, validate_semantic_tokens
 from .targets import builder_route, normalize_template_doctype
 
-# The AI Agent used for rewriting is configured on the "Followup Settings" single,
+# The AI Agent used for rewriting is configured on the "AI Settings" single,
 # consistent with the other AI Content Engine agents (smart reply, timeline, ...).
-SETTINGS_DOCTYPE = "Followup Settings"
+SETTINGS_DOCTYPE = "AI Settings"
 ENABLE_FIELD = "custom_enable_email_builder_ai"
 REWRITE_AGENT_FIELD = "custom_email_builder_rewrite_agent"
 GENERATOR_AGENT_FIELD = "custom_email_builder_generator_agent"
@@ -614,7 +614,7 @@ def _invoke_rewrite_agent(agent_name, prompt, context_kwargs=None, callback_hand
 			agent_name = main_agent
 		else:
 			frappe.throw(
-				_("The configured Email Builder AI Agent {0} does not exist. Update Followup Settings.").format(agent_name)
+				_("The configured Email Builder AI Agent {0} does not exist. Update AI Settings.").format(agent_name)
 			)
 	ai_agent_doc = frappe.get_doc("AI Agent", agent_name)
 	if not (ai_agent_doc.messages or []):
@@ -784,7 +784,7 @@ def create_template_with_ai(prompt, template_name=None, subject=None, reference_
 
 	agent_name = _generator_agent(settings)
 	if not _ai_enabled(settings) or not agent_name:
-		frappe.throw(_("AI generation is not enabled or configured in Followup Settings."))
+		frappe.throw(_("AI generation is not enabled or configured in AI Settings."))
 
 	starter_schema = validate_schema(None)
 
@@ -962,7 +962,7 @@ def generate_ai_rewrite(template_name, schema, metadata=None, prompt=None, chat_
 
 	agent_name = _rewrite_agent(settings)
 	if not _ai_enabled(settings) or not agent_name:
-		frappe.throw(_("AI rewriting is not enabled or configured in Followup Settings."))
+		frappe.throw(_("AI rewriting is not enabled or configured in AI Settings."))
 
 	context = _agent_context(
 		doc, current_schema, metadata, prompt, chat_history=chat_history,

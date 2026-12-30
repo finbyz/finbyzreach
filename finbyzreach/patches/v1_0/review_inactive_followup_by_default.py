@@ -7,7 +7,7 @@ when no value was ever stored.
 
 import frappe
 
-SETTING = "Lead Followup Setting"
+SETTING = "AI Settings"
 
 
 def execute():

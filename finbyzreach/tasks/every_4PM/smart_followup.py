@@ -7,7 +7,7 @@ from datetime import datetime
 
 def run_followup_job():
     """Background job to analyze opportunity-related activities and draft follow-up emails"""
-    setting = frappe.get_single("Lead Followup Setting")
+    setting = frappe.get_single("AI Settings")
     result = {"queued": 0}
 
     if frappe.utils.cint(setting.get("enable_inactive_customer_followup")):
@@ -18,7 +18,14 @@ def run_followup_job():
         except Exception:
             frappe.log_error("Inactive Customer Followup failed", frappe.get_traceback())
 
-    if not frappe.utils.cint(setting.is_enable):
+    if not frappe.utils.cint(setting.enable_opportunity_followup):
+        return result
+    if not setting.company_profile:
+        # The email is written in our name: without the profile the AI does not know who that is.
+        frappe.log_error(
+            title="Opportunity follow-up not sent",
+            message="Fill the Company Profile in AI Settings, or switch the follow-up off there.",
+        )
         return result
 
     followups = get_opportunity_followups(setting.days_since_last_activity) or []
@@ -74,7 +81,7 @@ def process_followup_row(row):
         [f"- {a.get('type')}: {a.get('subject')} on {a.get('date')}" for a in activities]
     )
 
-    setting = frappe.get_single("Lead Followup Setting")
+    setting = frappe.get_single("AI Settings")
     email_draft = draft_email(party, activity_summary)
     send_email_draft(party, email_draft, setting.email_account)
 
@@ -202,9 +209,10 @@ def get_party_activities(party_type, party_name):
 
 def draft_email(lead, activity_summary):
     """Runs a Flow Agent and waits for it: call this from a background job only."""
-    setting = frappe.get_single("Lead Followup Setting")
+    setting = frappe.get_single("AI Settings")
     result = TASK.run(
         {
+            "company_profile": setting.company_profile or "",
             "lead_name": lead.get("lead_name") or "",
             "company_name": lead.get("company_name") or "",
             "country": lead.get("country") or "",

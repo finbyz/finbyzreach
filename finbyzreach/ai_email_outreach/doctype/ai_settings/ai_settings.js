@@ -1,62 +1,27 @@
-// Copyright (c) 2025, sandeep and contributors
+// Copyright (c) 2026, Finbyz Tech Pvt Ltd and contributors
 // For license information, please see license.txt
 
-frappe.ui.form.on("Lead Followup Setting", {
-    provider: function(frm) {
-        frm.set_value('llm', '');
-
-        frm.set_query('llm', function() {
-            return {
-                filters: {
-                    provider: frm.doc.provider
-                }
-            };
-        });
-    },
-    research_provider: function(frm) {
-        frm.set_value('research_llm', '');
-
-        frm.set_query('research_llm', function() {
-            return {
-                filters: {
-                    provider: frm.doc.research_llm
-                }
-            };
-        });
-    },
-
-    onload: function(frm) {
-        frm.set_query('llm', function() {
-            if (frm.doc.provider) {
-                return {
-                    filters: {
-                        provider: frm.doc.provider
-                    }
-                };
-            }
-        });
-        frm.set_query('research_llm', function() {
-            if (frm.doc.research_provider) {
-                return {
-                    filters: {
-                        provider: frm.doc.research_provider
-                    }
-                };
-            }
-        });
-    },
-
-    refresh: function(frm) {
+frappe.ui.form.on("AI Settings", {
+    refresh(frm) {
+        show_web_research_status(frm);
         if (cint(frm.doc.enable_inactive_customer_followup)) {
-            frm.add_custom_button(__("Preview Inactive Customers"), function() {
-                preview_inactive_customers(frm);
-            });
-            frm.add_custom_button(__("Win-back Drafts"), function() {
+            frm.add_custom_button(__("Preview Inactive Customers"), () => preview_inactive_customers(frm));
+            frm.add_custom_button(__("Win-back Drafts"), () => {
                 frappe.set_route("List", "Inactive Customer Draft", { status: "Awaiting Approval" });
             });
         }
     }
 });
+
+function show_web_research_status(frm) {
+    const problem = frm.doc.__onload?.web_research_problem;
+    const [color, text] = !cint(frm.doc.research_on_web)
+        ? ["gray", __("Web research is off.")]
+        : problem
+            ? ["orange", __("Web research cannot run yet: {0}", [frappe.utils.escape_html(problem)])]
+            : ["green", __("Web research is set up. A wrong or expired API key only shows in the Error Log when a research runs.")];
+    frm.fields_dict.web_research_status.$wrapper.html(`<span class="indicator ${color}">${text}</span>`);
+}
 
 function preview_inactive_customers(frm) {
     frappe.call({

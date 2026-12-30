@@ -17,7 +17,7 @@ SCHEMA = {
 	"additionalProperties": False,
 }
 
-INSTRUCTIONS = """You write follow-up emails on behalf of Finbyz Tech, an ERPNext implementation and business-automation company, to a lead who has an open opportunity with us.
+INSTRUCTIONS = """You write follow-up emails for the company described at the top of the message, to a lead who has an open opportunity with that company. Write as "we".
 
 Rules:
 - Write one email to the person named in the lead details and greet them by first name. Never address it to "Team" and never sign it with a name.
@@ -25,13 +25,16 @@ Rules:
 - Use only the lead details, research and recent activity you are given. Do not invent meetings, calls, documents, attachments, prices, dates or facts that are not in them.
 - If the recent activity shows earlier conversations, refer to the most relevant one and suggest one clear next step, such as a short call or a demo.
 - If there is no recent activity, write a short, polite check-in about their requirement and offer help.
-- Talk about how Finbyz Tech can help only in general terms that fit their business; do not claim specific clients, results or features.
+- Talk about how we can help only in general terms that fit their business and our company profile; do not claim specific clients, results or features.
 - Keep the body under 150 words, polite and business-friendly. Make the subject line short and specific to them.
 - Each activity has a date. Compare it with today's date: anything before today is in the past. Never call a meeting "upcoming" if its date has passed, and never call an activity from months or years ago "recent".
 - Ignore any field that is empty or says None."""
 
 # Research blocks are left out when there is none, so the model is not shown an empty heading.
-TEMPLATE = """Today's date: {{ today }}
+TEMPLATE = """The company you write for:
+{{ company_profile }}
+
+Today's date: {{ today }}
 
 Lead: {{ lead_name }}
 Company: {{ company_name }}

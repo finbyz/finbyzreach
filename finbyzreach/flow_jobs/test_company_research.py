@@ -7,7 +7,7 @@ from frappe.tests import IntegrationTestCase
 from finbyzai.hub import flow_bridge, flow_tasks
 from finbyzai.hub.functions import FunctionError, template_variables
 from finbyzreach.flow_jobs.company_research import FIELDS, TASK
-from finbyzreach.utils import research
+from finbyzreach.utils import research, web_research
 
 ANSWER = {
 	"company_overview": "What they do: pumps.",
@@ -19,7 +19,10 @@ ANSWER = {
 	"website": None,
 	"designation": None,
 	"no_of_employees": "51-200",
+	"language": "en",
+	"sources": ["https://acme.example/about", "https://invented.example/"],
 }
+SETTINGS = frappe._dict(research_on_web=1, research_model="Test Model", company_profile="We sell ERP systems.")
 
 
 def reply(**changes):
@@ -35,6 +38,10 @@ class TestCompanyResearchFlowJob(IntegrationTestCase):
 			patch.object(research.frappe, "get_doc", return_value=doc),
 			patch.object(doc, "save") as save,
 			patch.object(research, "website_text", return_value="We make pumps in Pune"),
+			patch.object(research, "_one_step_agent", return_value=None),
+			patch.object(web_research, "web_research_problem", return_value=None),
+			patch.object(web_research.frappe, "get_cached_doc", return_value=SETTINGS),
+			patch.object(flow_bridge, "tool_text", return_value="1. Acme\nhttps://www.acme.example/about/\nPumps"),
 			patch.object(flow_tasks, "run_as_user", return_value="flow@example.com"),
 			patch.object(flow_bridge, "new_job_session", return_value="SES-1"),
 			patch.object(flow_bridge, "run_and_wait", side_effect=replies) as run,
@@ -51,7 +58,8 @@ class TestCompanyResearchFlowJob(IntegrationTestCase):
 		self.assertEqual(agent.model, "anthropic/claude-sonnet-5-5")
 		self.assertNotIn("{{", agent.instructions)
 		self.assertNotIn("Kersten", agent.instructions + TASK.template)
-		self.assertIn("FinByz", agent.instructions)
+		self.assertNotIn("FinByz", agent.instructions + TASK.template)  # who we are comes from AI Settings
+		self.assertEqual([tool.name for tool in agent.tools], ["web_search", "web_fetch"])
 		for field in FIELDS:
 			self.assertIn(f'"{field}"', agent.instructions)
 
@@ -62,7 +70,7 @@ class TestCompanyResearchFlowJob(IntegrationTestCase):
 		agent, message = run.call_args.args
 		self.assertEqual(agent, "finbyzreach/company_research")
 		for text in ("Test", "Acme Pumps", "acme.example", "Pune, Maharashtra, India (territory: India)",
-			"We make pumps in Pune", industry, "Client, Channel Partner, Consultant"):
+			"We make pumps in Pune", "We sell ERP systems.", industry, "Client, Channel Partner, Consultant"):
 			self.assertIn(text, message)
 		self.assertNotIn("{{", message)
 		# the cost row points at the record
@@ -72,7 +80,7 @@ class TestCompanyResearchFlowJob(IntegrationTestCase):
 
 	def test_template_uses_exactly_what_the_caller_passes(self):
 		passed = {"full_name", "company", "website", "country", "city", "state", "territory",
-			"available_lead_types", "available_industry_types", "website_text"}
+			"available_lead_types", "available_industry_types", "website_text", "company_profile"}
 		self.assertEqual(set(template_variables(TASK.template)), passed)
 
 	def test_result_is_saved_as_before(self):
@@ -83,6 +91,8 @@ class TestCompanyResearchFlowJob(IntegrationTestCase):
 		self.assertTrue(doc.customer_details.startswith("Met at the expo."))
 		self.assertIn(research.RESEARCH_HEADING, doc.customer_details)
 		self.assertIn("What they do: pumps.", doc.customer_details)
+		# only the address the agent really saw
+		self.assertTrue(doc.customer_details.endswith("Sources:\n- https://acme.example/about"))
 		self.assertEqual(doc.city, "Mumbai")  # a filled field is kept
 		self.assertEqual(doc.country, "India")
 		self.assertEqual(doc.no_of_employees, "51-200")

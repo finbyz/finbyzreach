@@ -36,7 +36,7 @@ class TestLeadFollowUp(IntegrationTestCase):
 			text if isinstance(text, Exception) else frappe._dict(name=f"r{i}", session="s1", output=text)
 			for i, text in enumerate(outputs)
 		]
-		setting = frappe._dict(email_account="Sales", email_agent="Lead Follow up")
+		setting = frappe._dict(email_account="Sales", company_profile="We are Example Ltd and sell pumps.")
 		with (
 			patch.object(frappe, "get_single", return_value=setting),
 			patch.object(frappe, "get_value", return_value=signature),
@@ -55,12 +55,14 @@ class TestLeadFollowUp(IntegrationTestCase):
 		fixed = agent.instructions.split("Reply with one JSON object")[0]
 		self.assertNotIn("{", fixed)  # nothing per run
 		self.assertNotIn("</ul>", fixed)  # stray tags of the old prompt
+		self.assertNotIn("Finbyz", agent.instructions)  # every client writes in its own name
 		self.assertEqual(list(agent.tools or []), [])  # it can only write text
 
 	def test_inputs_reach_the_message_and_the_party_is_the_reference(self):
 		draft, run = self.draft(GOOD, signature="<p>Finbyz Tech</p>")
 		message = run.call_args.args[1]
 		for text in (
+			"The company you write for:\nWe are Example Ltd and sell pumps.",
 			"Today's date: " + frappe.utils.formatdate(frappe.utils.today(), "d MMMM yyyy"),
 			"Lead: Asha Rao",
 			"Company: Acme Pumps",

@@ -50,16 +50,16 @@ bench --site [your-site-name] install-app finbyzreach
 
 ### 1. Configure the AI Agents
 Ensure you have created the required agents in the **AI Agent** doctype (provided by `finbyzai`):
-- `Person Research Agent` (Recommended LLM: Perplexity or GPT-4o with Search tools).
-- `Company Research Agent`.
+- `Company Research Agent` and `Person Research Agent`: optional, used only when web research is off or fails.
 - `Email Drafting Agent`.
 
-### 2. Followup Settings
-Navigate to **Lead Followup Setting** (or Followup Settings) in Frappe Desk:
-1. Toggle **Is Enable** to turn on the background automation.
-2. Set the **Days Since Last Activity** (e.g., `5` days). If an opportunity has no activity for this duration, it triggers the follow-up process.
-3. Select the default **Email Account** to use for dispatching emails.
-4. Map your configured AI Agents for Company Research, Person Research, and Email Drafting.
+The web research runs on Frappe Flow. It needs a **Flow Model** with a working API key and `finbyzai_flow_run_as`
+in the site config (a user with only the Flow User role).
+
+### 2. AI Settings
+All settings are on one page, **AI Settings**:
+1. **Company & Research**: who we are and what we sell, web research on or off, and its model. The page says what is missing.
+2. **Campaigns & Follow-up**: the sending account, the follow-up of open opportunities (off by default) and the follow-up of inactive customers.
 
 ## ⏱️ Scheduled Jobs
 
@@ -71,7 +71,7 @@ Finbyzreach relies on Frappe's scheduler to operate autonomously:
 
 ## 🤝 Contributing
 
-We welcome contributions! Please ensure your code adheres to standard Frappe formatting and that any new AI agent integrations remain decoupled via the `AgentService`.
+We welcome contributions! Please ensure your code adheres to standard Frappe formatting and that any new AI agent integrations remain decoupled via the `AgentService` or a `FlowTask`.
 
 ## 📄 License
 

@@ -2,23 +2,27 @@ import frappe
 from finbyzreach.permission_messages import check_doc_permission
 from frappe import _
 
-from finbyzreach.flow_jobs.company_research import TASK as COMPANY_RESEARCH
+from finbyzreach.utils.web_research import research_company_on_web, research_person_on_web, with_sources
 from finbyzreach.utils.website_text import website_text
 
 SUPPORTED_RESEARCH_PARTIES = {"Lead", "Customer"}
 RESEARCH_HEADING = "--- AI research (replaced on every run) ---"
 RESEARCH_DONE_EVENT = "company_research_done"
-RESEARCH_JOB_TIMEOUT = 600  # the website, the model run and one repair run
+RESEARCH_JOB_TIMEOUT = 900  # the website, the model run and one repair run
 
 
-def _get_agent_name(fieldname: str):
-    """The follow-up job is configured on Lead Followup Setting; Followup Settings is the older place."""
-    for doctype in ("Lead Followup Setting", "Followup Settings"):
-        if frappe.db.exists("DocType", doctype):
-            value = frappe.db.get_single_value(doctype, fieldname)
-            if value:
-                return value
-    return None
+def _one_step_agent(fieldname: str, info: dict):
+    """The old AI Agent from AI Settings, which answers in one step without the web. None when not set."""
+    agent = frappe.db.get_single_value("AI Settings", fieldname)
+    if not agent:
+        return None
+
+    def answer():
+        from finbyzai.ai.agent.agent_service import AgentService
+
+        return AgentService(agent).invoke(**info)
+
+    return answer
 
 
 def with_research(details: str | None, overview: str | None) -> str:
@@ -106,13 +110,18 @@ def research_company(party_type: str, party_name: str, enforce_permissions: bool
     lead_info["available_lead_types"] = ", ".join(lead_types) or "Client, Channel Partner, Consultant"
     lead_info["available_industry_types"] = ", ".join(frappe.get_all("Industry Type", pluck="name", limit=200))
 
-    # The model cannot browse, so it gets the text of the company home page.
+    # The home page comes with the message, so the agent spends its searches on the rest.
     lead_info["website_text"] = website_text(lead_info["website"])
 
-    result = COMPANY_RESEARCH.run(lead_info, reference_doctype=party_type, reference_name=party_name)
+    result = research_company_on_web(
+        lead_info,
+        fallback=_one_step_agent("company_research_agent", lead_info),
+        reference_doctype=party_type,
+        reference_name=party_name,
+    )
     frappe.logger("finbyzreach").info(f"Company research result: {frappe.as_json(result)}")
 
-    doc.customer_details = with_research(doc.customer_details, result.company_overview)
+    doc.customer_details = with_research(doc.customer_details, with_sources(result.company_overview, result))
     # No answer, or a name that is not in our list, keeps the industry already on the record.
     if result.industry_type and frappe.db.exists("Industry Type", result.industry_type):
         doc.industry = result.industry_type
@@ -145,7 +154,8 @@ def research_company(party_type: str, party_name: str, enforce_permissions: bool
 
 
 def research_person(contact_name: str, enforce_permissions: bool = False) -> str:
-    """Research about a person using internal data or fallback to Perplexity.
+    """Research a person with the Person Research Flow Agent and save it on the Contact.
+    Waits for the model: call it in a background job.
     Automatically detects linked Lead or Customer from the Contact.
     """
     contact = frappe.get_doc("Contact", contact_name)
@@ -183,21 +193,17 @@ def research_person(contact_name: str, enforce_permissions: bool = False) -> str
     lead_info.update({
         "company": contact.company_name or (party_doc.customer_name if party_type == "Customer" else party_doc.company_name if party_doc else ""),
         "full_name": " ".join(filter(None, [contact.first_name, contact.middle_name, contact.last_name])),
+        "designation": contact.designation or "",
     })
-    # Get agent service from Followup Settings
-    person_agent = _get_agent_name("person_research_agent")
-    if not person_agent:
-        frappe.throw("Please set Person Research Agent in Lead Followup Setting.")
-    # Person research still runs on the old AI Agent.
-    from finbyzai.ai.agent.agent_service import AgentService
-
-    person_research_service = AgentService(person_agent)
-
-    # Call research agent
-    result = person_research_service.invoke(**lead_info)
+    result = research_person_on_web(
+        lead_info,
+        fallback=_one_step_agent("person_research_agent", lead_info),
+        reference_doctype="Contact",
+        reference_name=contact_name,
+    )
 
     # Save to contact
-    contact.person_research = result.research_summary
+    contact.person_research = with_sources(result.research_summary, result)
     contact.linkedin_profile = result.linkedin_profile
     contact.save(ignore_permissions=not enforce_permissions)
     

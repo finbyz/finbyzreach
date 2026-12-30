@@ -1,17 +1,30 @@
 {
  "actions": [],
- "allow_rename": 1,
- "creation": "2025-08-18 10:41:10.773643",
+ "creation": "2025-10-11 10:45:16.455738",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "is_enable",
-  "days_since_last_activity",
-  "email_account",
-  "column_break_rskj",
-  "email_agent",
-  "person_research_agent",
+  "tab_research",
+  "section_company",
+  "company_profile",
+  "section_research",
+  "research_on_web",
+  "research_model",
+  "col_research",
+  "web_research_status",
+  "section_research_agents",
   "company_research_agent",
+  "col_research_agents",
+  "person_research_agent",
+  "tab_followup",
+  "section_outreach",
+  "relevance_agent",
+  "col_outreach",
+  "email_account",
+  "opportunity_followup_section",
+  "enable_opportunity_followup",
+  "col_opportunity_followup",
+  "days_since_last_activity",
   "inactive_customer_section",
   "enable_inactive_customer_followup",
   "days_since_last_order",
@@ -28,48 +41,124 @@
  ],
  "fields": [
   {
-   "default": "0",
-   "fieldname": "is_enable",
+   "fieldname": "tab_research",
+   "fieldtype": "Tab Break",
+   "label": "Company & Research"
+  },
+  {
+   "fieldname": "section_company",
+   "fieldtype": "Section Break",
+   "label": "About Our Company"
+  },
+  {
+   "fieldname": "company_profile",
+   "fieldtype": "Long Text",
+   "label": "Company Profile",
+   "mandatory_depends_on": "eval:doc.enable_opportunity_followup",
+   "description": "Who we are, what we sell, who we sell to and what makes a good lead. The research and the follow-up emails are written from this text."
+  },
+  {
+   "fieldname": "section_research",
+   "fieldtype": "Section Break",
+   "label": "Research"
+  },
+  {
+   "default": "1",
+   "fieldname": "research_on_web",
    "fieldtype": "Check",
-   "label": "Is Enable"
+   "label": "Research on the Web",
+   "description": "The AI searches the web, opens pages, checks that it found the right company or person, and searches again when it did not. It names its sources."
   },
   {
-   "default": "5",
-   "fieldname": "days_since_last_activity",
-   "fieldtype": "Int",
-   "label": "Days Since Last Activity"
-  },
-  {
-   "fieldname": "email_account",
+   "depends_on": "eval:doc.research_on_web",
+   "fieldname": "research_model",
    "fieldtype": "Link",
-   "label": "Email Account",
-   "mandatory_depends_on": "eval:doc.is_enable || doc.enable_inactive_customer_followup",
-   "options": "Email Account"
+   "label": "Research Model",
+   "options": "Flow Model",
+   "link_filters": "[[\"Flow Model\",\"enabled\",\"=\",1],[\"Flow Model\",\"embedding\",\"=\",0]]",
+   "description": "Leave empty to use the model set on the Flow Agents."
   },
   {
-   "fieldname": "column_break_rskj",
+   "fieldname": "col_research",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "email_agent",
-   "fieldtype": "Link",
-   "label": "Email Agent",
-   "mandatory_depends_on": "is_enable",
-   "options": "AI Agent"
+   "fieldname": "web_research_status",
+   "fieldtype": "HTML",
+   "label": "Web Research Status"
   },
   {
-   "fieldname": "person_research_agent",
-   "fieldtype": "Link",
-   "label": "Person Research Agent",
-   "mandatory_depends_on": "is_enable",
-   "options": "AI Agent"
+   "fieldname": "section_research_agents",
+   "fieldtype": "Section Break",
+   "label": "Research Without the Web",
+   "description": "These agents answer in one step from the record and the company website. Used when web research is off or cannot run."
   },
   {
    "fieldname": "company_research_agent",
    "fieldtype": "Link",
    "label": "Company Research Agent",
-   "mandatory_depends_on": "is_enable",
    "options": "AI Agent"
+  },
+  {
+   "fieldname": "col_research_agents",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "person_research_agent",
+   "fieldtype": "Link",
+   "label": "Person Research Agent",
+   "options": "AI Agent"
+  },
+  {
+   "fieldname": "tab_followup",
+   "fieldtype": "Tab Break",
+   "label": "Campaigns & Follow-up"
+  },
+  {
+   "fieldname": "section_outreach",
+   "fieldtype": "Section Break",
+   "label": "Campaigns"
+  },
+  {
+   "fieldname": "relevance_agent",
+   "fieldtype": "Link",
+   "options": "AI Agent",
+   "label": "Campaign Relevance Agent",
+   "description": "Scores each candidate against the campaign brief. A campaign can override this."
+  },
+  {
+   "fieldname": "col_outreach",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "mandatory_depends_on": "eval:doc.enable_opportunity_followup || doc.enable_inactive_customer_followup",
+   "options": "Email Account"
+  },
+  {
+   "fieldname": "opportunity_followup_section",
+   "fieldtype": "Section Break",
+   "label": "Open Opportunity Follow-up"
+  },
+  {
+   "default": "0",
+   "fieldname": "enable_opportunity_followup",
+   "fieldtype": "Check",
+   "label": "Email Leads and Customers With an Open Opportunity",
+   "description": "Every day at 4 PM the AI writes to each open Opportunity without contact for the days below. The emails are sent at once, nobody approves them first."
+  },
+  {
+   "fieldname": "col_opportunity_followup",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "5",
+   "fieldname": "days_since_last_activity",
+   "fieldtype": "Int",
+   "label": "Days Since Last Activity",
+   "depends_on": "eval:doc.enable_opportunity_followup"
   },
   {
    "description": "Emails customers who have not ordered for a set number of days. Runs with the daily Smart Followup job at 4 PM.",
@@ -171,14 +260,13 @@
    "options": "Territory"
   }
  ],
- "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-08 14:30:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Email Outreach",
- "name": "Lead Followup Setting",
+ "name": "AI Settings",
  "owner": "Administrator",
  "permissions": [
   {
@@ -197,14 +285,24 @@
    "email": 1,
    "print": 1,
    "read": 1,
+   "role": "AI Automation",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
    "role": "Social Media Manager",
    "share": 1,
    "write": 1
   }
  ],
  "row_format": "Dynamic",
- "rows_threshold_for_grid_search": 20,
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "track_changes": 1
 }

@@ -80,11 +80,10 @@ class TestResearchCompany(IntegrationTestCase):
 			patch.object(research.frappe, "get_doc", return_value=doc),
 			patch.object(doc, "save"),
 			patch.object(research, "website_text", return_value="We make pumps"),
-			patch.object(research, "COMPANY_RESEARCH") as task,
+			patch.object(research, "research_company_on_web", return_value=result) as web,
 		):
-			task.run.return_value = result
 			research.research_company("Lead", "LEAD-TEST")
-		return doc, task.run.call_args.args[0]
+		return doc, web.call_args.args[0]
 
 	def test_prompt_gets_the_website_text(self):
 		_doc, inputs = self.run_research()

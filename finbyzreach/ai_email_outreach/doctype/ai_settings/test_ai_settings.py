@@ -1,4 +1,4 @@
-# Copyright (c) 2025, Finbyz Tech Pvt Ltd and Contributors
+# Copyright (c) 2026, Finbyz Tech Pvt Ltd and Contributors
 # See license.txt
 
 import frappe
@@ -10,7 +10,7 @@ from frappe.tests import IntegrationTestCase
 IGNORE_TEST_RECORD_DEPENDENCIES = ["Customer Group", "Territory", "Customer"]
 
 
-class TestLeadFollowupSetting(IntegrationTestCase):
+class TestAISettings(IntegrationTestCase):
 	def test_transactional_inactive_email_type_is_rejected(self):
 		"""M11: inactive customer follow-up is a win-back/marketing flow. Transactional
 		bypasses consent_exclusion entirely, so it must never be a valid choice here.
@@ -18,7 +18,7 @@ class TestLeadFollowupSetting(IntegrationTestCase):
 		Calls validate() directly on an unsaved doc, rather than going through
 		get_single()/save(), so this does not depend on unrelated ERPNext test fixtures.
 		"""
-		doc = frappe.new_doc("Lead Followup Setting")
+		doc = frappe.new_doc("AI Settings")
 		doc.inactive_email_type = "Transactional"
 		with self.assertRaises(frappe.ValidationError):
 			doc.validate()

@@ -37,8 +37,7 @@ AI-Powered Follow-ups and Smart Email Outreach
 - `Communication Email`
 - `Email Accounts`
 - `Email Sending Schedule`
-- `Followup Settings`
-- `Lead Followup Setting`
+- `AI Settings`
 - `Outbound Email`
 
 ### Pages
@@ -60,8 +59,7 @@ AI-Powered Follow-ups and Smart Email Outreach
 
 - `finbyzreach/ai_email_outreach/doctype/ai_email_campaign/test_ai_email_campaign.py`
 - `finbyzreach/ai_email_outreach/doctype/email_accounts/test_email_accounts.py`
-- `finbyzreach/ai_email_outreach/doctype/followup_settings/test_followup_settings.py`
-- `finbyzreach/ai_email_outreach/doctype/lead_followup_setting/test_lead_followup_setting.py`
+- `finbyzreach/ai_email_outreach/doctype/ai_settings/test_ai_settings.py`
 - `finbyzreach/ai_email_outreach/doctype/outbound_email/test_outbound_email.py`
 
 ## Maintenance Notes
