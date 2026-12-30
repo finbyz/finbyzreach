@@ -184,7 +184,9 @@ class ReachSegmentBuilder {
     }
     loadRelatedFilterMetadata(nodes) {
         const doctypes = new Set();
+        let appActivities = false;
         const collect = node => {
+            if (node.kind === "app_activity") appActivities = true;
             if (node.kind === "related") {
                 doctypes.add(node.doctype);
                 for (const row of this.relatedFilterRows(node)) {
@@ -194,10 +196,11 @@ class ReachSegmentBuilder {
             (node.conditions || []).forEach(collect);
         };
         nodes.forEach(collect);
-        return Promise.allSettled(
-            [...doctypes].filter(doctype => doctype && doctype !== this.doctype)
-                .map(doctype => frappe.model.with_doctype(doctype))
-        );
+        return Promise.allSettled([
+            ...[...doctypes].filter(doctype => doctype && doctype !== this.doctype)
+                .map(doctype => frappe.model.with_doctype(doctype)),
+            ...(appActivities ? [this.loadAppActivities()] : []) // their labels
+        ]);
     }
     hydrateNode(node, parent=null) {
         if (Array.isArray(node)) return this.addGroup([node], false, "AND", parent);
@@ -231,7 +234,7 @@ class ReachSegmentBuilder {
         const items = group ? group.specials : this.specials;
         items.push(condition);
         const escape = frappe.utils.escape_html;
-        const title = condition.kind === "subscription" ? `${condition.topic}: ${__(condition.status || "Subscribed")}` : condition.kind === "segment" ? `${condition.operator}: ${condition.segment}` : condition.kind === "related" ? this.relatedTitle(condition) : condition.kind === "relative_date" ? this.relativeDateTitle(condition) : condition.kind === "multiselect" ? this.multiselectTitle(condition) : this.activityTitle(condition);
+        const title = condition.kind === "subscription" ? `${condition.topic}: ${__(condition.status || "Subscribed")}` : condition.kind === "segment" ? `${condition.operator}: ${condition.segment}` : condition.kind === "related" ? this.relatedTitle(condition) : condition.kind === "relative_date" ? this.relativeDateTitle(condition) : condition.kind === "multiselect" ? this.multiselectTitle(condition) : condition.kind === "app_activity" ? this.appActivityTitle(condition) : this.activityTitle(condition);
         const $row = $(`<div class="rs-rule rs-special-rule"><strong>${escape(title)}</strong><button type="button" class="btn btn-default btn-sm">${__("Remove")}</button></div>`);
         (group ? group.$group.find(".rs-group-specials") : this.$root.find(".rs-specials")).append($row);
         $row.find("button").prop("disabled", !this.canWrite).on("click", () => { items.splice(items.indexOf(condition),1); $row.remove(); this.changed(); });
@@ -272,6 +275,51 @@ class ReachSegmentBuilder {
         if (c.campaign) parts.push(__("campaign {0}", [c.campaign]));
         if (c.source) parts.push(`(${c.source === "workflow" ? __("workflow e-mails") : __("campaign e-mails")})`);
         return __("{0} in the last {1} days", [parts.join(" "), c.days]);
+    }
+    loadAppActivities() {
+        // Activities of other installed apps, such as the customer portal (hook reach_segment_activities).
+        this.appActivitiesLoaded ||= frappe.xcall("finbyzreach.app_activity.available_activities", {audience_doctype:this.doctype}, "GET")
+            .then(rows => { this.appActivities = rows || []; }).catch(() => { this.appActivities = []; });
+        return this.appActivitiesLoaded;
+    }
+    appActivityDialog(group, activity) {
+        const never = "doc.condition === 'last_before'";
+        frappe.prompt([
+            ...(activity.hint ? [{fieldtype:"HTML", options:`<p class="text-muted">${frappe.utils.escape_html(activity.hint)}</p>`}] : []),
+            {fieldname:"condition",fieldtype:"Select",label:__("Condition"),reqd:1,default:activity.condition,
+                options:[{value:"happened",label:__("Happened in the last …")},{value:"not_happened",label:__("Did not happen in the last …")},
+                    {value:"last_before",label:__("Last time was more than … ago")},{value:"any_time",label:__("Happened at any time")}]},
+            {fieldname:"amount",fieldtype:"Int",label:__("Number"),default:15,depends_on:"eval:doc.condition !== 'any_time'",mandatory_depends_on:"eval:doc.condition !== 'any_time'"},
+            {fieldname:"unit",fieldtype:"Select",label:__("Unit"),default:"days",options:"days\nweeks\nmonths\nyears",depends_on:"eval:doc.condition !== 'any_time'"},
+            {fieldname:"include_never",fieldtype:"Check",label:__("Also include people for whom it never happened"),default:0,depends_on:`eval:${never}`},
+            {fieldname:"times",fieldtype:"Int",label:__("At least this many times"),default:1,depends_on:"eval:['happened','any_time'].includes(doc.condition)"},
+            ...(activity.has_item ? [
+                {fieldname:"item_code",fieldtype:"Link",options:"Item",label:__("Product (optional)"),description:__("A product with variants includes all its variants.")},
+                {fieldname:"item_group",fieldtype:"Link",options:"Item Group",label:__("Product group (optional)"),description:__("Includes its subgroups.")}] : []),
+            ...(activity.has_amount ? [{fieldname:"min_amount",fieldtype:"Float",label:__("Value at least (optional)")}] : [])
+        ], values => {
+            const anyTime = values.condition === "any_time";
+            const condition = {kind:"app_activity", activity:activity.key, condition:anyTime ? "happened" : values.condition};
+            if (!anyTime) { condition.amount = cint(values.amount); condition.unit = values.unit; }
+            if (condition.condition === "last_before" && values.include_never) condition.include_never = 1;
+            if (condition.condition === "happened" && cint(values.times) > 1) condition.times = cint(values.times);
+            for (const key of ["item_code","item_group","min_amount"]) if (values[key]) condition[key] = values[key];
+            this.addSpecial(condition, group);
+        }, activity.label);
+    }
+    appActivityTitle(c) {
+        const unit = __(c.unit || "days");
+        const label = (this.appActivities || []).find(a => a.key === c.activity)?.label || c.activity;
+        let rule = c.condition === "last_before" ? __("last time more than {0} {1} ago", [c.amount, unit])
+            : c.condition === "not_happened" ? __("did not happen in the last {0} {1}", [c.amount, unit])
+            : c.amount ? __("happened in the last {0} {1}", [c.amount, unit]) : __("happened at any time");
+        if (c.include_never) rule = __("{0}, or never", [rule]);
+        const parts = [`${label}: ${rule}`];
+        if (c.times > 1) parts.push(__("at least {0} times", [c.times]));
+        if (c.item_code) parts.push(__("product {0}", [c.item_code]));
+        if (c.item_group) parts.push(__("product group {0}", [c.item_group]));
+        if (c.min_amount) parts.push(__("value at least {0}", [c.min_amount]));
+        return parts.join(", ");
     }
     conditionText(doctype, row) {
         const [dt, field, operator, value] = row;
@@ -369,7 +417,7 @@ class ReachSegmentBuilder {
         const targets = this.relatedTargets();
         // SEG-13: plain child-table fields (e-mail addresses, phone numbers, notes ...), not technical link tables.
         const tables = frappe.meta.get_docfields(this.doctype).filter(d => d.fieldtype === "Table" && d.options && d.label && !d.hidden && d.options !== "Dynamic Link");
-        await Promise.all([...targets, ...tables.map(t => t.options)].map(dt => frappe.model.with_doctype(dt).catch(() => null)));
+        await Promise.all([this.loadAppActivities(), ...[...targets, ...tables.map(t => t.options)].map(dt => frappe.model.with_doctype(dt).catch(() => null))]);
         let topics = [];
         if (["Lead","Contact","Customer"].includes(this.doctype)) {
             try { topics = await frappe.db.get_list("Subscription Topic", {filters:{disabled:0, category:["!=","System"]}, fields:["name","category"], limit:100}); } catch (e) { topics = []; }
@@ -397,6 +445,7 @@ class ReachSegmentBuilder {
             for (const dt of targets) for (const f of (frappe.meta.docfield_list[dt] ? fieldsOf(dt) : [])) items.push({group:linkLabel[dt], label:__(f.label), inline:true, run:() => this.inlineRelated(dialog, group, dt, f)});
             for (const e of ["Opened","Clicked","Replied","Sent","Unsubscribed","Bounced","Soft-Bounced"]) items.push({group:__("Email activity"), label:__("Email {0}", [__(e).toLowerCase()]), run:() => this.activityDialog(group, e)});
             for (const e of ["Website visit","Store purchase","Webinar attended"]) items.push({group:__("Website & forms"), label:__(e), run:() => this.activityDialog(group, e)});
+            for (const a of this.appActivities.filter(a => a.can_read)) items.push({group:a.group, label:a.label, run:() => this.appActivityDialog(group, a)});
             items.push({group:__("Segment membership"), label:__("Is member of segment"), run:() => this.segmentDialog(group, "in")});
             items.push({group:__("Segment membership"), label:__("Is not member of segment"), run:() => this.segmentDialog(group, "not in")});
         }

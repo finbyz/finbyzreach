@@ -65,6 +65,9 @@ def _special(doctype, node):
         return _('Connected {0} ({1})').format(target, _(node.get('quantifier') or 'any'))
     if kind == 'activity':
         return activity_text(node)
+    if kind == 'app_activity':
+        from finbyzreach.app_activity import activity_text as app_activity_text
+        return app_activity_text(node)
     if kind == 'relative_date':
         unit = _(node.get('unit') or 'days')
         rule = {'older_than': _('more than {0} {1} ago'), 'within_next': _('in the next {0} {1}')}.get(node.get('comparison'), _('in the last {0} {1}'))

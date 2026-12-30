@@ -227,6 +227,9 @@ def expression_condition(doctype, expression, seen=()):
             return related_condition(doctype, node)
         if node.get('kind') == 'activity':
             return activity_condition(doctype, node)
+        if node.get('kind') == 'app_activity':
+            from finbyzreach.app_activity import activity_condition as app_activity_condition
+            return app_activity_condition(doctype, node)
         if node.get('kind') == 'relative_date':
             return relative_date_condition(doctype, node)
         if node.get('kind') == 'multiselect':
