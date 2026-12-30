@@ -95,6 +95,7 @@ class OutboundEmail(Document):
         emails_objective = ""
         for i, schedule in enumerate(ai_schedules, start=1):
             emails_objective += get_schedule_objective(schedule, i)
+        emails_objective += get_objective_context(self, party_link)
 
         input_data = {
             "emails_objective": emails_objective,
@@ -227,6 +228,22 @@ def party_language(doctype, name):
     if not doctype or not name or not frappe.get_meta(doctype).has_field('language'):
         return ''
     return frappe.db.get_value(doctype, name, 'language') or ''
+
+
+def get_objective_context(outbound, party_link):
+    """Extra writing instructions from other apps, added after the campaign's own steps.
+
+    Hook: outreach_objective_context, a list of functions(outbound, party_type, party_name)
+    that return text or nothing. The objectives are in every outreach prompt, so this
+    works with whichever agent the campaign uses.
+    """
+    if not party_link:
+        return ''
+    texts = [
+        frappe.get_attr(method)(outbound, party_link.link_doctype, party_link.link_name)
+        for method in frappe.get_hooks('outreach_objective_context')
+    ]
+    return ''.join(text for text in texts if text)
 
 
 def get_schedule_objective(schedule, index):
