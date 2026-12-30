@@ -360,6 +360,8 @@ def after_install():
 	setup_folder_sidebar()
 	from finbyzreach.patches.v1_0.add_consent_policy import execute as setup_consent
 	setup_consent()
+	from finbyzreach.patches.v1_0.add_subscription_list_columns import execute as setup_subscription_columns
+	setup_subscription_columns()
 
 
 def setup_email_template_library():

@@ -79,8 +79,8 @@ doctype_list_js = {
     "Automation Workflow": "public/js/doctype_list_js/automation_workflow_list.js",
     "Email Template": "public/js/doctype_list_js/email_template_list.js",
     "Email Template Master": "public/js/doctype_list_js/email_template_master_list.js",
-    "Lead": ["public/js/segment_list.js", "public/js/opt_in_list.js", "public/js/workflow_start_list.js"],
-    "Contact": ["public/js/segment_list.js", "public/js/opt_in_list.js", "public/js/workflow_start_list.js"],
+    "Lead": ["public/js/segment_list.js", "public/js/opt_in_list.js", "public/js/workflow_start_list.js", "public/js/subscription_list.js"],
+    "Contact": ["public/js/segment_list.js", "public/js/opt_in_list.js", "public/js/workflow_start_list.js", "public/js/subscription_list.js"],
     "Customer": ["public/js/segment_list.js", "public/js/opt_in_list.js", "public/js/workflow_start_list.js"],
     "Opportunity": "public/js/segment_list.js",
     "Sales Order": "public/js/segment_list.js",
@@ -193,7 +193,11 @@ extend_doctype_class = {
 # Hook on document methods and events
 
 doc_events = {
-    "Email Subscription Preference": {"on_update": "finbyzreach.segment_automation.capture_change"},
+    "Email Subscription Preference": {
+        "on_update": ["finbyzreach.segment_automation.capture_change", "finbyzreach.subscription_columns.preference_changed"],
+        "after_delete": "finbyzreach.subscription_columns.preference_changed",
+    },
+    "Subscription Topic": {"on_update": "finbyzreach.subscription_columns.option_changed"},
     "Email Template": {"validate": "finbyzreach.email_template_builder.languages.validate_metadata"},
     "Email Builder Component": {"on_update": "finbyzreach.email_template_builder.shared_sections.propagate_component_change"},
     "Communication": {
@@ -209,10 +213,14 @@ doc_events = {
         "after_insert": "finbyzreach.email_template_builder.realtime.on_file_after_insert"
     },
     "Lead": {
+        # CS-07: subscription columns of the list, for the primary email address.
+        "before_save": "finbyzreach.subscription_columns.set_on_record",
         "on_update": ["finbyzreach.segment_automation.capture_change"],
         "after_delete": ["finbyzreach.segment_automation.capture_change"],
     },
     "Contact": {
+        # CS-07: subscription columns of the list, for the primary email address.
+        "before_save": "finbyzreach.subscription_columns.set_on_record",
         "on_update": ["finbyzreach.segment_automation.capture_change"],
         "after_delete": ["finbyzreach.segment_automation.capture_change"],
         "validate": ["finbyzreach.segment_automation.validate_main_customer"],
@@ -278,6 +286,7 @@ scheduler_events = {
         "finbyzreach.segment_automation.refresh_time_segments",
         "finbyzreach.segment_history.sample_all",
         "finbyzreach.subscription_preferences.expire_pending_confirmations",
+        "finbyzreach.subscription_columns.rebuild",
         "finbyzreach.mailgun.expire_event_receipts",
     ],
     # "hourly": [
