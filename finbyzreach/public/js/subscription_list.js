@@ -2,10 +2,12 @@
 // The fields are filled by finbyzreach/subscription_columns.py, as ";Marketing E-Mails;BIPV;".
 (function () {
 	const FIELDS = {Subscribed: "custom_subscribed_to", Unsubscribed: "custom_unsubscribed_from"};
-	const pattern = (option) => `%;${option};%`;
+	const split = (value) => String(value || "").split(";").filter(Boolean);
+	// "%", "_" and the backslash have a meaning in "like", so they are escaped to match only themselves.
+	const pattern = (option) => `%;${option.replace(/;/g, ",").replace(/[\\%_]/g, "\\$&")};%`;
 	const formatter = (status) => (value) => {
 		const escape = frappe.utils.escape_html;
-		const names = String(value || "").split(";").filter(Boolean);
+		const names = split(value);
 		const colour = status === "Subscribed" ? "green" : "gray";
 		const pills = names.map((name) => {
 			// Frappe splits data-filter on "," and "|", so such a name is shown without a click filter.
@@ -15,6 +17,17 @@
 		});
 		return `<span class="ellipsis" title="${escape(names.join(", "))}">${pills.join(" ")}</span>`;
 	};
+
+	// Report View does not use the list formatters: show "Marketing E-Mails, BIPV" there.
+	function format_fields(doctype) {
+		for (const fieldname of Object.values(FIELDS)) {
+			const df = frappe.meta.get_docfield(doctype, fieldname);
+			if (!df) continue;
+			// Report View only uses a field's own formatter for Data. Browser copy only, the column stays text.
+			df.fieldtype = "Data";
+			df.formatter = (value) => frappe.utils.escape_html(split(value).join(", "));
+		}
+	}
 
 	async function apply(list, doctype, option, status) {
 		const filters = status === "Not subscribed"
@@ -47,6 +60,7 @@
 			},
 			onload(list) {
 				previous.onload?.(list);
+				format_fields(doctype);
 				if (!frappe.meta.has_field(doctype, FIELDS.Subscribed) || !frappe.model.can_read("Subscription Topic")) return;
 				list.page.add_menu_item(__("Filter by subscription"), () => ask(list, doctype));
 			},

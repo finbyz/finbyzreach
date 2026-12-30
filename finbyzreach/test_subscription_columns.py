@@ -88,6 +88,37 @@ class TestSubscriptionColumns(IntegrationTestCase):
 		frappe.db.set_value("Contact", short.name, SUBSCRIBED, None)
 		self.assertEqual(found("not like", LONG), {short.name})
 
+	def test_a_name_with_like_characters_matches_only_itself(self):
+		special, similar = "ZZ 100% A_B", "ZZ 100x AxB"
+		for name in (special, similar):
+			frappe.get_doc({"doctype": "Subscription Topic", "topic_name": name, "category": "Topic"}).insert(ignore_permissions=True)
+		other = self._contact("ZZ Columns Other", OTHER)
+		self._save(special, "Subscribed")
+		self._save(similar, "Subscribed", OTHER)
+		# The value subscription_list.js sends.
+		found = frappe.get_list("Contact", pluck="name", filters=[
+			["name", "in", [self.contact.name, other.name]], [SUBSCRIBED, "like", "%;ZZ 100\\% A\\_B;%"]])
+		self.assertEqual(found, [self.contact.name])
+
+	def test_a_separator_in_a_name_does_not_split_it(self):
+		frappe.get_doc({"doctype": "Subscription Topic", "topic_name": "ZZ A;B", "category": "Topic"}).insert(ignore_permissions=True)
+		self._save("ZZ A;B", "Subscribed")
+		self.assertEqual(self._value(self.contact), ";ZZ A,B;")
+
+	def test_a_corrected_address_clears_the_old_record(self):
+		other = self._contact("ZZ Columns Other", OTHER)
+		self._save(LONG, "Subscribed")
+		preference = frappe.get_doc(columns.PREFERENCE, preferences.preference_name(EMAIL, LONG))
+		preference.email = OTHER
+		preference.save(ignore_permissions=True)
+		self.assertEqual(self._value(self.contact), "")
+		self.assertEqual(self._value(other), f";{LONG};")
+
+	def test_a_deleted_preference_leaves_the_column(self):
+		self._save(LONG, "Subscribed")
+		frappe.delete_doc(columns.PREFERENCE, preferences.preference_name(EMAIL, LONG), ignore_permissions=True, force=True)
+		self.assertEqual(self._value(self.contact), "")
+
 	def test_rebuild_repairs_and_hides_disabled_options(self):
 		self._save(LONG, "Subscribed")
 		frappe.db.set_value("Contact", self.contact.name, SUBSCRIBED, "")

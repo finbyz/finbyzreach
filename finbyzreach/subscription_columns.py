@@ -67,7 +67,8 @@ def _values(statuses, options):
 	"""Field values for one address. ``statuses`` maps an option to its status."""
 	values = {}
 	for status, fieldname in FIELDS.items():
-		names = [option for option in options if statuses.get(option) == status]
+		# A separator inside a name would split it in two; subscription_list.js replaces it the same way.
+		names = [option.replace(SEPARATOR, ",") for option in options if statuses.get(option) == status]
 		values[fieldname] = SEPARATOR + SEPARATOR.join(names) + SEPARATOR if names else ""
 	return values
 
@@ -87,16 +88,16 @@ def set_on_record(doc, method=None):
 
 def preference_changed(doc, method=None):
 	"""Preference on_update and after_delete: copy the new status to every record with this address."""
-	email = _clean(doc.email)
-	if not email:
-		return
-	values = _address_values(email)
-	for doctype in DOCTYPES:
-		if not _ready(doctype):
-			continue
-		for name in frappe.get_all(doctype, filters={"email_id": email}, pluck="name", limit_page_length=0):
-			# "modified" stays, so an open form can still be saved.
-			frappe.db.set_value(doctype, name, values, update_modified=False)
+	before = doc.get_doc_before_save()
+	# A corrected address: its old records lose the subscription.
+	for email in {_clean(doc.email), _clean(before.email if before else "")} - {""}:
+		values = _address_values(email)
+		for doctype in DOCTYPES:
+			if not _ready(doctype):
+				continue
+			for name in frappe.get_all(doctype, filters={"email_id": email}, pluck="name", limit_page_length=0):
+				# "modified" stays, so an open form can still be saved.
+				frappe.db.set_value(doctype, name, values, update_modified=False)
 
 
 def option_changed(doc, method=None):
