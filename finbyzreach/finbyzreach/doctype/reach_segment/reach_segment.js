@@ -38,6 +38,7 @@ function reachFilterGroup(options) {
     return group;
 }
 const REACH_LINK_LABELS = () => ({Customer:__("Linked company (Customer)"), Quotation:__("Linked quotations"), "Sales Order":__("Linked sales orders"),
+    "Delivery Note":__("Linked delivery notes"), "Sales Invoice":__("Linked invoices"),
     Opportunity:__("Linked opportunities"), Address:__("Address (own or company)")});
 // SEG-25 / SEG-50: a stored time is shown in the user's date format, without seconds fractions.
 const reachTime = value => value ? frappe.datetime.str_to_user(String(value).split(".")[0]) : "";
@@ -234,7 +235,7 @@ class ReachSegmentBuilder {
         const items = group ? group.specials : this.specials;
         items.push(condition);
         const escape = frappe.utils.escape_html;
-        const title = condition.kind === "subscription" ? `${condition.topic}: ${__(condition.status || "Subscribed")}` : condition.kind === "segment" ? `${condition.operator}: ${condition.segment}` : condition.kind === "related" ? this.relatedTitle(condition) : condition.kind === "relative_date" ? this.relativeDateTitle(condition) : condition.kind === "multiselect" ? this.multiselectTitle(condition) : condition.kind === "app_activity" ? this.appActivityTitle(condition) : this.activityTitle(condition);
+        const title = condition.kind === "subscription" ? `${condition.topic}: ${__(condition.status || "Subscribed")}` : condition.kind === "segment" ? `${condition.operator}: ${condition.segment}` : condition.kind === "related" ? this.relatedTitle(condition) : condition.kind === "relative_date" ? this.relativeDateTitle(condition) : condition.kind === "multiselect" ? this.multiselectTitle(condition) : condition.kind === "app_activity" ? this.appActivityTitle(condition) : condition.kind === "document" ? this.documentTitle(condition) : this.activityTitle(condition);
         const $row = $(`<div class="rs-rule rs-special-rule"><strong>${escape(title)}</strong><button type="button" class="btn btn-default btn-sm">${__("Remove")}</button></div>`);
         (group ? group.$group.find(".rs-group-specials") : this.$root.find(".rs-specials")).append($row);
         $row.find("button").prop("disabled", !this.canWrite).on("click", () => { items.splice(items.indexOf(condition),1); $row.remove(); this.changed(); });
@@ -367,6 +368,43 @@ class ReachSegmentBuilder {
         ], values => this.addSpecial({kind:"relative_date", field, comparison:values.comparison, amount:cint(values.amount), unit:values.unit}, group),
         lastActivity ? __("Last activity") : __("Date rule"));
     }
+    documentRules() {
+        // The dates finbyzreach.segment_documents accepts, for each audience.
+        const rules = [["Quotation","transaction_date",__("Received a quotation")], ["Sales Order","transaction_date",__("Placed an order")],
+            ["Sales Order","delivery_date",__("Order with planned delivery")], ["Delivery Note","posting_date",__("Received a delivery")],
+            ["Sales Invoice","posting_date",__("Was invoiced")]];
+        return ["Contact","Customer"].includes(this.doctype) ? rules : this.doctype === "Lead" ? rules.slice(0, 1) : [];
+    }
+    async documentDialog(group, [doctype, field, label]) {
+        // Date, product and status are matched on the same document.
+        await frappe.model.with_doctype(doctype);
+        const statuses = (frappe.meta.get_docfield(doctype, "status")?.options || "").split("\n").filter(Boolean);
+        const rules = [{value:"within_last",label:__("In the last …")},{value:"older_than",label:__("More than … ago")}];
+        if (field === "delivery_date") rules.push({value:"within_next",label:__("In the next …")});
+        frappe.prompt([
+            {fieldname:"comparison",fieldtype:"Select",label:__("Rule"),reqd:1,default:"within_last",options:rules},
+            {fieldname:"amount",fieldtype:"Int",label:__("Number"),reqd:1,default:6},
+            {fieldname:"unit",fieldtype:"Select",label:__("Unit"),reqd:1,default:"months",options:"days\nweeks\nmonths\nyears"},
+            {fieldname:"item_code",fieldtype:"Link",options:"Item",label:__("Product (with its variants)")},
+            {fieldname:"item_group",fieldtype:"Link",options:"Item Group",label:__("Product group (with its subgroups)")},
+            {fieldname:"status",fieldtype:"Select",label:__("Document status"),options:[{value:"",label:__("Any, but not cancelled")}, ...statuses.map(s => ({value:s,label:__(s)}))]},
+            ...(this.doctype === "Contact" ? [{fieldname:"use_primary_contact",fieldtype:"Check",default:0,
+                label:__("Use the customer's primary contact if the document has no contact person")}] : [])
+        ], values => {
+            const condition = {kind:"document", doctype, field, comparison:values.comparison, amount:cint(values.amount), unit:values.unit};
+            for (const key of ["item_code","item_group","status"]) if (values[key]) condition[key] = values[key];
+            if (values.use_primary_contact) condition.use_primary_contact = 1;
+            this.addSpecial(condition, group);
+        }, label);
+    }
+    documentTitle(c) {
+        const label = this.documentRules().find(([doctype, field]) => doctype === c.doctype && field === c.field)?.[2] || __(c.doctype);
+        const unit = __(c.unit || "days");
+        const rule = c.comparison === "older_than" ? __("more than {0} {1} ago", [c.amount, unit])
+            : c.comparison === "within_next" ? __("in the next {0} {1}", [c.amount, unit]) : __("in the last {0} {1}", [c.amount, unit]);
+        return [`${label}: ${rule}`, c.item_code && __("product {0}", [c.item_code]), c.item_group && __("product group {0}", [c.item_group]),
+            c.status ? __("status {0}", [__(c.status)]) : __("not cancelled"), c.use_primary_contact && __("or the customer's primary contact")].filter(Boolean).join(", ");
+    }
     async multiselectDialog(group, df) {
         // SEG-13: fields that hold several values, such as interests or topics.
         await frappe.model.with_doctype(df.options);
@@ -382,7 +420,7 @@ class ReachSegmentBuilder {
     }
     relatedTargets() {
         return ["Opportunity","Sales Order"].includes(this.doctype) ? ["Customer"] : this.doctype === "Lead" ? ["Address","Customer","Quotation","Opportunity"]
-            : this.doctype === "Contact" ? ["Address","Customer","Quotation","Opportunity","Sales Order"] : ["Address","Quotation","Opportunity","Sales Order"];
+            : this.doctype === "Contact" ? ["Address","Customer","Quotation","Opportunity","Sales Order","Delivery Note","Sales Invoice"] : ["Address","Quotation","Opportunity","Sales Order","Delivery Note","Sales Invoice"];
     }
     relatedDialog(group=null, preset=null) {
         const open = ({doctype}) => {
@@ -432,6 +470,7 @@ class ReachSegmentBuilder {
             for (const f of frappe.meta.get_docfields(this.doctype).filter(d => ["Date","Datetime"].includes(d.fieldtype) && d.label && !d.hidden)) items.push({group:__("Date rules"), label:`${__(f.label)}: ${__("in the last / more than … ago / in the next")}`, run:() => this.relativeDateDialog(group, f.fieldname)});
             for (const f of ["creation","modified"]) items.push({group:__("Date rules"), label:`${f === "creation" ? __("Created on") : __("Last modified")}: ${__("in the last / more than … ago")}`, run:() => this.relativeDateDialog(group, f)});
             if (["Lead","Contact","Customer"].includes(this.doctype)) items.push({group:__("Date rules"), label:__("Last activity: more than … ago / in the last …"), run:() => this.relativeDateDialog(group, "__last_activity")});
+            for (const rule of this.documentRules()) items.push({group:__("Sales documents"), label:`${rule[2]}: ${__("in the last / more than … ago")}`, run:() => this.documentDialog(group, rule)});
             for (const f of frappe.meta.get_docfields(this.doctype).filter(d => d.fieldtype === "Table MultiSelect" && d.label && !d.hidden)) items.push({group:__("Multi-value fields"), label:__("{0}: has any / all / none of", [__(f.label)]), run:() => this.multiselectDialog(group, f)});
         }
         // SEG-17: "contains data" / "does not contain data" for every plain field.

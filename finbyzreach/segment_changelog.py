@@ -68,6 +68,9 @@ def _special(doctype, node):
     if kind == 'app_activity':
         from finbyzreach.app_activity import activity_text as app_activity_text
         return app_activity_text(node)
+    if kind == 'document':
+        from finbyzreach.segment_documents import document_text
+        return document_text(node)
     if kind == 'relative_date':
         unit = _(node.get('unit') or 'days')
         rule = {'older_than': _('more than {0} {1} ago'), 'within_next': _('in the next {0} {1}')}.get(node.get('comparison'), _('in the last {0} {1}'))

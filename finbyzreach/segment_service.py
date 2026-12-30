@@ -230,6 +230,9 @@ def expression_condition(doctype, expression, seen=()):
         if node.get('kind') == 'app_activity':
             from finbyzreach.app_activity import activity_condition as app_activity_condition
             return app_activity_condition(doctype, node)
+        if node.get('kind') == 'document':
+            from finbyzreach.segment_documents import document_condition
+            return document_condition(doctype, node)
         if node.get('kind') == 'relative_date':
             return relative_date_condition(doctype, node)
         if node.get('kind') == 'multiselect':
@@ -292,7 +295,7 @@ def address_condition(doctype, node):
 
 def related_condition(doctype, node):
     target = node.get('doctype')
-    if target not in ('Customer', 'Opportunity', 'Sales Order', 'Quotation', 'Address'):
+    if target not in ('Customer', 'Opportunity', 'Sales Order', 'Quotation', 'Address', 'Delivery Note', 'Sales Invoice'):
         frappe.throw(_('Unsupported connected object'))
     _require_read(target)
     if target == 'Address':
@@ -314,9 +317,9 @@ def related_condition(doctype, node):
     elif target == 'Opportunity' and doctype in ('Lead', 'Customer'):
         key = related.party_name
         base = base.where(related.opportunity_from == doctype)
-    elif target in ('Opportunity', 'Sales Order') and doctype == 'Contact':
+    elif target in ('Opportunity', 'Sales Order', 'Delivery Note', 'Sales Invoice') and doctype == 'Contact':
         key = related.contact_person
-    elif target == 'Sales Order' and doctype == 'Customer':
+    elif target in ('Sales Order', 'Delivery Note', 'Sales Invoice') and doctype == 'Customer':
         key = related.customer
     elif target == 'Quotation' and doctype in ('Lead', 'Customer'):
         key = related.party_name
