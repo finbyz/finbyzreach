@@ -265,16 +265,13 @@ def needs_confirmation(option, source=None, unverified=False):
 	"""Whether subscribing needs the double opt-in email.
 
 	Topics are preferences only: they never block an email, so they never need a confirmation.
-	The public /subscribe page ("Public registration") always needs one for a mailing type,
-	whatever its "Double opt-in" setting: a guest can type any address (decision 18.12).
-	Elsewhere the setting decides: off means Subscribed at once, with no confirmation email
-	(client decision, UAT retest 15.12). An address that opted out is the exception, see
-	``request_subscription``: an anonymous request can never undo an opt-out. ``unverified``
-	stays in the signature so callers do not change; it does not decide.
+	For a mailing type the "Double opt-in" setting decides, also on the public /subscribe page:
+	off means Subscribed at once, with no confirmation email (client decision 30.12, the client
+	switches it per mailing type). An address that opted out is the exception, see
+	``request_subscription``: an anonymous request can never undo an opt-out. ``source`` and
+	``unverified`` stay in the signature so callers do not change; they do not decide.
 	"""
-	if option.category == "Topic":
-		return False
-	return source == "Public registration" or bool(frappe.utils.cint(option.double_opt_in))
+	return option.category != "Topic" and bool(frappe.utils.cint(option.double_opt_in))
 
 
 def request_subscription(email, topic, source="Preference center", language=None, *, confirmation_batch=None, subscriber_names=None, force=False, unverified=False):
@@ -296,6 +293,10 @@ def request_subscription(email, topic, source="Preference center", language=None
 	reopen = bool(existing and existing.status == "Unsubscribed" and (unverified or source == "Public registration"))
 	if not reopen and not needs_confirmation(option, source, unverified):
 		_save(email, topic, "Subscribed", source, **consent_metadata)
+		if source == "Public registration" and option.category != "Topic":
+			# No confirmation step, so the Lead for Lead-based campaigns is created now, not in confirm().
+			remember_name(email, **(subscriber_names or {}))
+			_ensure_public_subscriber_lead(email)
 		return "Subscribed"
 
 	waiting = existing and (existing.status == "Pending" or (reopen and existing.confirmation_hash))

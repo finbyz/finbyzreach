@@ -24,12 +24,11 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		# The answer follows the chosen types only: a topic needs no confirmation, whoever the address is.
 		self.assertEqual(replies, ["Subscribed", "Subscribed", "Subscribed"])
 
-	def test_public_response_for_a_mailing_type_is_always_pending(self):
+	def test_public_response_for_a_mailing_type_follows_its_double_opt_in_setting(self):
 		from finbyzreach import consent
 
 		request = preferences._request_public_address.__wrapped__
-		# The public page always asks for a confirmation, also when the type has double opt-in off.
-		for double_opt_in, expected in ((1, "Pending"), (0, "Pending")):
+		for double_opt_in, expected in ((1, "Pending"), (0, "Subscribed")):
 			with (
 				patch.object(consent, "suppressed_addresses", return_value={"person@example.com"}),
 				patch.object(preferences, "_topic", return_value=SimpleNamespace(category="Mailing Type", double_opt_in=double_opt_in)),
@@ -122,10 +121,9 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		self.assertTrue(request.call_args.kwargs["force"])
 		result, request = self._resend({"category": "Mailing Type", "double_opt_in": 1}, "Public registration")
 		self.assertEqual(request.call_args.args[2], "Public registration")
-		# A public sign-up always needs a confirmation, so it can be sent again without double opt-in.
-		result, request = self._resend({"category": "Mailing Type", "double_opt_in": 0}, "Public registration")
-		self.assertEqual(result, "Pending")
-		self.assertEqual(request.call_args.args[2], "Public registration")
+		# Without double opt-in there is nothing to confirm, also for a public sign-up.
+		with self.assertRaises(frappe.ValidationError):
+			self._resend({"category": "Mailing Type", "double_opt_in": 0}, "Public registration")
 
 	def test_compliance_footer_stays_inside_visual_email(self):
 		html = email_marketing._insert_email_footer("<html><body>Hello</body></html>", "<a>Preferences</a>")
@@ -377,25 +375,15 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		return result, save, reopen, queue, lead
 
 	def test_mailing_type_without_double_opt_in_subscribes_at_once(self):
-		"""Kaya, 15.12: DOI off means Subscribed at once and no confirmation email, outside /subscribe."""
-		for source, extra in (("Forms Pro", {"unverified": True}), ("Desk: Lead L-1", {}), ("Import OPTIN-1", {})):
+		"""Kaya, 15.12: DOI off means Subscribed at once and no confirmation email, also on /subscribe (30.12)."""
+		for source, extra in (("Public registration", {"subscriber_names": {"first_name": "Ann"}}), ("Forms Pro", {"unverified": True}), ("Desk: Lead L-1", {}), ("Import OPTIN-1", {})):
 			result, save, reopen, queue, lead = self._request_without_double_opt_in(None, source, **extra)
 			self.assertEqual(result, "Subscribed")
 			self.assertEqual(save.call_args.args[2], "Subscribed")
 			reopen.assert_not_called()
 			queue.assert_not_called()
-			lead.assert_not_called()
-
-	def test_public_sign_up_always_needs_confirmation(self):
-		"""Decision 18.12: /subscribe always sends the confirmation email, whatever the double opt-in setting."""
-		result, save, reopen, queue, lead = self._request_without_double_opt_in(
-			None, "Public registration", subscriber_names={"first_name": "Ann"})
-		self.assertEqual(result, "Pending")
-		self.assertEqual(save.call_args.args[2], "Pending")
-		self.assertTrue(save.call_args.kwargs["token_hash"])
-		queue.assert_called_once()
-		# The Lead is created only when the person opens the link, in confirm().
-		lead.assert_not_called()
+			# Only the public page creates the Lead, as confirm() would have done after the link.
+			self.assertEqual(lead.call_count, 1 if source == "Public registration" else 0)
 
 	def test_double_opt_in_off_still_never_undoes_an_opt_out(self):
 		existing = SimpleNamespace(status="Unsubscribed", requested_on=None, confirmation_hash=None)
@@ -503,39 +491,76 @@ class TestSubscriptionPreferences(unittest.TestCase):
 		request.assert_not_called()
 
 
-
 class TestPublicSignUpDoubleOptIn(unittest.TestCase):
-	"""On the site: /subscribe on a mailing type with double opt-in off still waits for the link."""
+	"""On the site: /subscribe follows the double opt-in setting of each mailing type."""
 
 	def setUp(self):
 		self.email = f"_test-public-doi-{frappe.generate_hash(length=8)}@example.com"
-		self.topic = "_Test Public DOI Off " + frappe.generate_hash(length=6)
-		frappe.get_doc({"doctype": "Subscription Topic", "topic_name": self.topic,
-			"category": "Mailing Type", "double_opt_in": 0}).insert(ignore_permissions=True)
+		suffix = frappe.generate_hash(length=6)
+		self.off, self.on = f"_Test Public DOI Off {suffix}", f"_Test Public DOI On {suffix}"
 		self.addCleanup(self._clean_up)
+		for name, double_opt_in in ((self.off, 0), (self.on, 1)):
+			frappe.get_doc({"doctype": "Subscription Topic", "topic_name": name,
+				"category": "Mailing Type", "double_opt_in": double_opt_in}).insert(ignore_permissions=True)
 
 	def _clean_up(self):
 		frappe.db.rollback()
 		frappe.db.delete("Lead", {"email_id": self.email})
 		frappe.db.delete(preferences.PREFERENCE_DOCTYPE, {"email": self.email})
-		frappe.db.delete("Subscription Topic", {"name": self.topic})
+		frappe.db.delete("Email Subscription Event", {"email": self.email})
+		frappe.db.delete("Subscription Topic", {"name": ["in", [self.off, self.on]]})
 		frappe.db.commit()
 
-	def test_guest_sign_up_waits_for_the_confirmation_link(self):
+	def _sign_up(self, *topics):
+		with patch.object(preferences.frappe, "sendmail", return_value=None) as sendmail:
+			answer = preferences._request_public_address.__wrapped__(self.email, list(topics), "de", "Ann", "Test")
+		return answer, sendmail
+
+	def _status(self, topic):
+		return frappe.db.get_value(preferences.PREFERENCE_DOCTYPE, preferences.preference_name(self.email, topic), "status")
+
+	def test_double_opt_in_off_subscribes_at_once_and_creates_the_lead(self):
+		answer, sendmail = self._sign_up(self.off)
+		self.assertEqual((answer, self._status(self.off)), ("Subscribed", "Subscribed"))
+		sendmail.assert_not_called()
+		lead = frappe.db.get_value("Lead", {"email_id": self.email}, ["first_name", "last_name"], as_dict=True)
+		self.assertEqual((lead.first_name, lead.last_name), ("Ann", "Test"))
+
+	def test_double_opt_in_on_waits_for_the_confirmation_link(self):
 		import re
 
-		with patch.object(preferences.frappe, "sendmail", return_value=None) as sendmail:
-			answer = preferences._request_public_address.__wrapped__(self.email, [self.topic], "de", "Ann", "Test")
-		self.assertEqual(answer, "Pending")
-		name = preferences.preference_name(self.email, self.topic)
-		self.assertEqual(frappe.db.get_value(preferences.PREFERENCE_DOCTYPE, name, "status"), "Pending")
+		answer, sendmail = self._sign_up(self.on)
+		self.assertEqual((answer, self._status(self.on)), ("Pending", "Pending"))
 		sendmail.assert_called_once()
 		self.assertFalse(frappe.db.exists("Lead", {"email_id": self.email}))
 
 		token = re.search(r"token=([A-Za-z0-9_-]+)", sendmail.call_args.kwargs["message"]).group(1)
-		self.assertEqual(preferences.confirm(name, token), self.email)
-		self.assertEqual(frappe.db.get_value(preferences.PREFERENCE_DOCTYPE, name, "status"), "Subscribed")
+		self.assertEqual(preferences.confirm(preferences.preference_name(self.email, self.on), token), self.email)
+		self.assertEqual(self._status(self.on), "Subscribed")
 		self.assertTrue(frappe.db.exists("Lead", {"email_id": self.email}))
+
+	def test_both_types_together_confirm_only_the_one_with_double_opt_in(self):
+		answer, sendmail = self._sign_up(self.off, self.on)
+		self.assertEqual(answer, "Pending")
+		self.assertEqual((self._status(self.off), self._status(self.on)), ("Subscribed", "Pending"))
+		sendmail.assert_called_once()
+		self.assertIn(self.on, sendmail.call_args.kwargs["message"])
+		self.assertNotIn(self.off, sendmail.call_args.kwargs["message"])
+
+	def test_switching_the_setting_changes_the_next_sign_up(self):
+		frappe.db.set_value("Subscription Topic", self.off, "double_opt_in", 1)
+		self.assertEqual(self._sign_up(self.off)[0], "Pending")
+		self.assertEqual(self._status(self.off), "Pending")
+		frappe.db.set_value("Subscription Topic", self.off, "double_opt_in", 0)
+		self.assertEqual(self._sign_up(self.off)[0], "Subscribed")
+		self.assertEqual(self._status(self.off), "Subscribed")
+
+	def test_an_opt_out_still_needs_the_link(self):
+		self._sign_up(self.off)
+		preferences.unsubscribe(self.email, self.off)
+		_answer, sendmail = self._sign_up(self.off)
+		self.assertEqual(self._status(self.off), "Unsubscribed")
+		sendmail.assert_called_once()
 
 
 if __name__ == "__main__":
