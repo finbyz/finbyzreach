@@ -45,3 +45,4 @@ finbyzreach.patches.v1_0.warn_mailgun_single_key_removed
 finbyzreach.patches.v1_0.delete_unused_mailgun_signing_keys
 finbyzreach.patches.v1_0.topics_subscribed_or_unsubscribed
 finbyzreach.patches.v1_0.add_subscription_list_columns
+finbyzreach.patches.v1_0.neutral_subscribed_message

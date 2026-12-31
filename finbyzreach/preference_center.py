@@ -101,31 +101,33 @@ PRESETS = {
 }
 
 
+# The sign-up answer is the same for every address, so "subscribed" must also be true for someone
+# who unsubscribed earlier and still has to confirm by email.
 SUBSCRIBE_TEXTS = {
 	"de": {"h": "Newsletter und E-Mails abonnieren", "s": "Wählen Sie, welche E-Mails Sie von Megasol erhalten möchten.",
 		"mailing": "E-Mail-Arten", "top": "Themen", "register": "Abonnieren",
 		"legal": "Mit dem Abonnieren akzeptieren Sie unsere Datenschutzerklärung. Sie können sich jederzeit abmelden.", "foot": "Megasol Energie AG",
 		"first_name": "Vorname", "last_name": "Nachname", "email": "E-Mail", "language": "Sprache",
 		"choose": "Bitte wählen Sie mindestens eine Option.", "pending": "Ihre Anfrage wurde entgegengenommen. Falls eine Bestätigung erforderlich ist, erhalten Sie eine E-Mail.",
-		"subscribed": "Vielen Dank, Ihr Abonnement ist aktiv.", "error": "Ihre Anmeldung konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."},
+		"subscribed": "Vielen Dank. Falls eine Bestätigung nötig ist, erhalten Sie eine E-Mail.", "error": "Ihre Anmeldung konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."},
 	"fr": {"h": "S'abonner aux e-mails", "s": "Choisissez les e-mails que vous souhaitez recevoir de Megasol.",
 		"mailing": "Types d'e-mails", "top": "Thèmes", "register": "S'abonner",
 		"legal": "En vous abonnant, vous acceptez notre politique de confidentialité. Vous pouvez vous désabonner à tout moment.", "foot": "Megasol Energie SA",
 		"first_name": "Prénom", "last_name": "Nom", "email": "E-mail", "language": "Langue",
 		"choose": "Veuillez choisir au moins une option.", "pending": "Votre demande a été reçue. Si une confirmation est nécessaire, vous recevrez un e-mail.",
-		"subscribed": "Merci, votre abonnement est actif.", "error": "Votre inscription n'a pas pu être enregistrée. Veuillez réessayer."},
+		"subscribed": "Merci. Si une confirmation est nécessaire, vous recevrez un e-mail.", "error": "Votre inscription n'a pas pu être enregistrée. Veuillez réessayer."},
 	"it": {"h": "Iscriviti alle email", "s": "Scegli quali email desideri ricevere da Megasol.",
 		"mailing": "Tipi di email", "top": "Temi", "register": "Iscriviti",
 		"legal": "Iscrivendoti accetti la nostra informativa sulla privacy. Puoi annullare l'iscrizione in qualsiasi momento.", "foot": "Megasol Energie SA",
 		"first_name": "Nome", "last_name": "Cognome", "email": "E-mail", "language": "Lingua",
 		"choose": "Scegli almeno un'opzione.", "pending": "La richiesta è stata ricevuta. Se serve una conferma, riceverai un'e-mail.",
-		"subscribed": "Grazie, la tua iscrizione è attiva.", "error": "Non è stato possibile salvare l'iscrizione. Riprova."},
+		"subscribed": "Grazie. Se serve una conferma, riceverai un'e-mail.", "error": "Non è stato possibile salvare l'iscrizione. Riprova."},
 	"en": {"h": "Subscribe to our emails", "s": "Choose the emails you would like to receive from Megasol.",
 		"mailing": "Email types", "top": "Topics", "register": "Subscribe",
 		"legal": "By subscribing you accept our privacy policy. You can unsubscribe at any time.", "foot": "Megasol Energie AG",
 		"first_name": "First name", "last_name": "Last name", "email": "Email", "language": "Language",
 		"choose": "Please choose at least one option.", "pending": "We received your request. If confirmation is needed, you’ll receive an email.",
-		"subscribed": "Thank you, your subscription is active.", "error": "Your sign-up could not be saved. Please try again."},
+		"subscribed": "Thank you. If a confirmation is needed, you will receive an email.", "error": "Your sign-up could not be saved. Please try again."},
 }
 CONFIRM_TEXTS = {
 	"de": {"h": "Abonnement bestätigen", "s": "Bitte bestätigen Sie, dass Sie diese E-Mails erhalten möchten.", "button": "Abonnement bestätigen",

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const TEXT = {choose: 'Choose one', pending: 'Check your inbox', subscribed: 'You are subscribed', error: 'Not saved'};
+const TEXT = {choose: 'Choose one', pending: 'Check your inbox', subscribed: 'Thank you', error: 'Not saved'};
 
 // The script of /subscribe, with the Jinja values the server fills in.
 function pageScript() {
@@ -42,7 +42,7 @@ function signUp({topics = ['Press'], email = 'ann@example.com', valid = true, an
     return {calls, reported, prevented, result: elements['registration-result'].textContent};
 }
 
-test('subscribe page: double opt-in off says the subscription is active', () => {
+test('subscribe page: double opt-in off shows the thank-you text', () => {
     assert.equal(signUp({answer: 'Subscribed'}).result, TEXT.subscribed);
 });
 

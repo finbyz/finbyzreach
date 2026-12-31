@@ -130,6 +130,36 @@ class SubscribeAndConfirmPagesTest(TestCase):
 				pc.require_preview()
 
 
+class NeutralSubscribedMessageTest(TestCase):
+	"""The sign-up answer is the same for everyone, so it never claims an active subscription."""
+
+	def _design(self, **messages):
+		return json.dumps({"theme": {"width": 640}, "subscribe": {"texts": {
+			lang: {"h": "Title", "subscribed": text} for lang, text in messages.items()}}})
+
+	def test_every_language_mentions_a_possible_confirmation(self):
+		from finbyzreach.patches.v1_0.neutral_subscribed_message import OLD_TEXTS
+		for lang, word in {"de": "Bestätigung", "fr": "confirmation", "it": "conferma", "en": "confirmation"}.items():
+			text = pc.SUBSCRIBE_TEXTS[lang]["subscribed"]
+			self.assertIn(word, text)
+			self.assertNotEqual(text, OLD_TEXTS[lang])
+
+	def test_patch_replaces_only_the_old_standard_text(self):
+		from finbyzreach.patches.v1_0.neutral_subscribed_message import OLD_TEXTS, updated_design
+		result = json.loads(updated_design(self._design(de=OLD_TEXTS["de"], fr="Merci beaucoup !", es=OLD_TEXTS["en"])))
+		texts = result["subscribe"]["texts"]
+		self.assertEqual(texts["de"], {"h": "Title", "subscribed": pc.SUBSCRIBE_TEXTS["de"]["subscribed"]})
+		self.assertEqual(texts["fr"]["subscribed"], "Merci beaucoup !")
+		self.assertEqual(texts["es"]["subscribed"], pc.SUBSCRIBE_TEXTS["en"]["subscribed"])
+		self.assertEqual(result["theme"], {"width": 640})
+		self.assertIsNone(updated_design(json.dumps(result)))
+
+	def test_patch_leaves_a_missing_or_broken_design(self):
+		from finbyzreach.patches.v1_0.neutral_subscribed_message import updated_design
+		for stored in (None, "", "{broken", "[]", "{}", '{"subscribe": {"texts": null}}'):
+			self.assertIsNone(updated_design(stored))
+
+
 class ReadableButtonColourTest(TestCase):
 	"""The chosen Button colour is kept; only the text colour adapts for contrast (client feedback 25.11)."""
 
