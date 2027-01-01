@@ -17,6 +17,8 @@ from finbyzreach.flow_jobs.person_research import TASK as PERSON
 SETTINGS = "AI Settings"
 LINKEDIN_PROFILE = re.compile(r"^https?://([a-z]{2,3}\.)?linkedin\.com/in/", re.IGNORECASE)
 MAX_SOURCES = 6
+KNOWLEDGE_PASSAGES = 6
+MAX_PASSAGE_CHARS = 600
 
 
 def web_research_problem(settings=None) -> str | None:
@@ -54,15 +56,38 @@ def web_research_problem(settings=None) -> str | None:
 	return None
 
 
+def chosen_knowledge_bases(settings=None) -> list[str]:
+	"""The knowledge bases picked in AI Settings."""
+	settings = settings or frappe.get_cached_doc(SETTINGS)
+	return [row.knowledge_base for row in settings.get("knowledge_bases") or []]
+
+
+def company_knowledge(info: dict, settings=None) -> str:
+	"""What our knowledge bases say that fits this lead. Empty when none is chosen or the search fails:
+	the research must not stop because of it."""
+	kbs = chosen_knowledge_bases(settings)
+	query = " ".join(filter(None, [info.get("company"), (info.get("website_text") or "")[:1200]])).strip()
+	if not kbs or not query:
+		return ""
+	from finbyzai.hub.flow_bridge import knowledge_search
+
+	try:
+		hits = knowledge_search(kbs, query, limit=KNOWLEDGE_PASSAGES)
+	except Exception:
+		frappe.log_error(title="Knowledge base search failed, researched without it")
+		return ""
+	return "\n".join("- " + " ".join((hit["text"] or "").split())[:MAX_PASSAGE_CHARS] for hit in hits)
+
+
 def research_company_on_web(info: dict, *, fallback: Callable | None = None, **reference):
-	return _research(COMPANY, info, fallback, reference)
+	return _research(COMPANY, info, fallback, reference, knowledge=True)
 
 
 def research_person_on_web(info: dict, *, fallback: Callable | None = None, **reference):
 	return _research(PERSON, info, fallback, reference)
 
 
-def _research(task, info, fallback, reference):
+def _research(task, info, fallback, reference, knowledge=False):
 	"""The checked answer. `fallback` is called without arguments when the web agent cannot answer.
 	Waits for the model: call it in a background job."""
 	settings = frappe.get_cached_doc(SETTINGS)
@@ -71,9 +96,12 @@ def _research(task, info, fallback, reference):
 		if not fallback:
 			frappe.throw(problem, title=_("Research Not Ready"))
 		return fallback()
+	inputs = {**info, "company_profile": settings.get("company_profile")}
+	if knowledge:
+		inputs["company_knowledge"] = company_knowledge(info, settings)
 	try:
 		result = task.run(
-			{**info, "company_profile": settings.get("company_profile")},
+			inputs,
 			model=settings.get("research_model") or None,
 			**reference,
 		)

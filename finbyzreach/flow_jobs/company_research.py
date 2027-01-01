@@ -2,7 +2,7 @@
 
 The agent decides itself what to search and which page to open, checks that it found the right
 company, and searches again when it did not. Who we are comes from AI Settings > Company Profile,
-so this text fits every client. The callers go through utils/web_research.py.
+and the chosen Knowledge Bases, so this text fits every client. The callers go through utils/web_research.py.
 """
 
 from finbyzai.hub.flow_tasks import FlowTask
@@ -66,7 +66,11 @@ If nothing matches this company, set company_overview to exactly "{NOT_FOUND}", 
 # The profile, the lead, the website text and the lists change on every run.
 TEMPLATE = """
 The company you work for
-{{ company_profile or "No profile is given. Judge no fit, only describe the lead." }}
+{% if company_profile or company_knowledge %}{{ company_profile or "" }}{% else %}No profile is given. Judge no fit, only describe the lead.{% endif %}
+{% if company_knowledge %}
+From our knowledge base, the parts closest to this lead:
+{{ company_knowledge }}
+{% endif %}
 
 Lead
 - Person: {{ full_name }}

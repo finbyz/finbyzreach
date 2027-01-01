@@ -60,6 +60,40 @@ class TestWebResearch(IntegrationTestCase):
 		with self.assertRaises(RuntimeError):
 			self.run_person(error=RuntimeError("no credit"))
 
+	def knowledge(self, kbs=("Products", "Sales"), **search):
+		settings = frappe._dict(knowledge_bases=[frappe._dict(knowledge_base=kb) for kb in kbs])
+		info = {"company": "Muster AG", "website_text": "Roofs"}
+		with (
+			patch.object(flow_bridge, "knowledge_search", **search) as called,
+			patch.object(web_research.frappe, "log_error") as log,
+		):
+			return web_research.company_knowledge(info, settings), called, log
+
+	def test_the_chosen_knowledge_bases_are_searched_for_the_lead(self):
+		text, called, _log = self.knowledge(return_value=[{"text": "In-roof\n  modules"}])
+		self.assertEqual(text, "- In-roof modules")
+		called.assert_called_once_with(
+			["Products", "Sales"], "Muster AG Roofs", limit=web_research.KNOWLEDGE_PASSAGES
+		)
+
+	def test_research_goes_on_without_a_knowledge_base(self):
+		text, called, _log = self.knowledge(kbs=())
+		self.assertEqual(text, "")
+		called.assert_not_called()
+		text, _called, log = self.knowledge(side_effect=RuntimeError("down"))
+		self.assertEqual(text, "")
+		log.assert_called_once()
+
+	def test_the_company_message_shows_the_knowledge(self):
+		from finbyzai.hub.functions import render
+
+		from finbyzreach.flow_jobs.company_research import TEMPLATE
+
+		self.assertIn("No profile is given", render(TEMPLATE, {}))
+		message = render(TEMPLATE, {"company_knowledge": "- In-roof modules"})
+		self.assertIn("- In-roof modules", message)
+		self.assertNotIn("No profile is given", message)
+
 	def test_an_invented_address_is_dropped(self):
 		seen = "1. Anna Muster\nhttps://ch.linkedin.com/in/anna-muster\n[Team](https://firm.example/team)"
 		answer = frappe._dict(

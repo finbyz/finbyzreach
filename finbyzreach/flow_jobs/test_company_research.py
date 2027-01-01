@@ -80,7 +80,8 @@ class TestCompanyResearchFlowJob(IntegrationTestCase):
 
 	def test_template_uses_exactly_what_the_caller_passes(self):
 		passed = {"full_name", "company", "website", "country", "city", "state", "territory",
-			"available_lead_types", "available_industry_types", "website_text", "company_profile"}
+			"available_lead_types", "available_industry_types", "website_text", "company_profile",
+			"company_knowledge"}
 		self.assertEqual(set(template_variables(TASK.template)), passed)
 
 	def test_result_is_saved_as_before(self):
